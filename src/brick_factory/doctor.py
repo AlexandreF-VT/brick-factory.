@@ -1,0 +1,145 @@
+"""Diagnostic de l'installation : bibliothèques Python, données et programmes externes.
+
+``bf doctor`` affiche ce tableau. Le serveur MCP l'expose aussi, pour que Claude
+sache ce qui est disponible sur le Mac avant de lancer une action.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import platform
+import sys
+from dataclasses import asdict, dataclass
+from enum import StrEnum
+from pathlib import Path
+
+from brick_factory import __version__
+from brick_factory.config import Settings, find_tool, get_settings
+
+
+class Status(StrEnum):
+    OK = "ok"
+    MISSING = "absent"
+    OPTIONAL = "optionnel"
+
+
+@dataclass(frozen=True, slots=True)
+class Check:
+    name: str
+    category: str
+    status: Status
+    detail: str
+    needed_for: str
+
+    def as_dict(self) -> dict[str, str]:
+        data = asdict(self)
+        data["status"] = self.status.value
+        return data
+
+
+#: Bibliothèques Python : (module importé, extra pip, usage).
+PYTHON_LIBS: tuple[tuple[str, str, str], ...] = (
+    ("mcp", "base", "P2 serveur MCP"),
+    ("fastapi", "base", "P2 API de la visionneuse"),
+    ("cadquery", "cad", "P1 pièces paramétriques"),
+    ("trimesh", "cad", "P1/P4 maillages"),
+    ("manifold3d", "cad", "P1/P4 booléens robustes"),
+    ("ldraw", "ldraw", "P3/P5 fichiers LDraw (pyldraw3)"),
+    ("rebrickable", "ldraw", "P3 catalogue Rebrickable"),
+)
+
+#: Programmes externes : (clé de réglage, nom affiché, usage, obligatoire avant la phase).
+EXTERNAL_TOOLS: tuple[tuple[str, str, str], ...] = (
+    ("bambu_studio", "Bambu Studio", "P6 slicing (CLI)"),
+    ("orcaslicer", "OrcaSlicer", "P6 slicer de secours"),
+    ("lpub3d", "LPub3D", "P5 mise en page de la notice"),
+    ("leocad", "LeoCAD", "P5 rendus des étapes"),
+    ("ldview", "LDView", "P1 conversion LDraw → STL de secours"),
+    ("blender", "Blender", "P5 rendus haute qualité"),
+)
+
+
+def _check_python_lib(module: str, extra: str, needed_for: str) -> Check:
+    found = importlib.util.find_spec(module) is not None
+    if found:
+        return Check(module, "python", Status.OK, "installé", needed_for)
+    hint = "uv sync" if extra == "base" else f"uv sync --extra {extra}"
+    return Check(module, "python", Status.MISSING, f"à installer : {hint}", needed_for)
+
+
+def _ldraw_library_path(settings: Settings) -> Path | None:
+    if settings.ldraw_library is not None:
+        return settings.ldraw_library
+    if importlib.util.find_spec("ldraw") is None:
+        return None
+    from ldraw.config import Config
+
+    return Path(Config.load().ldraw_library_path)
+
+
+def _check_ldraw_library(settings: Settings) -> Check:
+    needed = "P1/P3 géométrie de référence"
+    path = _ldraw_library_path(settings)
+    if path is not None and (path / "parts").is_dir() and (path / "p").is_dir():
+        return Check("Bibliothèque LDraw", "données", Status.OK, str(path), needed)
+    return Check(
+        "Bibliothèque LDraw",
+        "données",
+        Status.MISSING,
+        "à télécharger : bf setup ldraw",
+        needed,
+    )
+
+
+def _check_rebrickable_key(settings: Settings) -> Check:
+    needed = "P3 recherche de sets"
+    if settings.rebrickable_api_key is not None:
+        return Check("Clé API Rebrickable", "données", Status.OK, "configurée", needed)
+    return Check(
+        "Clé API Rebrickable",
+        "données",
+        Status.MISSING,
+        "à ranger dans .env (REBRICKABLE_API_KEY=...)",
+        needed,
+    )
+
+
+def _check_tool(key: str, label: str, needed_for: str, settings: Settings) -> Check:
+    path = find_tool(key, settings)
+    if path is not None:
+        return Check(label, "programme", Status.OK, str(path), needed_for)
+    status = Status.OPTIONAL if key in {"orcaslicer", "ldview"} else Status.MISSING
+    return Check(label, "programme", status, "non trouvé", needed_for)
+
+
+def run_checks(settings: Settings | None = None) -> list[Check]:
+    """Lance tous les contrôles, sans rien installer ni télécharger."""
+    settings = settings or get_settings()
+    checks = [
+        Check(
+            "Python",
+            "python",
+            Status.OK if sys.version_info >= (3, 12) else Status.MISSING,
+            platform.python_version(),
+            "tout le moteur (3.12+)",
+        )
+    ]
+    checks += [_check_python_lib(*spec) for spec in PYTHON_LIBS]
+    checks.append(_check_ldraw_library(settings))
+    checks.append(_check_rebrickable_key(settings))
+    checks += [_check_tool(key, label, needed, settings) for key, label, needed in EXTERNAL_TOOLS]
+    return checks
+
+
+def summary(checks: list[Check] | None = None) -> dict[str, object]:
+    """Résumé compact (pour Claude) : version, plateforme, éléments manquants."""
+    checks = checks if checks is not None else run_checks()
+    missing = [c.name for c in checks if c.status is Status.MISSING]
+    return {
+        "version": __version__,
+        "platform": f"{platform.system()} {platform.machine()}",
+        "ok": sum(c.status is Status.OK for c in checks),
+        "total": len(checks),
+        "missing": missing,
+        "checks": [c.as_dict() for c in checks],
+    }

@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Visionneuse
+viewer/node_modules/
+viewer/dist/
+
+# Fichiers lourds ou régénérables (jamais dans Git)
+projects/*
+!projects/.gitkeep
+*.stl
+*.step
+*.3mf
+*.gcode
+ldraw/
+renders/
+
+# Systèmes
+.DS_Store
+.idea/
+.vscode/

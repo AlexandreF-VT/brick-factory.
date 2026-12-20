@@ -1,0 +1,27 @@
+# Profil machine Bambu Lab X2D — valeurs annoncées (plan v3, section 10.1).
+# À revérifier à l'achat (phase H1). Les réglages de slicing détaillés seront
+# exportés depuis Bambu Studio en P6.
+id = "bambu_x2d"
+name = "Bambu Lab X2D"
+status = "annoncé, non vérifié"
+
+[build_volume_mm]
+x = 256
+y = 256
+z = 260
+
+[limits]
+nozzle_max_c = 300
+bed_max_c = 120
+chamber_max_c = 65
+nozzles = 2           # deux buses sur une tête ; usage de la 2e à confirmer
+plate = "PEI texturé"
+
+[nozzles_available_mm]
+default = 0.4
+fine = 0.2            # minifigs et petites pièces
+
+[connection]
+# Mode LAN + développeur (vérifié en H1) ; repli Bambu Connect.
+mqtt_port = 8883
+ftps_port = 990
