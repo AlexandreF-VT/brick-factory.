@@ -1,3 +1,132 @@
 # Brick Factory
 
-Atelier personnel de briques compatibles LEGO imprimées en 3D (Bambu Lab X2D, ABS) et de notices de montage.
+Atelier logiciel personnel qui conçoit, vérifie et fabrique des briques
+compatibles LEGO® en ABS sur une **Bambu Lab X2D** (une couleur par plateau),
+avec une **notice de montage** au niveau d'une notice LEGO. Tout se pilote en
+langage naturel depuis **Claude** grâce à un serveur MCP local, avec une
+visionneuse 3D dans le navigateur pour voir et valider.
+
+> Usage strictement personnel. LEGO® est une marque du groupe LEGO, qui n'est
+> pas associé à ce projet. Dépôt privé : voir [THIRD_PARTY.md](THIRD_PARTY.md)
+> pour les licences des projets repris.
+
+## État d'avancement
+
+| Phase | Contenu | État |
+|---|---|---|
+| **P0** | Fondations : dépôt, uv, CI, diagnostic, squelettes | **en cours (cette PR)** |
+| P1 | Pièces paramétriques (CadQuery) + éprouvettes M1–M3 | à venir |
+| P2 | Serveur MCP + visionneuse minimale + bouton Valider | squelettes prêts |
+| P3 | Sets existants (Rebrickable, LDraw OMR) | à venir |
+| P4 | Contrôles et moteur de décomposition (BrickGPT) | à venir |
+| P5 | Notice de montage (LPub3D, LeoCAD, Blender) | à venir |
+| P6 | Fabrication, slicing, imprimante simulée | squelette de l'adaptateur prêt |
+| P7 | Photos → 3D (TRELLIS.2 en ligne) | à venir |
+| P8 | Finitions, app Mac (Tauri) | à venir |
+
+Le plan complet (v3) est dans le dossier du projet Claude.
+
+## Installation sur le Mac
+
+Prérequis : macOS, [Homebrew](https://brew.sh) et Git. Le script installe le
+reste (uv, Node, Bambu Studio, LeoCAD, Blender…) et télécharge les données.
+
+```bash
+git clone https://github.com/AlexandreF-VT/brick-factory.git
+cd brick-factory
+./scripts/setup_mac.sh          # installation complète (programmes + données)
+uv run bf doctor                # vérifie ce qui est prêt
+```
+
+Détails, installation manuelle et dépannage : [docs/installation.md](docs/installation.md).
+
+### Clé API Rebrickable
+
+Crée la clé (gratuite) dans *Rebrickable → Settings → API*, puis range-la
+**uniquement** dans un fichier `.env` à la racine du dépôt (ignoré par Git) :
+
+```bash
+cp .env.example .env
+# puis éditer .env : REBRICKABLE_API_KEY=ta_cle
+```
+
+Ne la colle jamais dans une conversation ni dans un fichier suivi par Git.
+
+## Utilisation
+
+```bash
+uv run bf doctor             # état de l'installation
+uv run bf nominal            # cotes nominales du système (mm)
+uv run bf setup ldraw        # télécharge la bibliothèque LDraw
+uv run bf setup catalog      # télécharge le catalogue Rebrickable hors ligne
+uv run bf serve api          # API + visionneuse sur http://127.0.0.1:8765
+uv run bf serve mcp          # serveur MCP (lancé par Claude, pas à la main)
+```
+
+### Brancher Claude
+
+Claude Code, depuis le dossier du dépôt :
+
+```bash
+claude mcp add brick-factory -- uv run --directory "$PWD" brick-factory-mcp
+```
+
+Claude Desktop : ajouter dans `~/Library/Application Support/Claude/claude_desktop_config.json`
+(remplacer le chemin) :
+
+```json
+{
+  "mcpServers": {
+    "brick-factory": {
+      "command": "uv",
+      "args": ["run", "--directory", "/Users/<toi>/brick-factory", "brick-factory-mcp"]
+    }
+  }
+}
+```
+
+Puis demander à Claude : « Quel est l'état de Brick Factory ? » (outil `system_status`).
+
+### Visionneuse
+
+```bash
+cd viewer && npm install && npm run dev    # http://localhost:5173 (développement)
+npm run build                               # compile dans viewer/dist, servi par bf serve api
+```
+
+## Développement
+
+```bash
+uv sync --all-extras        # tout installer, y compris CadQuery et pyldraw3
+uv run pytest               # tests
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+```
+
+- Python 3.12+, dépendances figées dans `uv.lock`.
+- Extras : `cad` (CadQuery, trimesh, manifold3d), `ldraw` (pyldraw3, rebrickable), `all`.
+- La CI GitHub Actions lance lint, typage, tests (léger + complet) et la compilation de la visionneuse.
+- Architecture et règles : [docs/architecture.md](docs/architecture.md) et [CLAUDE.md](CLAUDE.md).
+
+## Arborescence
+
+```
+src/brick_factory/
+  parts/          pièces paramétriques, cotes nominales, connecteurs (P1)
+  geometry/       nominal → fabrication : tolérances, retrait ABS (P1)
+  sources/        LDraw, Rebrickable, maillages, photos → 3D (P0, P3, P7)
+  engine/         voxelisation, placement (P4)
+  checks/         géométrie, assemblage, stabilité (P4)
+  instructions/   ordre de montage, rendus, PDF (P5)
+  fabrication/    profils, lots de couleur, plateaux, slicing (P6)
+  printer/        adaptateurs : simulé, LAN X2D, Bambu Connect (P6, H1)
+  calibration/    éprouvettes, mesures, profils calibrés (P1, H2)
+  project/        projets, versions, validations, empreintes (P2)
+  api/            FastAPI locale (P2)
+  mcp_server/     outils exposés à Claude (P2)
+viewer/           visionneuse three.js + Vite
+profiles/         X2D, filaments ABS, calibrations
+tests/            tests automatiques
+docs/             installation, architecture, fiche de mesure des cotes
+projects/         tes projets (hors Git)
+```

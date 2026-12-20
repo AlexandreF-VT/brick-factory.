@@ -1,0 +1,41 @@
+# Consignes pour Claude
+
+Projet personnel d'Alexandre : briques compatibles LEGO en ABS sur Bambu Lab X2D
+(une couleur par plateau) + notices de montage, piloté par Claude via MCP.
+Le plan de référence est le plan v3 (phases P0–P8 logicielles, H1–H5 matérielles,
+modèles M1–M10). Échanges avec Alexandre en français ; code et identifiants en anglais,
+docstrings et messages utilisateur en français.
+
+## Règles qui ne se discutent pas
+
+- **Aucune impression sans validation explicite d'Alexandre.** `print_send` exige un
+  jeton créé uniquement par son action (visionneuse ou « OK » explicite), lié à
+  l'empreinte des fichiers (`project/hashing.py`). Aucun outil MCP ne crée de jeton.
+- Pas d'extraction de clé Bambu ni de contournement de l'autorisation officielle :
+  mode LAN + développeur ou Bambu Connect uniquement.
+- Les cotes nominales (`parts/nominal.py`) ne contiennent que la géométrie LEGO
+  théorique. Toute correction imprimante/filament va dans `geometry/` et les
+  profils calibrés.
+- Secrets (clé Rebrickable…) uniquement dans `.env` ou le trousseau, jamais dans Git.
+- Usage strictement personnel : rien de dérivé de sets LEGO n'est publié.
+
+## Conventions
+
+- Python 3.12+, `uv`. Bibliothèques lourdes dans les extras `cad` et `ldraw` :
+  importer CadQuery, trimesh, pyldraw3… **à l'intérieur** des fonctions qui en ont
+  besoin, pour que le cœur reste importable sans elles.
+- Chaque projet repris est isolé derrière une petite interface et listé dans
+  `THIRD_PARTY.md` (licence, mode de reprise).
+- Outils MCP : renvoient un résumé court (chiffres, avertissements, lien), jamais
+  de gros fichiers. SDK `mcp` v2 : `from mcp.server.mcpserver import MCPServer`.
+- Programmes externes (Bambu Studio, LeoCAD, LPub3D, Blender, LDView) : trouvés par
+  `config.find_tool`, signalés par `bf doctor`.
+
+## Vérifications avant chaque PR
+
+```bash
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run pytest
+cd viewer && npm run build
+```

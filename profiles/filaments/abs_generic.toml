@@ -1,0 +1,26 @@
+# Profil ABS de départ (plan v3, section 10.3). Une calibration (M1) le remplace
+# par un profil par bobine : marque + couleur + buse + profil machine.
+id = "abs_generic"
+name = "ABS générique (départ)"
+material = "ABS"
+status = "valeurs de départ, à calibrer"
+
+[temperatures_c]
+nozzle = 260
+bed = 100
+chamber = 62          # 60–65 °C
+
+[layers_mm]
+default = 0.12
+minifig = 0.08        # avec buse 0,2 mm
+
+[cooling]
+part_fan = "faible"   # évite fissures et déformation
+
+[shrinkage]
+# Compensation initiale du retrait en XY, en pourcentage (0,5–0,8 %).
+xy_percent = 0.65
+z_percent = 0.0
+
+[adhesion]
+brim_on_large_plates = true

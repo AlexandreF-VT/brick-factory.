@@ -1,0 +1,63 @@
+# Projets tiers repris
+
+Principe (plan v3, section 4) : prendre ce qui existe et fonctionne,
+l'envelopper derrière une petite interface, ne réécrire que ce qui manque.
+
+**Reprise** : *Tel quel* = dépendance non modifiée ; *Enveloppé* = programme
+externe appelé par notre code ; *Adapté* = code copié puis modifié dans ce
+dépôt ; *Référence* = on s'en inspire (cotes, algorithmes), sans code copié.
+
+## Licences et usage personnel
+
+Le dépôt est privé et l'usage strictement personnel. MIT, Apache, Unlicense,
+GPL et AGPL autorisent l'usage, la copie et la modification pour soi ; les
+obligations de la GPL/AGPL (publier les sources) ne s'appliquent qu'en cas de
+distribution. Si le projet devait un jour être partagé, il faudrait le publier
+sous GPL-3.0 (à cause de pyldraw3 et rebrickable) ou remplacer ces deux
+bibliothèques.
+
+## Inventaire
+
+État au 20/12/2026. « Installé » = présent dans `pyproject.toml` / `uv.lock`
+ou dans `scripts/setup_mac.sh`.
+
+| Projet | Licence | Reprise | Phase | État |
+|---|---|---|---|---|
+| [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (`mcp` 2.x) | MIT | Tel quel | P2 | installé |
+| [FastAPI](https://github.com/fastapi/fastapi), [Uvicorn](https://github.com/encode/uvicorn) | MIT / BSD-3 | Tel quel | P2 | installé |
+| [Typer](https://github.com/fastapi/typer), [Pydantic](https://github.com/pydantic/pydantic), [platformdirs](https://github.com/tox-dev/platformdirs) | MIT | Tel quel | P0 | installé |
+| [CadQuery](https://github.com/CadQuery/cadquery) | Apache-2.0 | Tel quel | P1 | installé (extra `cad`) |
+| [trimesh](https://github.com/mikedh/trimesh) | MIT | Tel quel | P1/P4 | installé (extra `cad`) |
+| [manifold3d](https://github.com/elalish/manifold) | Apache-2.0 | Tel quel | P1/P4 | installé (extra `cad`) |
+| [pyldraw3](https://pypi.org/project/pyldraw3/) | GPL-3.0 | Tel quel | P3/P5 | installé (extra `ldraw`) |
+| [rebrickable](https://pypi.org/project/rebrickable/) (hbmartin) | GPL-3.0 | Tel quel | P3 | installé (extra `ldraw`) |
+| [three.js](https://github.com/mrdoob/three.js) + LDrawLoader | MIT | Tel quel | P2 | installé (`viewer/`) |
+| [Vite](https://github.com/vitejs/vite) | MIT | Tel quel | P2 | installé (`viewer/`) |
+| Bibliothèque de pièces [LDraw](https://library.ldraw.org) | CCAL 2.0 / CC BY 2.0 | Tel quel (téléchargée, hors Git) | P1/P3 | `bf setup ldraw` |
+| Catalogue [Rebrickable](https://rebrickable.com/api/) | Conditions de l'API (attribution, pas de revente) | Tel quel (téléchargé, hors Git) | P3 | `bf setup catalog` |
+| [Bambu Studio](https://github.com/bambulab/BambuStudio) (CLI) | AGPL-3.0 | Enveloppé | P6 | `setup_mac.sh` |
+| [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) (CLI, secours) | AGPL-3.0 | Enveloppé | P6 | optionnel |
+| [LeoCAD](https://github.com/leozide/leocad) | GPL-2.0 | Enveloppé | P5 | `setup_mac.sh` |
+| [LPub3D](https://github.com/trevorsandy/lpub3d) | GPL-3.0 | Enveloppé | P5 | installation manuelle (docs) |
+| [LDView](https://github.com/tcobbs/ldview) | GPL-2.0 | Enveloppé | P1 | optionnel |
+| [Blender](https://www.blender.org) | GPL-2.0+ | Enveloppé | P5 | `setup_mac.sh` |
+| [LEGO.scad](https://github.com/cfinke/LEGO.scad) (cfinke) | MIT | Référence + Adapté | P1 | à venir |
+| [ldr_tools / ldr_tools_blender](https://github.com/ScanMountGoat/ldr_tools_blender) | MIT | Enveloppé | P1/P5 | à venir (pas de paquet PyPI au 20/12) |
+| [buildinginstructions.js](https://github.com/LasseD/buildinginstructions.js) | Unlicense | Adapté | P2/P5 | à venir |
+| [BrickGPT](https://github.com/AvaLovelace1/BrickGPT) | MIT (hors sous-modules) | Adapté | P4/P7 | à venir |
+| [StableLego](https://github.com/intelligent-control-lab/StableLego) | MIT | Référence | P4 | à venir |
+| [ImportLDraw](https://github.com/TobyLobster/ImportLDraw) | GPL | Enveloppé (alternative) | P5 | à venir |
+| [bambulabs_api](https://github.com/BambuTools/bambulabs_api) | MIT | Adapté | P6/H1 | à venir |
+| bambu-printer-mcp, bambu-mcp, Kiln | variées | Référence | P2/P6 | — |
+| Bambuddy (maziggy) | libre | Référence / diagnostic | H1 | — |
+| bambulab-virtual-printer | à vérifier | À évaluer | P6 | — |
+| TRELLIS.2 (Microsoft), Space Hugging Face | service gratuit | Enveloppé | P7 | à venir |
+| Meshy, Tripo (offres gratuites) | conditions des services | Enveloppé (repli) | P7 | à venir |
+| [Tauri](https://github.com/tauri-apps/tauri) | MIT / Apache-2.0 | Tel quel | P8 | à venir |
+
+## Écartés
+
+- **Hunyuan3D** (Tencent) : licence qui exclut l'Union européenne.
+- **Gurobi** : gratuit seulement pour les universitaires ; remplacé par HiGHS ou OR-Tools.
+- Bibliothèques Bambu qui extraient une clé d'un téléphone rooté : on reste sur le
+  mode LAN + développeur officiel ou Bambu Connect.
