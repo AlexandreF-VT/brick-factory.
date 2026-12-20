@@ -32,7 +32,7 @@ Prérequis : macOS, [Homebrew](https://brew.sh) et Git. Le script installe le
 reste (uv, Node, Bambu Studio, LeoCAD, Blender…) et télécharge les données.
 
 ```bash
-git clone https://github.com/AlexandreF-VT/brick-factory.git
+git clone https://github.com/AlexandreF-VT/brick-factory. brick-factory
 cd brick-factory
 ./scripts/setup_mac.sh          # installation complète (programmes + données)
 uv run bf doctor                # vérifie ce qui est prêt
