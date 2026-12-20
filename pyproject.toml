@@ -5,8 +5,9 @@ description = "Atelier personnel : briques compatibles LEGO imprimées en 3D (Ba
 readme = "README.md"
 requires-python = ">=3.12"
 authors = [{ name = "Alexandre" }]
-# Dépôt privé, usage strictement personnel (voir README et THIRD_PARTY.md).
-license = { text = "Proprietary - personal use only" }
+# Code publié sous GPL-3.0 (dépendances pyldraw3 et rebrickable en GPL-3.0).
+license = "GPL-3.0-or-later"
+license-files = ["LICENSE"]
 classifiers = ["Private :: Do Not Upload"]
 dependencies = [
     "pydantic>=2.11",

@@ -6,9 +6,11 @@ avec une **notice de montage** au niveau d'une notice LEGO. Tout se pilote en
 langage naturel depuis **Claude** grâce à un serveur MCP local, avec une
 visionneuse 3D dans le navigateur pour voir et valider.
 
-> Usage strictement personnel. LEGO® est une marque du groupe LEGO, qui n'est
-> pas associé à ce projet. Dépôt privé : voir [THIRD_PARTY.md](THIRD_PARTY.md)
-> pour les licences des projets repris.
+> Projet personnel, sans but commercial. LEGO® est une marque du groupe LEGO,
+> qui n'est pas associé à ce projet et ne le soutient pas. Le code est publié
+> sous licence [GPL-3.0](LICENSE) ; les projets repris et leurs licences sont
+> listés dans [THIRD_PARTY.md](THIRD_PARTY.md). Aucun fichier de set, notice ou
+> modèle dérivé d'un produit LEGO n'est versionné dans ce dépôt.
 
 ## État d'avancement
 

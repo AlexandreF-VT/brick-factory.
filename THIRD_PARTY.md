@@ -7,14 +7,17 @@ l'envelopper derrière une petite interface, ne réécrire que ce qui manque.
 externe appelé par notre code ; *Adapté* = code copié puis modifié dans ce
 dépôt ; *Référence* = on s'en inspire (cotes, algorithmes), sans code copié.
 
-## Licences et usage personnel
+## Licences
 
-Le dépôt est privé et l'usage strictement personnel. MIT, Apache, Unlicense,
-GPL et AGPL autorisent l'usage, la copie et la modification pour soi ; les
-obligations de la GPL/AGPL (publier les sources) ne s'appliquent qu'en cas de
-distribution. Si le projet devait un jour être partagé, il faudrait le publier
-sous GPL-3.0 (à cause de pyldraw3 et rebrickable) ou remplacer ces deux
-bibliothèques.
+Le dépôt est public depuis le 20/12/2026 et le code de Brick Factory est publié
+sous **GPL-3.0-or-later** (fichier `LICENSE`), ce qui est compatible avec
+toutes les reprises ci-dessous (MIT, Apache-2.0, Unlicense, GPL). Les
+programmes AGPL ou GPL-2.0 (Bambu Studio, OrcaSlicer, LeoCAD, LDView, Blender)
+sont seulement appelés comme programmes externes, sans code copié.
+
+Les données téléchargées (bibliothèque LDraw, catalogue Rebrickable) et tout ce
+qui dérive de sets LEGO (modèles, notices, fichiers d'impression) restent hors
+Git, pour un usage strictement personnel.
 
 ## Inventaire
 

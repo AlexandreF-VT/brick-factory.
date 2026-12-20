@@ -17,7 +17,8 @@ docstrings et messages utilisateur en français.
   théorique. Toute correction imprimante/filament va dans `geometry/` et les
   profils calibrés.
 - Secrets (clé Rebrickable…) uniquement dans `.env` ou le trousseau, jamais dans Git.
-- Usage strictement personnel : rien de dérivé de sets LEGO n'est publié.
+- Dépôt **public** (GPL-3.0) : rien de dérivé de sets LEGO (modèles, notices, 3MF),
+  aucun secret ni donnée personnelle ne doit y être versionné. Usage strictement personnel.
 
 ## Conventions
 
