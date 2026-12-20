@@ -105,7 +105,7 @@ uv run mypy
 
 - Python 3.12+, dépendances figées dans `uv.lock`.
 - Extras : `cad` (CadQuery, trimesh, manifold3d), `ldraw` (pyldraw3, rebrickable), `all`.
-- La CI GitHub Actions lance lint, typage, tests (léger + complet) et la compilation de la visionneuse.
+- La CI GitHub Actions (un job Linux, sur chaque PR) lance lint, typage, tests et la compilation de la visionneuse.
 - Architecture et règles : [docs/architecture.md](docs/architecture.md) et [CLAUDE.md](CLAUDE.md).
 
 ## Arborescence
