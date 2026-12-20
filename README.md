@@ -30,7 +30,7 @@ Le plan complet (v3) est dans le dossier du projet Claude.
 
 ## Installation sur le Mac
 
-Prérequis : macOS, [Homebrew](https://brew.sh) et Git. Le script installe le
+Prérequis : macOS 11 ou plus récent et Git ([Homebrew](https://brew.sh) si ton Mac est Apple Silicon ; sur un Mac Intel, le script s’en passe). Le script installe le
 reste (uv, Node, Bambu Studio, LeoCAD, Blender…) et télécharge les données.
 
 ```bash
