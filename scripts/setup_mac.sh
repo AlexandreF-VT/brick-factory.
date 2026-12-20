@@ -53,8 +53,8 @@ if ! command -v node >/dev/null 2>&1; then
     brew install node
   else
     HAS_NODE=0
-    echo "Node.js absent : installe la version LTS « macOS Installer (.pkg) » depuis"
-    echo "  https://nodejs.org/fr/download  puis relance ce script (la visionneuse sera sautée)."
+    echo "Node.js absent : installe Node 22 (fichier .pkg ; Node 24+ exige macOS 13.5) depuis"
+    echo "  https://nodejs.org/dist/latest-v22.x/  puis relance ce script (la visionneuse sera sautée)."
   fi
 fi
 
