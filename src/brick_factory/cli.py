@@ -164,37 +164,47 @@ def part_list(
 
 @part_app.command("build")
 def part_build(
-    part: Annotated[str, typer.Argument(help="Identifiant (brick_2x4) ou numéro LDraw (3001).")],
+    part: Annotated[
+        str, typer.Argument(help="Identifiant (brick_2x4) ou numéro LDraw (3001, 3659…).")
+    ],
     out: Annotated[Path | None, typer.Option(help="Fichier STL de sortie.")] = None,
     nominal: NominalOption = False,
     filament: FilamentOption = "abs_generic",
     calibration: CalibrationOption = None,
+    from_ldraw: Annotated[
+        bool, typer.Option("--from-ldraw", help="Convertir la pièce LDraw même si paramétrique.")
+    ] = False,
 ) -> None:
-    """Génère le STL d'une pièce, avec les paramètres de fabrication choisis."""
+    """Génère le STL d'une pièce : paramétrique, sinon conversion LDraw (connecteurs calibrés)."""
     _missing_cad()
     from brick_factory.checks.mesh import check_mesh
     from brick_factory.geometry.fabrication import resolve
-    from brick_factory.parts import cad
-    from brick_factory.parts.catalog import get
-    from brick_factory.parts.mesh import export_stl, to_mesh
+    from brick_factory.parts.builder import PartNotFoundError, build_part
+    from brick_factory.parts.mesh import export_stl
+    from brick_factory.sources.ldraw_geometry import LDrawLibrary
 
+    root = doctor.ldraw_root()
+    library = LDrawLibrary(root) if root else None
+    fab = resolve(nominal=nominal, filament=filament, calibration=calibration)
     try:
-        spec = get(part)
-    except KeyError as error:
+        built = build_part(part, fab, library, prefer_ldraw=from_ldraw)
+    except PartNotFoundError as error:
         typer.echo(str(error.args[0]), err=True)
         raise typer.Exit(1) from error
-    fab = resolve(nominal=nominal, filament=filament, calibration=calibration)
-    mesh = to_mesh(cad.build(spec, fab), fab)
-    report = check_mesh(mesh)
-    path = out or get_settings().projects_dir / "parts" / f"{spec.part_id}.stl"
-    export_stl(mesh, path)
+    report = check_mesh(built.mesh)
+    path = out or get_settings().projects_dir / "parts" / f"{built.part_id}.stl"
+    export_stl(built.mesh, path)
     size = " × ".join(f"{v:.2f}" for v in report.extents_mm)
-    typer.echo(f"{spec.display_name} → {path}")
-    typer.echo(f"  {size} mm, {report.volume_mm3:.0f} mm³, réglages : {fab.source}")
-    for problem in report.problems:
-        typer.echo(f"  ! {problem}")
-    if not report.ok:
-        raise typer.Exit(1)
+    method = "paramétrique" if built.method == "parametric" else "conversion LDraw"
+    typer.echo(f"{built.name} ({method}) → {path}")
+    typer.echo(f"  {size} mm, réglages : {fab.source}")
+    for warning in built.warnings:
+        typer.echo(f"  ~ {warning}")
+    if built.method == "parametric":
+        for problem in report.problems:
+            typer.echo(f"  ! {problem}")
+        if not report.ok:
+            raise typer.Exit(1)
 
 
 @part_app.command("verify")

@@ -37,6 +37,16 @@ class LDrawFileNotFoundError(FileNotFoundError):
     pass
 
 
+@dataclass
+class Instance:
+    """Occurrence d'un sous-fichier intercepté (un tenon, un tube…), repère LDraw."""
+
+    name: str
+    matrix: np.ndarray
+    """Matrice 4 × 4 de l'occurrence dans le repère de la pièce (LDU)."""
+    triangles: np.ndarray
+
+
 class LDrawLibrary:
     """Accès aux fichiers d'une bibliothèque LDraw (dossier contenant ``parts/`` et ``p/``)."""
 
@@ -68,6 +78,16 @@ class LDrawLibrary:
                 return path
         raise LDrawFileNotFoundError(f"fichier LDraw introuvable : {name}")
 
+    def title(self, ldraw_id: str) -> str | None:
+        """Titre d'une pièce (première ligne du fichier), ex. « Brick  2 x  4 »."""
+        try:
+            path = self.find(_dat_name(ldraw_id))
+        except LDrawFileNotFoundError:
+            return None
+        with path.open(encoding="utf-8", errors="replace") as handle:
+            first = handle.readline().strip()
+        return " ".join(first.removeprefix("0").split()) or None
+
     def _parse(self, name: str) -> list[tuple[Any, ...]]:
         key = name.strip().replace("\\", "/").lower()
         if key in self._cache:
@@ -89,17 +109,35 @@ class LDrawLibrary:
         self._cache[key] = items
         return items
 
-    def triangles(self, name: str) -> np.ndarray:
-        """Triangles de la pièce, en LDU dans le repère LDraw (tableau n × 3 × 3)."""
+    def triangles(
+        self,
+        name: str,
+        intercept: frozenset[str] = frozenset(),
+        instances: list[Instance] | None = None,
+    ) -> np.ndarray:
+        """Triangles de la pièce, en LDU dans le repère LDraw (tableau n × 3 × 3).
+
+        Les sous-fichiers dont le nom est dans ``intercept`` (ex. ``stud.dat``)
+        ne sont pas ajoutés aux triangles : chaque occurrence est rangée dans
+        ``instances`` avec sa matrice et ses propres triangles.
+        """
         import numpy as np
 
         out: list[np.ndarray] = []
-        self._collect(name, np.eye(4), out, depth=0)
+        self._collect(name, np.eye(4), out, 0, intercept, instances)
         if not out:
             return np.zeros((0, 3, 3))
         return np.concatenate(out, axis=0)
 
-    def _collect(self, name: str, matrix: np.ndarray, out: list[np.ndarray], depth: int) -> None:
+    def _collect(
+        self,
+        name: str,
+        matrix: np.ndarray,
+        out: list[np.ndarray],
+        depth: int,
+        intercept: frozenset[str] = frozenset(),
+        instances: list[Instance] | None = None,
+    ) -> None:
         import numpy as np
 
         if depth > 32:
@@ -111,8 +149,17 @@ class LDrawLibrary:
                 local = np.array(
                     [[a, b, c, x], [d, e, f, y], [g, h, i, z], [0, 0, 0, 1]], dtype=float
                 )
+                child = matrix @ local
+                key = item[2].strip().replace("\\", "/").lower()
                 try:
-                    self._collect(item[2], matrix @ local, out, depth + 1)
+                    if key in intercept:
+                        own: list[np.ndarray] = []
+                        self._collect(item[2], child, own, depth + 1)
+                        if instances is not None:
+                            found = np.concatenate(own) if own else np.zeros((0, 3, 3))
+                            instances.append(Instance(key, child, found))
+                        continue
+                    self._collect(item[2], child, out, depth + 1, intercept, instances)
                 except LDrawFileNotFoundError:
                     continue
             elif item[0] == "tri":

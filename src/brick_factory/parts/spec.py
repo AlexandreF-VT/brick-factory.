@@ -25,6 +25,8 @@ class Family(StrEnum):
     ROUND_TILE = "round_tile"
     SLOPE = "slope"
     SLOPE_INVERTED = "slope_inverted"
+    CURVED_SLOPE = "curved_slope"
+    ARCH = "arch"
     TECHNIC_BRICK = "technic_brick"
     TECHNIC_AXLE = "technic_axle"
     TECHNIC_PIN = "technic_pin"
@@ -43,6 +45,8 @@ FAMILY_WAVE: dict[Family, int] = {
     Family.ROUND_TILE: 1,
     Family.SLOPE: 2,
     Family.SLOPE_INVERTED: 2,
+    Family.CURVED_SLOPE: 2,
+    Family.ARCH: 2,
     Family.SNOT_BRICK: 2,
     Family.CLIP_PLATE: 2,
     Family.BAR_PLATE: 2,
@@ -60,6 +64,8 @@ _FAMILY_LABEL: dict[Family, str] = {
     Family.ROUND_TILE: "Tuile ronde",
     Family.SLOPE: "Pente",
     Family.SLOPE_INVERTED: "Pente inversée",
+    Family.CURVED_SLOPE: "Pente courbe",
+    Family.ARCH: "Arche",
     Family.TECHNIC_BRICK: "Brique Technic",
     Family.TECHNIC_AXLE: "Axe Technic",
     Family.TECHNIC_PIN: "Pin Technic",
@@ -100,6 +106,8 @@ class PartSpec:
             1 <= self.slope_rows < self.studs_y
         ):
             raise ValueError("une pente garde au moins une rangée de tenons")
+        if self.family is Family.ARCH and (self.studs_x != 1 or self.studs_y < 3):
+            raise ValueError("une arche fait 1 × 3 tenons ou plus")
 
     @property
     def wave(self) -> int:
@@ -113,6 +121,9 @@ class PartSpec:
         if self.family is Family.TECHNIC_PIN:
             return "technic_pin"
         size = f"{self.studs_x}x{self.studs_y}"
+        if self.family is Family.CURVED_SLOPE:
+            suffix = "" if self.plates == 2 else f"x{self.plates}p"
+            return f"curved_slope_{self.studs_y}x{self.studs_x}{suffix}"
         if self.family in (Family.SLOPE, Family.SLOPE_INVERTED):
             angle = self.slope_angle_label
             prefix = "slope" if self.family is Family.SLOPE else "slope_inv"
@@ -138,6 +149,10 @@ class PartSpec:
             return label
         if self.family in (Family.SLOPE, Family.SLOPE_INVERTED):
             return f"{label} {self.slope_angle_label}° {self.studs_y}×{self.studs_x}"
+        if self.family is Family.CURVED_SLOPE:
+            return f"{label} {self.studs_y}×{self.studs_x}"
+        if self.family is Family.ARCH and self.plates != 3:
+            return f"{label} {self.studs_x}×{self.studs_y}×{self.plates // 3}"
         return f"{label} {self.studs_x}×{self.studs_y}"
 
 

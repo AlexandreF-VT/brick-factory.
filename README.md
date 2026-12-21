@@ -17,7 +17,7 @@ visionneuse 3D dans le navigateur pour voir et valider.
 | Phase | Contenu | État |
 |---|---|---|
 | P0 | Fondations : dépôt, uv, CI, diagnostic, squelettes | terminée |
-| **P1** | Pièces paramétriques (CadQuery) + éprouvettes M1–M3 | **en cours** : 101 pièces, M1–M3 prêts ; conversion LDraw → maillage à venir |
+| **P1** | Pièces paramétriques (CadQuery) + éprouvettes M1–M3 | **prête** : 106 pièces paramétriques, conversion LDraw avec connecteurs calibrés, M1–M3 |
 | P2 | Serveur MCP + visionneuse minimale + bouton Valider | squelettes prêts |
 | P3 | Sets existants (Rebrickable, LDraw OMR) | à venir |
 | P4 | Contrôles et moteur de décomposition (BrickGPT) | à venir |
@@ -63,6 +63,7 @@ uv run bf setup ldraw        # télécharge la bibliothèque LDraw
 uv run bf setup catalog      # télécharge le catalogue Rebrickable hors ligne
 uv run bf part list          # catalogue des pièces paramétriques
 uv run bf part build 3001    # STL d'une brique 2×4 (profil ABS par défaut)
+uv run bf part build 6091    # pièce hors catalogue : conversion LDraw, connecteurs calibrés
 uv run bf part verify        # tout le catalogue : maillages + comparaison LDraw
 uv run bf calibration generate M1   # éprouvettes M1 (ou M2, M3, all)
 uv run bf serve api          # API + visionneuse sur http://127.0.0.1:8765

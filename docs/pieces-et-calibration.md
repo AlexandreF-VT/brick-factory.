@@ -20,13 +20,15 @@ Les réglages viennent, par ordre de priorité, d'un profil calibré
 
 ## Pièces
 
-`bf part list` affiche le catalogue (101 pièces, vagues 1 à 3) :
+`bf part list` affiche le catalogue (106 pièces, vagues 1 à 3) :
 
 | Famille | Exemples | Construction |
 |---|---|---|
 | Briques, plaques, tuiles | 1×1 à 2×10, plaques jusqu'à 16×16, briques hautes | coque à parois de 1,2 mm, nervures de 0,7 mm qui touchent les tenons, tubes (2×N) ou plots (1×N) |
 | Rondes | brique 1×1 et 2×2, plaque, tuile | cylindre, douille (1×1) ou encoches pour les tenons d'angle (2×2) |
 | Pentes | 45° 2×1 à 2×4, 33° 3×1 à 3×4, inversées | profil extrudé, dessous creux sous la partie inclinée |
+| Pentes courbes | 2×1, 2×2 (2 plaques de haut) | quart d'ellipse bombé, dessous creux |
+| Arches | 1×4, 1×6, 1×6×2 | ouverture en demi-ellipse, piles creuses à nervures |
 | Technic | briques 1×2 à 1×16, axes 3 à 12, pin | trous Ø 4,8 avec lamage 6,2 × 0,9 à 5,8 mm du bas |
 | Spéciales | brique 1×1 à tenon latéral, plaque à clip, plaque à poignée | tenon latéral à 5,6 mm, clip en U, barre Ø 3,2 |
 
@@ -37,11 +39,33 @@ orienté, volume) et compare son encombrement à la pièce LDraw correspondante
 (bibliothèque installée par `bf setup ldraw`). Les pièces LDraw n'ont pas le
 jeu de 0,1 mm par côté, et leurs tenons font 1,6 mm de haut contre 1,7 chez
 nous : la comparaison en tient compte (tolérance 0,35 mm). Au 21/12/2026, les
-101 pièces sont conformes.
+106 pièces sont conformes.
 
 Limites connues : le pin Technic est simplifié (fûts fendus, sans bourrelet de
 friction) ; les pièces rondes, pentes et spéciales ont la bonne enveloppe mais
 pas tous les détails intérieurs des pièces LEGO.
+
+## Pièces LDraw sans modèle paramétrique
+
+`bf part build <numéro LDraw>` marche aussi pour une pièce absente du
+catalogue (bibliothèque LDraw installée) : la pièce LDraw est convertie en
+maillage, puis
+
+1. ses primitives de connexion (`stud.dat` tenon, `stud4.dat`/`stud4a.dat`
+   tube, `stud3.dat` plot) sont **retirées** et **remplacées** par nos
+   connecteurs, avec les décalages du profil de calibration ;
+2. les faces extérieures sont rentrées du jeu de 0,1 mm par côté (LDraw est
+   au pas exact) ;
+3. le retrait est compensé comme pour les pièces paramétriques.
+
+`--from-ldraw` force la conversion d'une pièce qui a aussi un modèle
+paramétrique (pour comparer). Les pièces LDraw dont le maillage est fermé
+(briques simples) sont fusionnées en un seul solide (manifold3d) ; les autres
+(pentes, arches…) restent des volumes qui se recouvrent, que Bambu Studio
+répare et fusionne à l'ouverture : la commande l'indique. Les autres
+primitives (tenons creux, tenons latéraux de certaines pièces) gardent la
+géométrie LDraw. Le lecteur LDraw est le nôtre ; ldr_tools n'a toujours pas
+de paquet Python installable.
 
 ## Éprouvettes M1 à M3
 

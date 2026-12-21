@@ -354,6 +354,66 @@ def _slope_part(spec: PartSpec, fab: FabricationParams, nominal: NominalDimensio
     return body
 
 
+CURVE_SEGMENTS = 24
+
+
+def _curved_profile(
+    spec: PartSpec, nominal: NominalDimensions, drop: float = 0.0
+) -> list[tuple[float, float]]:
+    """Profil (Y, Z) d'une pente courbe : quart d'ellipse bombé, de l'arrière vers l'avant."""
+    _, length = nominal.outer_size(spec.studs_x, spec.studs_y)
+    height = nominal.height(spec.plates)
+    lip = nominal.plate_height / 2
+    front, back = -length / 2, length / 2
+    points = [(front, 0.0), (back, 0.0)]
+    for i in range(CURVE_SEGMENTS + 1):
+        t = i / CURVE_SEGMENTS  # 0 = arrière, 1 = avant
+        y = back - t * length
+        z = lip + (height - lip) * math.sqrt(max(0.0, 1 - t * t))
+        points.append((y, max(z - drop, 0.05)))
+    return points
+
+
+def _curved_slope(spec: PartSpec, fab: FabricationParams, nominal: NominalDimensions) -> Any:
+    width, _ = nominal.outer_size(spec.studs_x, spec.studs_y)
+    height = nominal.height(spec.plates)
+    body = _elephant_foot(_prism(_curved_profile(spec, nominal), width), fab)
+    clip = _prism(_curved_profile(spec, nominal, drop=nominal.top_thickness * 1.4), width + 2)
+    cavity, added = bottom_features(
+        spec.studs_x, spec.studs_y, height - nominal.top_thickness, fab, nominal=nominal
+    )
+    body = body.cut(cavity.intersect(clip))
+    if added is not None:
+        body = body.union(added.intersect(clip))
+    return body
+
+
+def _arch(spec: PartSpec, fab: FabricationParams, nominal: NominalDimensions) -> Any:
+    """Arche 1×N : deux piles d'un tenon, ouverture en demi-ellipse sous le linteau."""
+    cq = _cq()
+    width, length = nominal.outer_size(1, spec.studs_y)
+    height = nominal.height(spec.plates)
+    body = _elephant_foot(_box(width, length, height), fab)
+    span = (spec.studs_y - 2) * nominal.pitch + 2 * nominal.gap_per_side
+    rise = min(span / 2, height - nominal.plate_height / 2)
+    opening = (
+        cq.Workplane("YZ")
+        .workplane(offset=-width / 2 - 1)
+        .ellipse(span / 2, rise)
+        .extrude(width + 2)
+    )
+    body = body.cut(opening)
+    leg_h = min(height - nominal.top_thickness, rise)
+    for y in (grid(spec.studs_y)[0], grid(spec.studs_y)[-1]):
+        cavity, added = bottom_features(1, 1, leg_h, fab, center_y=y, nominal=nominal)
+        body = body.cut(cavity)
+        if added is not None:
+            body = body.union(added)
+    if spec.studs:
+        body = _union(body, studs([0.0], grid(spec.studs_y), height, fab, nominal))
+    return body
+
+
 def axle(length: float, fab: FabricationParams, nominal: NominalDimensions = N) -> Any:
     """Axe en croix couché le long de Y, posé sur le plateau (Z de 0 à la largeur)."""
     cq = _cq()
@@ -476,6 +536,10 @@ def build(
         result = _round_part(spec, fab, nominal)
     elif family in (Family.SLOPE, Family.SLOPE_INVERTED):
         result = _slope_part(spec, fab, nominal)
+    elif family is Family.CURVED_SLOPE:
+        result = _curved_slope(spec, fab, nominal)
+    elif family is Family.ARCH:
+        result = _arch(spec, fab, nominal)
     elif family is Family.TECHNIC_AXLE:
         result = axle(spec.studs_y * nominal.pitch, fab, nominal)
     elif family is Family.TECHNIC_PIN:
