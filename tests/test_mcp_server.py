@@ -17,7 +17,14 @@ def _call(name: str) -> Any:
 
 def test_tools_are_listed() -> None:
     tools = {tool.name for tool in asyncio.run(mcp.list_tools())}
-    assert {"system_status", "nominal_dimensions", "profiles_list"} <= tools
+    assert {
+        "system_status",
+        "nominal_dimensions",
+        "profiles_list",
+        "parts_catalog",
+        "part_build",
+        "calibration_generate",
+    } <= tools
 
 
 def test_tools_have_descriptions() -> None:
@@ -38,3 +45,14 @@ def test_system_status_tool_only_details_problems() -> None:
 def test_profiles_tool() -> None:
     profiles = _call("profiles_list")
     assert profiles["printers"][0]["id"] == "bambu_x2d"
+
+
+def test_parts_catalog_tool() -> None:
+    result = asyncio.run(mcp.call_tool("parts_catalog", {"family": "technic_axle"}))
+    structured = getattr(result, "structured_content", None) or getattr(
+        result, "structuredContent", None
+    )
+    data = (
+        structured.get("result", structured) if structured else json.loads(result.content[0].text)
+    )  # type: ignore[union-attr]
+    assert data["count"] == 7

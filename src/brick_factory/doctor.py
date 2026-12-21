@@ -91,6 +91,11 @@ def find_ldraw_root(path: Path | None) -> Path | None:
     return None
 
 
+def ldraw_root(settings: Settings | None = None) -> Path | None:
+    """Bibliothèque LDraw installée (réglage ``ldraw_library`` ou pyldraw3), ou ``None``."""
+    return find_ldraw_root(_ldraw_library_path(settings or get_settings()))
+
+
 def _check_ldraw_library(settings: Settings) -> Check:
     needed = "P1/P3 géométrie de référence"
     root = find_ldraw_root(_ldraw_library_path(settings))
