@@ -30,6 +30,8 @@ def test_part_ids() -> None:
     assert PartSpec(Family.BRICK, 1, 2, plates=6).part_id == "brick_1x2x6p"
     assert PartSpec(Family.SLOPE, 4, 3, slope_rows=2).part_id == "slope33_3x4"
     assert PartSpec(Family.TECHNIC_AXLE, 1, 6).part_id == "technic_axle_6"
+    assert PartSpec(Family.ARCH, 1, 6, plates=6).part_id == "arch_1x6x6p"
+    assert PartSpec(Family.CURVED_SLOPE, 1, 2, plates=2).part_id == "curved_slope_2x1"
 
 
 @pytest.mark.parametrize(
@@ -38,6 +40,7 @@ def test_part_ids() -> None:
         {"family": Family.BRICK, "studs_x": 0},
         {"family": Family.BRICK, "plates": 0},
         {"family": Family.SLOPE, "studs_y": 2, "slope_rows": 2},
+        {"family": Family.ARCH, "studs_x": 2, "studs_y": 4},
     ],
 )
 def test_invalid_specs(kwargs: dict[str, object]) -> None:

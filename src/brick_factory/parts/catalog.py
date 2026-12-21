@@ -146,6 +146,13 @@ def catalog() -> tuple[PartSpec, ...]:
         PartSpec(F.SLOPE_INVERTED, w, d, plates=3, slope_rows=r, ldraw_id=i)
         for (d, w, r), i in _SLOPES_INVERTED.items()
     ]
+    parts += [
+        PartSpec(F.ARCH, 1, 4, plates=3, ldraw_id="3659"),
+        PartSpec(F.ARCH, 1, 6, plates=3, ldraw_id="3455"),
+        PartSpec(F.ARCH, 1, 6, plates=6, ldraw_id="3307"),
+        PartSpec(F.CURVED_SLOPE, 2, 2, plates=2, studs=False, ldraw_id="15068"),
+        PartSpec(F.CURVED_SLOPE, 1, 2, plates=2, studs=False, ldraw_id="11477"),
+    ]
     parts += [PartSpec(F.TECHNIC_BRICK, 1, n, ldraw_id=i) for n, i in _TECHNIC_BRICKS.items()]
     parts += [PartSpec(F.TECHNIC_AXLE, 1, n, ldraw_id=i) for n, i in _AXLES.items()]
     parts += [

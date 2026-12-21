@@ -32,6 +32,7 @@ ou dans `scripts/setup_mac.sh`.
 | [CadQuery](https://github.com/CadQuery/cadquery) | Apache-2.0 | Tel quel | P1 | installé (extra `cad`) |
 | [trimesh](https://github.com/mikedh/trimesh) | MIT | Tel quel | P1/P4 | installé (extra `cad`) |
 | [manifold3d](https://github.com/elalish/manifold) | Apache-2.0 | Tel quel | P1/P4 | installé (extra `cad`) |
+| [NetworkX](https://github.com/networkx/networkx) | BSD-3 | Tel quel (requis par trimesh pour réorienter les maillages LDraw) | P1 | installé (extra `cad`) |
 | [pyldraw3](https://pypi.org/project/pyldraw3/) | GPL-3.0 | Tel quel | P3/P5 | installé (extra `ldraw`) |
 | [rebrickable](https://pypi.org/project/rebrickable/) (hbmartin) | GPL-3.0 | Tel quel | P3 | installé (extra `ldraw`) |
 | [three.js](https://github.com/mrdoob/three.js) + LDrawLoader | MIT | Tel quel | P2 | installé (`viewer/`) |

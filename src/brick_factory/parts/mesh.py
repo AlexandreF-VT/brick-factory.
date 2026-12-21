@@ -94,3 +94,31 @@ def export_3mf(objects: Sequence[tuple[str, trimesh.Trimesh]], path: Path) -> Pa
         archive.writestr("_rels/.rels", _RELS)
         archive.writestr("3D/3dmodel.model", "".join(parts))
     return path
+
+
+def union(meshes: Sequence[trimesh.Trimesh]) -> trimesh.Trimesh:
+    """Union booléenne de maillages fermés (manifold3d). Lève ValueError sinon."""
+    import manifold3d
+    import numpy as np
+    import trimesh
+
+    result: Any = None
+    for mesh in meshes:
+        if not mesh.is_watertight:
+            raise ValueError("union impossible : maillage non fermé")
+        data = manifold3d.Mesh(
+            vert_properties=np.asarray(mesh.vertices, dtype=np.float32),
+            tri_verts=np.asarray(mesh.faces, dtype=np.uint32),
+        )
+        data.merge()
+        try:
+            solid = manifold3d.Manifold(data)
+        except Exception as error:  # manifold3d lève ManifoldError
+            raise ValueError(f"union impossible : {error}") from error
+        result = solid if result is None else result + solid
+    if result is None:
+        raise ValueError("rien à unir")
+    out = result.to_mesh()
+    return trimesh.Trimesh(
+        vertices=np.asarray(out.vert_properties)[:, :3], faces=np.asarray(out.tri_verts)
+    )
