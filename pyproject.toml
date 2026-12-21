@@ -58,6 +58,14 @@ packages = ["src/brick_factory"]
 
 [tool.uv]
 default-groups = ["dev"]
+# Mac Intel (x86_64) : ces versions sont les dernières qui publient des roues
+# macOS x86_64 ; les suivantes ne visent plus que Apple Silicon.
+constraint-dependencies = [
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "numba<0.63; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "llvmlite<0.46; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "nlopt<2.10; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
 
 [tool.ruff]
 line-length = 100

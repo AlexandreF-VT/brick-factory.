@@ -26,30 +26,66 @@ if [[ "$(uname)" != "Darwin" ]]; then
   exit 1
 fi
 
-if ! command -v brew >/dev/null 2>&1; then
-  echo "Homebrew est nécessaire : https://brew.sh" >&2
+MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+if (( MACOS_MAJOR < 11 )); then
+  echo "macOS 11 (Big Sur) ou plus récent est nécessaire (CadQuery). Version actuelle : $(sw_vers -productVersion)." >&2
   exit 1
 fi
 
+# Homebrew ne s'installe plus sur les Mac Intel (Homebrew 7, 2026) : on s'en passe
+# s'il est absent, avec les installateurs officiels de chaque outil.
+HAS_BREW=0
+command -v brew >/dev/null 2>&1 && HAS_BREW=1
+echo "Mac $(uname -m), macOS $(sw_vers -productVersion), Homebrew : $([[ $HAS_BREW == 1 ]] && echo oui || echo non)"
+
 step "Outils de développement (uv, Node.js)"
-command -v uv >/dev/null 2>&1 || brew install uv
-command -v node >/dev/null 2>&1 || brew install node
+if ! command -v uv >/dev/null 2>&1; then
+  if [[ $HAS_BREW == 1 ]]; then
+    brew install uv
+  else
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    export PATH="$HOME/.local/bin:$PATH"
+  fi
+fi
+HAS_NODE=1
+if ! command -v node >/dev/null 2>&1; then
+  if [[ $HAS_BREW == 1 ]]; then
+    brew install node
+  else
+    HAS_NODE=0
+    echo "Node.js absent : installe Node 22 (fichier .pkg ; Node 24+ exige macOS 13.5) depuis"
+    echo "  https://nodejs.org/dist/latest-v22.x/  puis relance ce script (la visionneuse sera sautée)."
+  fi
+fi
 
 step "Environnement Python (CadQuery, trimesh, pyldraw3, rebrickable, MCP…)"
 uv sync --all-extras
 
-step "Visionneuse (three.js)"
-(cd viewer && npm install && npm run build)
+if [[ $HAS_NODE == 1 ]]; then
+  step "Visionneuse (three.js)"
+  (cd viewer && npm install && npm run build)
+fi
 
 if [[ "$WITH_APPS" == 1 ]]; then
   step "Applications externes (Bambu Studio, LeoCAD, Blender)"
-  for cask in bambu-studio leocad blender; do
-    if brew list --cask "$cask" >/dev/null 2>&1; then
-      echo "$cask : déjà installé"
+  if [[ $HAS_BREW == 1 ]]; then
+    for cask in bambu-studio leocad blender; do
+      if brew list --cask "$cask" >/dev/null 2>&1; then
+        echo "$cask : déjà installé"
+      else
+        brew install --cask "$cask"
+      fi
+    done
+  else
+    echo "Sans Homebrew, installe ces applications à la main (glisser dans /Applications) :"
+    echo "  Bambu Studio : https://bambulab.com/fr/download/studio"
+    echo "  LeoCAD       : https://www.leocad.org/download.html"
+    if [[ "$(uname -m)" == "x86_64" ]]; then
+      echo "  Blender      : version 4.5 LTS (la dernière pour Mac Intel) : https://www.blender.org/download/lts/4-5/"
     else
-      brew install --cask "$cask"
+      echo "  Blender      : https://www.blender.org/download/"
     fi
-  done
+  fi
   echo
   echo "LPub3D n'a pas de paquet Homebrew : télécharger le .dmg macOS sur"
   echo "  https://github.com/trevorsandy/lpub3d/releases"
