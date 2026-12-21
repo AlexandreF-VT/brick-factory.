@@ -1,5 +1,7 @@
 import json
+from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from brick_factory import __version__
@@ -36,3 +38,29 @@ def test_paths(settings: Settings) -> None:
     result = runner.invoke(app, ["paths"])
     assert result.exit_code == 0
     assert str(settings.data_dir) in result.output
+
+
+def test_part_list() -> None:
+    result = runner.invoke(app, ["part", "list", "--family", "slope"])
+    assert result.exit_code == 0
+    assert "slope45_2x2" in result.output
+
+
+def test_part_build(tmp_path: Path) -> None:
+    pytest.importorskip("cadquery")
+    out = tmp_path / "b.stl"
+    result = runner.invoke(app, ["part", "build", "3005", "--out", str(out), "--nominal"])
+    assert result.exit_code == 0, result.output
+    assert out.exists()
+
+
+def test_part_build_unknown() -> None:
+    pytest.importorskip("cadquery")
+    result = runner.invoke(app, ["part", "build", "nope"])
+    assert result.exit_code == 1
+
+
+def test_calibration_bad_center() -> None:
+    pytest.importorskip("cadquery")
+    result = runner.invoke(app, ["calibration", "generate", "M1", "--center", "stud"])
+    assert result.exit_code == 2

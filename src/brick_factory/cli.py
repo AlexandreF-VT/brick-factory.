@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Annotated
 
 import typer
@@ -19,8 +20,20 @@ app = typer.Typer(
 )
 setup_app = typer.Typer(help="Télécharger les données externes (LDraw, Rebrickable).")
 serve_app = typer.Typer(help="Lancer les serveurs locaux (MCP, API + visionneuse).")
+part_app = typer.Typer(help="Pièces paramétriques : catalogue, génération, vérification.")
+calibration_app = typer.Typer(help="Calibration : éprouvettes M1 à M3.")
 app.add_typer(setup_app, name="setup")
 app.add_typer(serve_app, name="serve")
+app.add_typer(part_app, name="part")
+app.add_typer(calibration_app, name="calibration")
+
+NominalOption = Annotated[
+    bool, typer.Option("--nominal", help="Géométrie nominale pure (sans retrait ni chanfrein).")
+]
+FilamentOption = Annotated[str, typer.Option(help="Profil filament (profiles/filaments).")]
+CalibrationOption = Annotated[
+    Path | None, typer.Option(help="Profil calibré (.toml), prioritaire sur le filament.")
+]
 
 _MARK = {
     doctor.Status.OK: "[ok]",
@@ -126,6 +139,152 @@ def serve_api(
     uvicorn.run(
         create_app(settings), host=host or settings.api_host, port=port or settings.api_port
     )
+
+
+def _missing_cad() -> None:
+    import importlib.util
+
+    if importlib.util.find_spec("cadquery") is None:
+        typer.echo("CadQuery manque : uv sync --extra cad", err=True)
+        raise typer.Exit(2)
+
+
+@part_app.command("list")
+def part_list(
+    family: Annotated[str | None, typer.Option(help="Filtrer par famille (brick, plate…).")] = None,
+) -> None:
+    """Liste les pièces du catalogue."""
+    from brick_factory.parts.catalog import catalog
+
+    specs = [s for s in catalog() if family is None or s.family.value == family]
+    for spec in specs:
+        typer.echo(f"{spec.part_id:<24} {spec.ldraw_id or '-':<7} {spec.display_name}")
+    typer.echo(f"\n{len(specs)} pièces.")
+
+
+@part_app.command("build")
+def part_build(
+    part: Annotated[str, typer.Argument(help="Identifiant (brick_2x4) ou numéro LDraw (3001).")],
+    out: Annotated[Path | None, typer.Option(help="Fichier STL de sortie.")] = None,
+    nominal: NominalOption = False,
+    filament: FilamentOption = "abs_generic",
+    calibration: CalibrationOption = None,
+) -> None:
+    """Génère le STL d'une pièce, avec les paramètres de fabrication choisis."""
+    _missing_cad()
+    from brick_factory.checks.mesh import check_mesh
+    from brick_factory.geometry.fabrication import resolve
+    from brick_factory.parts import cad
+    from brick_factory.parts.catalog import get
+    from brick_factory.parts.mesh import export_stl, to_mesh
+
+    try:
+        spec = get(part)
+    except KeyError as error:
+        typer.echo(str(error.args[0]), err=True)
+        raise typer.Exit(1) from error
+    fab = resolve(nominal=nominal, filament=filament, calibration=calibration)
+    mesh = to_mesh(cad.build(spec, fab), fab)
+    report = check_mesh(mesh)
+    path = out or get_settings().projects_dir / "parts" / f"{spec.part_id}.stl"
+    export_stl(mesh, path)
+    size = " × ".join(f"{v:.2f}" for v in report.extents_mm)
+    typer.echo(f"{spec.display_name} → {path}")
+    typer.echo(f"  {size} mm, {report.volume_mm3:.0f} mm³, réglages : {fab.source}")
+    for problem in report.problems:
+        typer.echo(f"  ! {problem}")
+    if not report.ok:
+        raise typer.Exit(1)
+
+
+@part_app.command("verify")
+def part_verify(
+    ldraw: Annotated[
+        Path | None, typer.Option(help="Bibliothèque LDraw (par défaut : celle de bf doctor).")
+    ] = None,
+    stl_dir: Annotated[Path | None, typer.Option(help="Écrire aussi les STL ici.")] = None,
+    family: Annotated[str | None, typer.Option(help="Seulement cette famille.")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Sortie JSON.")] = False,
+) -> None:
+    """Génère tout le catalogue, contrôle les maillages et compare à LDraw."""
+    _missing_cad()
+    from brick_factory.parts.catalog import catalog
+    from brick_factory.parts.verify import verify_parts
+    from brick_factory.sources.ldraw_geometry import LDrawLibrary
+
+    root = doctor.find_ldraw_root(ldraw) if ldraw else doctor.ldraw_root()
+    library = LDrawLibrary(root) if root else None
+    specs = [s for s in catalog() if family is None or s.family.value == family]
+    results = verify_parts(specs, library, stl_dir=stl_dir)
+    if as_json:
+        typer.echo(json.dumps([r.as_dict() for r in results], ensure_ascii=False, indent=2))
+    else:
+        for r in results:
+            mark = "[ok]" if r.ok else "[!!]"
+            detail = ""
+            if r.ldraw is not None:
+                detail = "LDraw Δ " + " ".join(f"{d:+.2f}" for d in r.ldraw.deltas_mm)
+            elif r.ldraw_missing:
+                detail = "absente de la bibliothèque LDraw"
+            problems = "; ".join(r.mesh.problems)
+            typer.echo(f"  {mark} {r.spec.part_id:<24} {detail} {problems}")
+        compared = sum(r.ldraw is not None for r in results)
+        typer.echo(
+            f"\n{sum(r.ok for r in results)}/{len(results)} pièces conformes, "
+            f"{compared} comparées à LDraw"
+            + ("" if library else " (bibliothèque LDraw introuvable : bf setup ldraw)")
+            + "."
+        )
+    if not all(r.ok for r in results):
+        raise typer.Exit(1)
+
+
+@calibration_app.command("generate")
+def calibration_generate(
+    model: Annotated[str, typer.Argument(help="M1, M2, M3 ou all.")] = "all",
+    out: Annotated[Path | None, typer.Option(help="Dossier de sortie.")] = None,
+    filament: FilamentOption = "abs_generic",
+    calibration: CalibrationOption = None,
+    step: Annotated[float | None, typer.Option(help="Pas de la grille (mm).")] = None,
+    count: Annotated[int | None, typer.Option(help="Nombre de valeurs par grille.")] = None,
+    center: Annotated[
+        list[str] | None,
+        typer.Option(help="Centre d'une grille, ex. --center stud=0.05 (répétable)."),
+    ] = None,
+) -> None:
+    """Génère les éprouvettes (STL, 3MF par plateau, manifeste, fiche de mesures)."""
+    _missing_cad()
+    from brick_factory.calibration.coupons import GridSettings
+    from brick_factory.calibration.plates import generate
+    from brick_factory.geometry.fabrication import resolve
+
+    centers: dict[str, float] = {}
+    for item in center or []:
+        name, _, value = item.partition("=")
+        try:
+            centers[name.strip()] = float(value)
+        except ValueError as error:
+            typer.echo(f"centre invalide : {item} (attendu : variable=valeur)", err=True)
+            raise typer.Exit(2) from error
+    grid = GridSettings(step=step, count=count, centers=centers)
+    fab = resolve(filament=filament, calibration=calibration)
+    folder = out or get_settings().projects_dir / "calibration"
+    models = ["M1", "M2", "M3"] if model.lower() == "all" else [model.upper()]
+    failed = False
+    for name in models:
+        try:
+            result = generate(name, folder, fab, grid)
+        except ValueError as error:
+            typer.echo(str(error), err=True)
+            raise typer.Exit(2) from error
+        typer.echo(f"{name} : {result.coupons} éprouvettes → {result.folder}")
+        for plate in result.plates:
+            typer.echo(f"  {plate.name}")
+        for problem in result.problems:
+            typer.echo(f"  ! {problem}")
+        failed = failed or bool(result.problems)
+    if failed:
+        raise typer.Exit(1)
 
 
 if __name__ == "__main__":  # pragma: no cover
