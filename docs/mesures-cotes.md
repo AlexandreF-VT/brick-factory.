@@ -1,6 +1,8 @@
-# Fiche de mesure des cotes (P0)
+# Fiche de mesure des cotes (facultative)
 
-But : confirmer les cotes nominales de `parts/nominal.py` sur **10 vraies LEGO**
+Facultatif depuis le 21/12/2026 : les cotes ont été recoupées entre sources publiées (`docs/cotes-sources.md`), et la calibration M1 réglera le serrage. Cette fiche reste utile pour vérifier un doute.
+
+But initial : confirmer les cotes nominales de `parts/nominal.py` sur **10 vraies LEGO**
 avant de dessiner les pièces (P1). Les écarts constatés ici corrigent la
 géométrie *nominale* ; les réglages de l'imprimante viendront plus tard (M1).
 

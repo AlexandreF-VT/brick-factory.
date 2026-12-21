@@ -1,8 +1,11 @@
 """Cotes nominales du système de briques (plan v3, section 6.1).
 
-Ces valeurs sont les cotes *théoriques* communément admises. Elles seront
-confirmées en P0 par la mesure de 10 vraies LEGO (voir ``docs/mesures-cotes.md``)
-puis ne bougent plus : les corrections propres à l'imprimante et au filament
+Ces valeurs sont les cotes *théoriques*, recoupées le 21/12/2026 entre six
+sources publiées (voir ``docs/cotes-sources.md``). Les sources s'accordent sur
+le pas, les hauteurs, le jeu et le diamètre des tenons ; elles divergent de
+quelques dixièmes sur la hauteur de tenon, les parois et le tube inférieur.
+Ces cotes de serrage seront de toute façon réglées par la calibration (M1),
+contre de vraies LEGO. Les corrections propres à l'imprimante et au filament
 vivent dans la géométrie de fabrication (:mod:`brick_factory.geometry`), jamais ici.
 
 Toutes les longueurs sont en millimètres.
@@ -30,16 +33,22 @@ class NominalDimensions:
     """Hauteur d'une plaque (trois plaques = une brique)."""
     stud_diameter: float = 4.8
     stud_height: float = 1.7
+    """Sources entre 1,6 et 1,8 mm ; valeur médiane retenue."""
     wall_thickness: float = 1.2
-    """Épaisseur de paroi, à vérifier par mesure."""
+    """Paroi des pièces 2×N (sources : 1,2 à 1,6 ; 1,5 souvent cité pour les 1×N)."""
     top_thickness: float = 1.0
-    """Épaisseur du dessus d'une brique, à vérifier par mesure."""
+    """Épaisseur du dessus (sources : 1,0 à 1,6 mm), sans effet sur le serrage."""
     tube_outer_diameter: float = 6.51
     """Tube inférieur des pièces 2×N : serre entre trois ou quatre tenons."""
     tube_inner_diameter: float = 4.8
     pin_diameter: float = 3.2
     """Plot inférieur des pièces 1×N : serre entre deux tenons."""
     technic_hole_diameter: float = 4.8
+    technic_hole_counterbore_diameter: float = 6.2
+    """Lamage à l'entrée des trous Technic."""
+    technic_hole_counterbore_depth: float = 0.9
+    technic_hole_z: float = 5.8
+    """Hauteur de l'axe des trous Technic au-dessus du bas de la brique."""
     axle_cross_width: float = 4.8
     axle_cross_arm: float = 1.8
     bar_diameter: float = 3.2
