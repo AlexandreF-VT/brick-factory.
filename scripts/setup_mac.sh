@@ -108,3 +108,11 @@ fi
 
 step "Diagnostic"
 uv run bf doctor
+
+if [[ $HAS_BREW == 0 ]] && ! grep -qs '.local/bin/env' "$HOME/.bash_profile"; then
+  # Le Terminal en bash ne lit pas toujours le fichier modifié par l'installateur de uv.
+  echo '. "$HOME/.local/bin/env"' >> "$HOME/.bash_profile"
+fi
+echo
+echo "Dans ce Terminal, tape d'abord :  source \"\$HOME/.local/bin/env\""
+echo "(ou ouvre un nouveau Terminal) pour que la commande uv soit trouvée."
