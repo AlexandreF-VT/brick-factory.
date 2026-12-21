@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from brick_factory import doctor
 from brick_factory.config import Settings
 
@@ -16,3 +18,20 @@ def test_summary_is_json_friendly(settings: Settings) -> None:
     assert report["total"] == len(report["checks"])  # type: ignore[arg-type]
     assert "Clé API Rebrickable" in report["missing"]  # type: ignore[operator]
     assert all(isinstance(c["status"], str) for c in report["checks"])  # type: ignore[attr-defined, union-attr]
+
+
+def test_ldraw_library_found_in_pyldraw_layout(settings: Settings, tmp_path: Path) -> None:
+    # pyldraw3 décompresse complete.zip dans <chemin configuré>/ldraw/{parts,p}
+    configured = tmp_path / "complete"
+    for sub in ("parts", "p"):
+        (configured / "ldraw" / sub).mkdir(parents=True)
+    checks = doctor.run_checks(settings.model_copy(update={"ldraw_library": configured}))
+    library = next(c for c in checks if c.name == "Bibliothèque LDraw")
+    assert library.status is doctor.Status.OK
+    assert library.detail == str(configured / "ldraw")
+
+
+def test_ldraw_library_missing(settings: Settings, tmp_path: Path) -> None:
+    checks = doctor.run_checks(settings.model_copy(update={"ldraw_library": tmp_path / "vide"}))
+    library = next(c for c in checks if c.name == "Bibliothèque LDraw")
+    assert library.status is doctor.Status.MISSING

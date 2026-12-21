@@ -77,11 +77,25 @@ def _ldraw_library_path(settings: Settings) -> Path | None:
     return Path(Config.load().ldraw_library_path)
 
 
+def find_ldraw_root(path: Path | None) -> Path | None:
+    """Dossier LDraw qui contient ``parts/`` et ``p/``.
+
+    pyldraw3 décompresse ``complete.zip`` dans ``<chemin configuré>/ldraw/`` :
+    on accepte donc le dossier lui-même ou son sous-dossier ``ldraw``.
+    """
+    if path is None:
+        return None
+    for candidate in (path, path / "ldraw"):
+        if (candidate / "parts").is_dir() and (candidate / "p").is_dir():
+            return candidate
+    return None
+
+
 def _check_ldraw_library(settings: Settings) -> Check:
     needed = "P1/P3 géométrie de référence"
-    path = _ldraw_library_path(settings)
-    if path is not None and (path / "parts").is_dir() and (path / "p").is_dir():
-        return Check("Bibliothèque LDraw", "données", Status.OK, str(path), needed)
+    root = find_ldraw_root(_ldraw_library_path(settings))
+    if root is not None:
+        return Check("Bibliothèque LDraw", "données", Status.OK, str(root), needed)
     return Check(
         "Bibliothèque LDraw",
         "données",
