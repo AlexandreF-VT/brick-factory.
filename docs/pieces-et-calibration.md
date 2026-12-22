@@ -29,7 +29,7 @@ Les réglages viennent, par ordre de priorité, d'un profil calibré
 | Pentes | 45° 2×1 à 2×4, 33° 3×1 à 3×4, inversées | profil extrudé, dessous creux sous la partie inclinée |
 | Pentes courbes | 2×1, 2×2 (2 plaques de haut) | quart d'ellipse bombé, dessous creux |
 | Arches | 1×4, 1×6, 1×6×2 | ouverture en demi-ellipse, piles creuses à nervures |
-| Technic | briques 1×2 à 1×16, axes 3 à 12, pin | trous Ø 4,8 avec lamage 6,2 × 0,9 à 5,8 mm du bas |
+| Technic | briques 1×2 à 1×16, axes 3 à 12, pin | trous Ø 4,8 avec lamage 6,2 × 0,9 à 5,8 mm du bas ; axes en croix arrondis au Ø 4,8, 0,4 mm plus courts que leur nombre de tenons, bouts biseautés |
 | Spéciales | brique 1×1 à tenon latéral, plaque à clip, plaque à poignée | tenon latéral à 5,6 mm, clip en U, barre Ø 3,2 |
 
 Repère : X largeur, Y longueur, Z vers le haut, origine au centre du dessous.

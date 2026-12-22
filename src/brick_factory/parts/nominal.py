@@ -51,6 +51,12 @@ class NominalDimensions:
     """Hauteur de l'axe des trous Technic au-dessus du bas de la brique."""
     axle_cross_width: float = 4.8
     axle_cross_arm: float = 1.8
+    axle_end_gap: float = 0.2
+    """Un axe de N tenons est plus court de ce jeu à chaque bout (LDraw, révision 2025-09)."""
+    axle_bevel_length: float = 0.8
+    """Longueur du biseau à chaque bout."""
+    axle_bevel_depth: float = 0.3
+    """Retrait du bout, par côté, au biseau."""
     bar_diameter: float = 3.2
     """Barres, clips et accessoires de minifig."""
 
@@ -66,6 +72,14 @@ class NominalDimensions:
             round(studs_x * self.pitch - 2 * self.gap_per_side, 4),
             round(studs_y * self.pitch - 2 * self.gap_per_side, 4),
         )
+
+    def axle_length(self, studs: int) -> float:
+        """Longueur réelle (mm) d'un axe dit « de ``studs`` tenons ».
+
+        >>> NOMINAL.axle_length(3)
+        23.6
+        """
+        return round(studs * self.pitch - 2 * self.axle_end_gap, 4)
 
     def height(self, plates: int) -> float:
         """Hauteur (mm, sans tenon) d'une pièce de ``plates`` hauteurs de plaque.

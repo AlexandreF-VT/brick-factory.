@@ -415,13 +415,25 @@ def _arch(spec: PartSpec, fab: FabricationParams, nominal: NominalDimensions) ->
 
 
 def axle(length: float, fab: FabricationParams, nominal: NominalDimensions = N) -> Any:
-    """Axe en croix couché le long de Y, posé sur le plateau (Z de 0 à la largeur)."""
+    """Axe en croix couché le long de Y, posé sur le plateau (Z de 0 à la largeur).
+
+    Les branches sont arrondies au rayon de l'axe : il tourne ainsi dans un trou rond.
+    Les bouts sont biseautés pour entrer facilement.
+    """
     cq = _cq()
     span = nominal.axle_cross_width + fab.offsets.axle
     arm = nominal.axle_cross_arm + fab.offsets.axle
     bar_a = cq.Workplane("XY").box(span, length, arm, centered=(True, True, True))
     bar_b = cq.Workplane("XY").box(arm, length, span, centered=(True, True, True))
-    return bar_a.union(bar_b).translate((0, 0, span / 2))
+    bevel, depth = nominal.axle_bevel_length, nominal.axle_bevel_depth
+    envelope = (
+        cq.Workplane("XZ")
+        .circle(span / 2)
+        .extrude(length / 2, both=True)
+        .faces("<Y or >Y")
+        .chamfer(bevel, depth)
+    )
+    return bar_a.union(bar_b).intersect(envelope).translate((0, 0, span / 2))
 
 
 def axle_hole_cutter(depth: float, fab: FabricationParams, nominal: NominalDimensions = N) -> Any:
@@ -541,7 +553,7 @@ def build(
     elif family is Family.ARCH:
         result = _arch(spec, fab, nominal)
     elif family is Family.TECHNIC_AXLE:
-        result = axle(spec.studs_y * nominal.pitch, fab, nominal)
+        result = axle(nominal.axle_length(spec.studs_y), fab, nominal)
     elif family is Family.TECHNIC_PIN:
         result = technic_pin(fab, nominal)
     elif family is Family.CLIP_PLATE:

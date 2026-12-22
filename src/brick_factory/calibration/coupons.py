@@ -349,9 +349,10 @@ def build_coupon(coupon: Coupon, base: FabricationParams) -> Any:
     if coupon.kind == "pin":
         return cad.technic_pin(fab, grooves=coupon.index)
     if coupon.kind == "axle_tag":
-        length = coupon.spec.studs_y * NOMINAL.pitch
+        length = NOMINAL.axle_length(coupon.spec.studs_y)
         span = NOMINAL.axle_cross_width + fab.offsets.axle
-        tag = cad._box(8.0, 8.0, span, y=-length / 2 - 4.0 + cad.EPS)
+        # L'étiquette recouvre le biseau : elle tient sur toute la section de l'axe.
+        tag = cad._box(8.0, 8.0, span, y=-length / 2 - 4.0 + NOMINAL.axle_bevel_length)
         shape = cad.axle(length, fab).union(tag)
         return engrave(shape, coupon.code, LabelFace.TOP, tag.val().BoundingBox(), 3.0, 0.0)
     if coupon.kind == "axle_hole_block":
