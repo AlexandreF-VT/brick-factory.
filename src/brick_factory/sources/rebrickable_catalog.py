@@ -246,6 +246,7 @@ class Catalog:
     def ldraw_ids(self, parts: Iterable[str], api_key: str) -> dict[str, set[str]]:
         """Numéros LDraw donnés par l'API Rebrickable (une seule requête)."""
         from rebrickable import RebrickableClient
+        from rebrickable.errors import RebrickableError
 
         wanted = sorted(set(parts))
 
@@ -255,7 +256,10 @@ class Catalog:
                 page = client.iter_parts(**query, inc_part_details=True)
                 return {p.part_num: _ldraw_values(p.external_ids) async for p in page}
 
-        return _run(work) if wanted else {}
+        try:
+            return _run(work) if wanted else {}
+        except RebrickableError as error:
+            raise BrickFactoryError(f"API Rebrickable : {error}") from error
 
 
 async def _info(session: RebrickableSession, found: Any) -> SetInfo:

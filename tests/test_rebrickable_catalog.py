@@ -1,6 +1,7 @@
 from dataclasses import replace
 from pathlib import Path
 
+import httpx2
 import pytest
 
 pytest.importorskip("rebrickable")
@@ -79,3 +80,31 @@ def test_broken_links_do_not_block_the_catalog(tmp_path: Path) -> None:
     assert "9301" in catalog.alternates(["9300"])["9300"]  # les bons liens restent
     with pytest.raises(DatasetIntegrityError):
         build_catalog(tmp_path / "apres", links)
+
+
+def _fake_api(monkeypatch: pytest.MonkeyPatch, response: httpx2.Response) -> list[httpx2.Request]:
+    """Remplace le réseau de la bibliothèque rebrickable ; renvoie les demandes reçues."""
+    seen: list[httpx2.Request] = []
+
+    def answer(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request)
+        return response
+
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(answer))
+    monkeypatch.setattr("rebrickable.api.transport.httpx2.AsyncClient", lambda **_: client)
+    return seen
+
+
+def test_ldraw_numbers_from_the_api(catalog: Catalog, monkeypatch: pytest.MonkeyPatch) -> None:
+    part = {"part_num": "9301", "name": "Rondelle", "external_ids": {"LDraw": ["9300A"]}}
+    page = {"count": 1, "next": None, "previous": None, "results": [part]}
+    seen = _fake_api(monkeypatch, httpx2.Response(200, json=page))
+    assert catalog.ldraw_ids(["9301"], "cle") == {"9301": {"9300a"}}
+    assert seen[0].url.params["part_nums"] == "9301"
+    assert "cle" not in str(seen[0].url)
+
+
+def test_refused_api_key_is_reported(catalog: Catalog, monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_api(monkeypatch, httpx2.Response(401, json={"detail": "Invalid API key."}))
+    with pytest.raises(BrickFactoryError, match="API Rebrickable"):
+        catalog.ldraw_ids(["9301"], "cle")

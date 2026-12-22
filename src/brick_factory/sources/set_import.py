@@ -68,7 +68,7 @@ def import_set(
         warnings.append("modèle secondaire : l'inventaire du set n'est pas comparé")
     elif catalog is not None and info is not None:
         try:
-            check = _check(number, catalog, result.model, library, store)
+            check = _check(number, catalog, result.model, library, store, warnings)
         except NotFoundError as error:
             warnings.append(f"inventaire non contrôlé : {error}")
 
@@ -106,7 +106,12 @@ def _title(text: str, number: str) -> str:
 
 
 def _check(
-    number: str, catalog: Catalog, model: BrickModel, library: LDrawLibrary, store: Store
+    number: str,
+    catalog: Catalog,
+    model: BrickModel,
+    library: LDrawLibrary,
+    store: Store,
+    warnings: list[str],
 ) -> InventoryCheck:
     inventory = catalog.inventory(number)
     colors = catalog.color_ids(palette(library.root).values())
@@ -117,8 +122,11 @@ def _check(
         alternates = catalog.alternates(left)
         key = store.settings.rebrickable_api_key
         if key is not None:
-            for part, ids in catalog.ldraw_ids(left, key.get_secret_value()).items():
-                alternates.setdefault(part, set()).update(ids)
+            try:
+                for part, ids in catalog.ldraw_ids(left, key.get_secret_value()).items():
+                    alternates.setdefault(part, set()).update(ids)
+            except BrickFactoryError as error:
+                warnings.append(f"rapprochement des numéros incomplet : {error}")
         check = compare(inventory, model, library, colors, alternates)
     check.set_number = number
     return check

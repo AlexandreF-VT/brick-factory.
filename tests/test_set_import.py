@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 
 pytest.importorskip("rebrickable")
 
+from pydantic import SecretStr
+
 from brick_factory.api.app import create_app
 from brick_factory.config import Settings
 from brick_factory.errors import BrickFactoryError, NotFoundError
@@ -17,7 +19,7 @@ from brick_factory.sources import omr
 from brick_factory.sources.ldraw_geometry import LDrawLibrary
 from brick_factory.sources.set_import import import_set
 
-from .catalog_fixture import build_catalog
+from .catalog_fixture import Catalog, build_catalog
 
 I = "1 0 0 0 1 0 0 0 1"  # noqa: E741
 SOURCE = f"""0 FILE 9001 - Camion.ldr
@@ -113,6 +115,20 @@ def test_import_from_the_omr(
     assert other.check is None
     cache = ready.cache_dir / "omr"
     assert asked == [("9001-1", None, cache), ("9001-1", "Remorque", cache)]
+
+
+def test_import_survives_an_api_failure(
+    ready: Settings, library: LDrawLibrary, source: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: Any) -> None:
+        raise BrickFactoryError("API Rebrickable : clé refusée")
+
+    monkeypatch.setattr(Catalog, "ldraw_ids", refuse)
+    store = Store(ready.model_copy(update={"rebrickable_api_key": SecretStr("cle")}))
+    source.write_text(SOURCE + f"1 0 0 0 0 {I} 3001.dat\n", encoding="utf-8")
+    result = import_set("9001", store, library, file=source)
+    assert result.check is not None
+    assert any("clé refusée" in w for w in result.warnings)
 
 
 def test_unreadable_files(ready: Settings, library: LDrawLibrary, tmp_path: Path) -> None:
