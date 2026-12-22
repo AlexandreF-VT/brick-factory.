@@ -28,7 +28,8 @@ visibles dans le menu « Version ».
 
 Chaque modèle construit, généré ou modifié est contrôlé : emboîtement, collisions,
 stabilité. Le résultat est dans la réponse de Claude et dans la visionneuse, sous
-« Contrôle du montage », où les pièces en cause peuvent être montrées en rouge.
+« Contrôle du montage », où un clic isole les pièces en cause (les autres deviennent
+transparentes).
 
 ## Dans la visionneuse
 

@@ -52,8 +52,8 @@ qu'un tenon retient 0,98 N (100 g), valeur mesurée sur de vraies LEGO et publi�
 [BrickGPT](https://arxiv.org/html/2505.05469v3). Nos pièces en ABS auront leur propre
 valeur, mesurée après la calibration (H2) : d'ici là, ce chiffre est une estimation.
 
-Dans la visionneuse, « Contrôle du montage » donne le bilan et peut montrer les pièces en
-cause en rouge, les autres devenant transparentes.
+Dans la visionneuse, « Contrôle du montage » donne le bilan et peut isoler les pièces en
+cause : les autres deviennent transparentes.
 
 ## Limites
 
