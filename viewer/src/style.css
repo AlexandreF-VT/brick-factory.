@@ -181,6 +181,30 @@ main:has(#panel[hidden]) {
 #inventory[data-status="equivalent"] #inventory-status {
   color: var(--ok);
 }
+#check[data-status="ok"] #check-status {
+  color: var(--ok);
+}
+#check[data-status="error"] #check-status,
+#check-problems [data-level="error"] {
+  color: var(--alert);
+}
+#check-problems {
+  display: grid;
+  gap: 0.35rem;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+#check-problems:empty {
+  display: none;
+}
+#check-problems button {
+  width: 100%;
+  text-align: left;
+  color: inherit;
+}
+#show-all {
+  justify-self: start;
+}
 #inventory-problems {
   color: var(--alert);
 }

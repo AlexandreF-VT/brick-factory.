@@ -20,6 +20,9 @@ export function loadModel(view) {
   return request(`/api/projects/${encodeURIComponent(view.project)}/versions/${view.version}`);
 }
 
+export const loadCheck = (model) =>
+  request(`/api/projects/${encodeURIComponent(model.project)}/versions/${model.version}/check`);
+
 function changeApproval(model, method, body) {
   const project = encodeURIComponent(model.project);
   return request(`/api/projects/${project}/versions/${model.version}/approval`, {

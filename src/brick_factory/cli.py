@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
@@ -12,6 +12,10 @@ from brick_factory import __version__, doctor
 from brick_factory.config import get_settings
 from brick_factory.parts.nominal import NOMINAL
 from brick_factory.sources import setup as data_setup
+
+if TYPE_CHECKING:
+    from brick_factory.checks.report import ModelCheck
+    from brick_factory.sources.ldraw_geometry import LDrawLibrary
 
 app = typer.Typer(
     help="Brick Factory : briques compatibles LEGO imprimées en 3D et notices de montage.",
@@ -23,7 +27,9 @@ serve_app = typer.Typer(help="Lancer les serveurs locaux (MCP, API + visionneuse
 part_app = typer.Typer(help="Pièces paramétriques : catalogue, génération, vérification.")
 calibration_app = typer.Typer(help="Calibration : éprouvettes M1 à M3.")
 set_app = typer.Typer(help="Sets LEGO existants : recherche et import (usage personnel).")
+model_app = typer.Typer(help="Modèles : décomposer une forme 3D en briques, contrôler.")
 app.add_typer(set_app, name="set")
+app.add_typer(model_app, name="model")
 app.add_typer(setup_app, name="setup")
 app.add_typer(serve_app, name="serve")
 app.add_typer(part_app, name="part")
@@ -359,6 +365,111 @@ def set_import(
             typer.echo(f"  ~ {pair.count}× {pair.official} = {pair.model} ({pair.reason})")
     for warning in done.warnings:
         typer.echo(f"  ~ {warning}")
+
+
+@model_app.command("generate")
+def model_generate(
+    project: Annotated[str, typer.Argument(help="Projet existant, ou nom d'un nouveau projet.")],
+    file: Annotated[
+        Path | None, typer.Option(help="Fichier 3D (.stl, .obj, .ply, .glb, .3mf…).")
+    ] = None,
+    example: Annotated[
+        str | None, typer.Option(help="Forme d'exemple : maison, voiture, arbre, boule…")
+    ] = None,
+    size: Annotated[int, typer.Option(help="Plus grande dimension, en tenons.")] = 24,
+    color: Annotated[str | None, typer.Option(help="Une seule couleur.")] = None,
+    max_colors: Annotated[int, typer.Option(help="Nombre maximal de teintes.")] = 6,
+    slopes: Annotated[bool, typer.Option(help="Employer des pentes.")] = True,
+    smooth: Annotated[bool, typer.Option("--smooth", help="Dessus couvert de tuiles.")] = False,
+    hollow: Annotated[bool, typer.Option(help="Intérieur creux.")] = True,
+    up: Annotated[str, typer.Option(help="Axe vertical du fichier : auto, y ou z.")] = "auto",
+) -> None:
+    """Transforme une forme 3D en briques (nouvelle version du projet)."""
+    from pydantic import ValidationError
+
+    from brick_factory.checks.report import check_version
+    from brick_factory.engine.generate import Options, generate_version
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.project.store import Store
+
+    library = _ldraw_library()
+    store = Store(get_settings())
+    try:
+        options = Options.model_validate(
+            {
+                "size": size,
+                "color": color,
+                "max_colors": max_colors,
+                "slopes": slopes,
+                "finish": "smooth" if smooth else "studs",
+                "hollow": hollow,
+                "up": up,
+            }
+        )
+        version, made = generate_version(
+            store, project, options, file=file, example=example, library=library
+        )
+        check = check_version(store, version, library)
+    except ValidationError as error:
+        first = error.errors()[0]
+        typer.echo(f"réglage {first['loc'][0]} invalide : {first['msg']}", err=True)
+        raise typer.Exit(2) from error
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    typer.echo(f"projet {version.project_id}, version {version.number} : {version.bricks} pièces")
+    width, depth, height = (round(v / 10, 1) for v in made.size_mm)
+    typer.echo(f"  {width} × {depth} × {height} cm, fidélité {made.fidelity:.0%}")
+    typer.echo(f"  couleurs : {', '.join(made.colors)}")
+    for warning in made.warnings:
+        typer.echo(f"  ~ {warning}")
+    _show_check(check)
+
+
+@model_app.command("check")
+def model_check(
+    project: Annotated[str, typer.Argument(help="Projet.")],
+    version: Annotated[int | None, typer.Option(help="Version (la dernière par défaut).")] = None,
+) -> None:
+    """Contrôle un modèle : collisions, pièces flottantes, stabilité. Code 1 si erreur."""
+    from brick_factory.checks.report import check_version
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.project.store import Store
+
+    store = Store(get_settings())
+    try:
+        target = store.version(project, version)
+        check = check_version(store, target, _ldraw_library())
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    typer.echo(f"projet {target.project_id}, version {target.number} : {check.pieces} pièces")
+    _show_check(check)
+    if check.status == "error":
+        raise typer.Exit(1)
+
+
+def _ldraw_library() -> LDrawLibrary | None:
+    from brick_factory.sources.ldraw_geometry import open_library
+
+    root = doctor.ldraw_root()
+    return open_library(root) if root else None
+
+
+def _show_check(check: ModelCheck) -> None:
+    if check.status == "loose":
+        typer.echo("  Pièces posées à plat, non assemblées : rien à contrôler.")
+        return
+    typer.echo(f"  {check.links} liaisons, {check.studs} tenons pris")
+    if check.load is not None:
+        typer.echo(f"  effort du tenon le plus chargé : {check.load:.0%} de sa limite")
+    if check.status == "ok":
+        typer.echo("  Contrôles réussis : ni collision, ni pièce flottante.")
+    marks = {"error": "!", "warning": "~", "info": "·"}
+    for problem in check.problems[:20]:
+        typer.echo(f"  {marks[problem.level]} {problem.text}")
+    if len(check.problems) > 20:
+        typer.echo(f"  … et {len(check.problems) - 20} autres")
 
 
 @calibration_app.command("generate")

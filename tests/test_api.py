@@ -91,3 +91,9 @@ def test_viewer_is_served(settings: Settings, tmp_path: Path) -> None:
     (settings.viewer_dist / "index.html").write_text("bonjour")
     client = TestClient(create_app(settings), base_url="http://localhost:8765")
     assert client.get("/").text == "bonjour"
+
+
+def test_version_check(client: TestClient, version: str) -> None:
+    pytest.importorskip("scipy")
+    data = client.get(f"{version}/check").json()
+    assert (data["status"], data["pieces"], data["studs"]) == ("ok", 2, 4)

@@ -21,7 +21,7 @@ Git, pour un usage strictement personnel.
 
 ## Inventaire
 
-État au 20/12/2026. « Installé » = présent dans `pyproject.toml` / `uv.lock`
+État au 22/12/2026. « Installé » = présent dans `pyproject.toml` / `uv.lock`
 ou dans `scripts/setup_mac.sh`.
 
 | Projet | Licence | Reprise | Phase | État |
@@ -33,6 +33,9 @@ ou dans `scripts/setup_mac.sh`.
 | [trimesh](https://github.com/mikedh/trimesh) | MIT | Tel quel | P1/P4 | installé (extra `cad`) |
 | [manifold3d](https://github.com/elalish/manifold) | Apache-2.0 | Tel quel | P1/P4 | installé (extra `cad`) |
 | [NetworkX](https://github.com/networkx/networkx) | BSD-3 | Tel quel (requis par trimesh pour réorienter les maillages LDraw) | P1 | installé (extra `cad`) |
+| [SciPy](https://github.com/scipy/scipy), avec le solveur [HiGHS](https://github.com/ERGO-Code/HiGHS) | BSD-3 / MIT | Tel quel | P4 | installé (extra `cad`) |
+| [Pillow](https://github.com/python-pillow/Pillow) | MIT-CMU | Tel quel (textures des fichiers 3D) | P4 | installé (extra `cad`) |
+| [lxml](https://github.com/lxml/lxml) | BSD-3 | Tel quel (lecture des 3MF) | P4 | installé (extra `cad`) |
 | [pyldraw3](https://pypi.org/project/pyldraw3/) | GPL-3.0 | Tel quel | P3/P5 | installé (extra `ldraw`) |
 | [rebrickable](https://pypi.org/project/rebrickable/) (hbmartin) | GPL-3.0 | Tel quel (à l'import, on écarte les liens vers des pièces supprimées, qu'elle refuse) | P3 | installé (extra `ldraw`) |
 | [three.js](https://github.com/mrdoob/three.js) + LDrawLoader | MIT | Tel quel | P2 | installé (`viewer/`) |
@@ -49,8 +52,8 @@ ou dans `scripts/setup_mac.sh`.
 | [LEGO.scad](https://github.com/cfinke/LEGO.scad) (cfinke) | MIT | Référence (principes portés en CadQuery, code réécrit : nervures 0,7 mm, trous Technic, pentes) | P1 | fait (`parts/cad.py`) |
 | [ldr_tools / ldr_tools_blender](https://github.com/ScanMountGoat/ldr_tools_blender) | MIT | Enveloppé | P1/P5 | à venir (pas de paquet PyPI au 20/12) ; en attendant, lecteur LDraw minimal écrit par nous (`sources/ldraw_geometry.py`) pour comparer les encombrements |
 | [buildinginstructions.js](https://github.com/LasseD/buildinginstructions.js) | Unlicense | Adapté | P5 | à venir avec la notice (non utilisé en P2) |
-| [BrickGPT](https://github.com/AvaLovelace1/BrickGPT) | MIT (hors sous-modules) | Adapté | P4/P7 | à venir |
-| [StableLego](https://github.com/intelligent-control-lab/StableLego) | MIT | Référence | P4 | à venir |
+| [BrickGPT](https://github.com/AvaLovelace1/BrickGPT) | MIT (hors sous-modules) | Référence (principes « défaire et refaire » et retenue d'un tenon de 0,98 N ; code écrit par nous, car le sien dépend de Gurobi et d'une petite grille) | P4 | fait (`engine/`, `checks/`) |
+| [StableLego](https://github.com/intelligent-control-lab/StableLego) | MIT | Référence (équilibre des forces, décrit dans l'article ; aucun code copié) | P4 | fait (`checks/stability.py`) |
 | [ImportLDraw](https://github.com/TobyLobster/ImportLDraw) | GPL | Enveloppé (alternative) | P5 | à venir |
 | [bambulabs_api](https://github.com/BambuTools/bambulabs_api) | MIT | Adapté | P6/H1 | à venir |
 | bambu-printer-mcp, bambu-mcp, Kiln | variées | Référence | P2/P6 | — |
@@ -63,6 +66,6 @@ ou dans `scripts/setup_mac.sh`.
 ## Écartés
 
 - **Hunyuan3D** (Tencent) : licence qui exclut l'Union européenne.
-- **Gurobi** : gratuit seulement pour les universitaires ; remplacé par HiGHS ou OR-Tools.
+- **Gurobi** : gratuit seulement pour les universitaires ; remplacé par HiGHS.
 - Bibliothèques Bambu qui extraient une clé d'un téléphone rooté : on reste sur le
   mode LAN + développeur officiel ou Bambu Connect.

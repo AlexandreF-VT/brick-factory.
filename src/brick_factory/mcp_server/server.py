@@ -1,8 +1,9 @@
 """Serveur MCP de Brick Factory, sur le SDK officiel (``mcp`` v2, ``MCPServer``).
 
 Outils livrés : diagnostic, pièces, calibration, projets et versions, affichage
-dans la visionneuse, lecture des validations et import de sets existants. Les autres
-outils du plan (section 5.1 : model_generate, print_send…) arrivent à partir de P4.
+dans la visionneuse, lecture des validations, import de sets existants, décomposition
+d'une forme en briques, contrôle et modification d'un modèle. Les autres outils du plan
+(section 5.1 : instructions_build, print_send…) arrivent à partir de P5.
 
 Règles pour tous les outils :
 - renvoyer un résumé court (chiffres, avertissements, lien), jamais de gros fichiers ;
@@ -25,6 +26,7 @@ from brick_factory.config import REPO_ROOT, get_settings
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication.profiles import list_profiles, load_filament, load_printer
 from brick_factory.parts.nominal import NOMINAL
+from brick_factory.project.edit import Edit
 from brick_factory.project.model import Brick, BrickModel
 from brick_factory.sources.inventory import Difference, Equivalence, InventoryCheck
 from brick_factory.sources.ldraw_geometry import LDrawLibrary, open_library
@@ -40,6 +42,15 @@ briques (chaque appel crée une version, l'ancienne reste), puis preview_open(pr
 Repère : x vers la droite et y vers le fond en tenons (coin avant gauche de la pièce),
 z = dessous en plaques. Une brique fait 3 plaques de haut : la rangée suivante est à z + 3.
 La taille d'une pièce AxB est A selon x et B selon y ; rot=90 les échange.
+
+Forme 3D vers briques : model_generate(project, file="…/modele.glb") pour un fichier STL,
+OBJ, PLY, GLB ou 3MF du Mac, ou example="maison" pour essayer. size est la plus grande
+dimension en tenons (1 tenon = 8 mm) : plus grand = plus fidèle, mais plus de pièces.
+
+Modifier : model_edit change, déplace, remplace, retire ou ajoute des pièces sans renvoyer
+toute la liste. Après chaque construction, lis « check » : une erreur (collision, pièce
+flottante, modèle qui se déboîte ou bascule) se corrige avant de montrer le résultat, ou
+se dit clairement à Alexandre. preview_open(mode="defects") montre les pièces en cause.
 
 Set LEGO existant : set_search pour trouver son numéro, puis set_import, qui récupère le
 modèle LDraw, compare ses pièces à l'inventaire officiel et crée une version. Dis à
@@ -192,8 +203,8 @@ def project_open(
 ) -> dict[str, Any]:
     """Résumé d'un projet : versions, liste de pièces, validation.
 
-    ``include_bricks`` ajoute la liste des briques posées, à reprendre dans
-    model_build pour modifier le modèle (longue pour un grand set).
+    ``include_bricks`` ajoute la liste des briques posées, dans l'ordre de leurs numéros
+    (1, 2, 3…). Elle est longue pour un grand modèle : model_edit évite de la renvoyer.
     """
     from brick_factory.sources.set_import import load_check
 
@@ -239,8 +250,8 @@ def model_build(project: str, bricks: list[Brick], note: str = "") -> dict[str, 
     """Enregistre une nouvelle version du modèle à partir de la liste complète des briques.
 
     x, y : coin avant gauche en tenons ; z : dessous en plaques (brique = 3) ;
-    rot : 0, 90, 180 ou 270 ; step : étape de montage. Ne contrôle ni les
-    collisions ni la stabilité (outil model_check, à venir). N'imprime rien.
+    rot : 0, 90, 180 ou 270 ; step : étape de montage. ``check`` dit si le modèle se
+    monte et tient. N'imprime rien.
     """
     from brick_factory.project.model import place
 
@@ -262,6 +273,128 @@ def model_build(project: str, bricks: list[Brick], note: str = "") -> dict[str, 
             max(b.y + b.size[1] for b in model.bricks) - min(b.y for b in model.bricks),
         ],
         "top_layer_z": top,
+        "check": _check_result(store, version, library),
+        "approval": "none",
+        "next": "preview_open",
+    }
+
+
+def _check_result(store: Any, version: Any, library: LDrawLibrary | None) -> dict[str, Any]:
+    """Bilan des contrôles. La version est déjà enregistrée : un échec ne doit pas la cacher."""
+    from brick_factory.checks.report import check_version
+
+    try:
+        return check_version(store, version, library).summary()
+    except BrickFactoryError as error:
+        return {"status": "unknown", "problems": [{"text": str(error)}]}
+
+
+@tool
+def model_generate(
+    project: str,
+    file: str | None = None,
+    example: str | None = None,
+    size: int = 24,
+    color: str | None = None,
+    colors: list[str] | None = None,
+    max_colors: int = 6,
+    slopes: bool = True,
+    finish: Literal["studs", "smooth"] = "studs",
+    hollow: bool = True,
+    up: Literal["auto", "y", "z"] = "auto",
+) -> dict[str, Any]:
+    """Transforme une forme 3D en modèle en briques, et l'enregistre comme nouvelle version.
+
+    ``project`` : projet existant, ou nom d'un projet à créer. ``file`` : chemin sur le Mac
+    (.stl, .obj, .ply, .glb, .gltf, .off, .3mf) ; ou ``example`` : maison, voiture, arbre,
+    boule, pyramide, tour, anneau, pont, table, champignon.
+    ``size`` : plus grande dimension en tenons, de 4 à 100 (24 = 19 cm). ``color`` : une seule
+    couleur (utile pour un STL, qui n'en a pas) ; ``colors`` : teintes autorisées ;
+    ``max_colors`` : nombre maximal de teintes. ``slopes`` : pentes là où elles suivent mieux
+    la forme. ``finish`` : « smooth » couvre le dessus de tuiles (plus de pièces).
+    ``hollow`` : intérieur creux. ``up`` : axe vertical du fichier, si le modèle sort couché.
+    ``fidelity`` : 1 = même volume que la forme. N'imprime rien.
+    """
+    from brick_factory.engine.generate import Options, generate_version
+
+    options = Options(
+        size=size,
+        color=color,
+        colors=colors,
+        max_colors=max_colors,
+        slopes=slopes,
+        finish=finish,
+        hollow=hollow,
+        up=up,
+    )
+    store, library = _store(), _library()
+    version, made = generate_version(
+        store,
+        project,
+        options,
+        file=Path(file) if file else None,
+        example=example,
+        library=library,
+    )
+    return {
+        "project": version.project_id,
+        "version": version.number,
+        "bricks_count": version.bricks,
+        "size_mm": made.size_mm,
+        "fidelity": made.fidelity,
+        "colors": made.colors,
+        "warnings": made.warnings,
+        "check": _check_result(store, version, library),
+        "approval": "none",
+        "next": "preview_open",
+    }
+
+
+@tool
+def model_check(project: str, version: int | None = None) -> dict[str, Any]:
+    """Contrôle un modèle : collisions, pièces flottantes, liaisons faibles, stabilité.
+
+    status : ok, warning, error, ou loose (planche de pièces non assemblée). Les pièces
+    sont citées par leur numéro (à partir de 1), utilisable dans model_edit.
+    ``max_stud_load`` : effort du tenon le plus chargé, 1 = il lâche.
+    """
+    from brick_factory.checks.report import check_version
+
+    store = _store()
+    target = store.version(project, version)
+    found = check_version(store, target, _library()).summary(limit=20)
+    return {"project": target.project_id, "version": target.number, **found}
+
+
+@tool
+def model_edit(
+    project: str, edits: list[Edit], version: int | None = None, note: str = ""
+) -> dict[str, Any]:
+    """Modifie un modèle et crée une nouvelle version ; l'ancienne reste.
+
+    Chaque modification : ``action`` (recolor, move, delete, replace, add) et ``select``
+    pour viser des pièces par numéros, type, couleur, étape ou zone (conditions cumulées).
+    Exemples : {"action": "recolor", "select": {"color": "rouge"}, "color": "gris foncé"} ;
+    {"action": "move", "select": {"pieces": [12]}, "dx": 1}. Les sélections portent
+    toujours sur la version de départ (``version``, la dernière par défaut). N'imprime rien.
+    """
+    from brick_factory.project.edit import apply_edits
+    from brick_factory.project.model import place
+
+    store, library = _store(), _library()
+    start = store.version(project, version)
+    model: BrickModel = store.load_model(start)
+    bricks, report = apply_edits(model, edits, library)
+    root = library.root if library else None
+    changed = place(model.title, bricks, library, root, model.embedded)
+    text = note or f"Depuis la version {start.number} : {', '.join(report)}"
+    done = store.add_version(start.project_id, changed, changed.to_ldraw(library), text)
+    return {
+        "project": done.project_id,
+        "version": done.number,
+        "changes": report,
+        "bricks_count": done.bricks,
+        "check": _check_result(store, done, library),
         "approval": "none",
         "next": "preview_open",
     }
@@ -376,13 +509,14 @@ def preview_open(
     color: str = "rouge",
     project: str | None = None,
     version: int | None = None,
-    mode: Literal["model", "exploded"] = "model",
+    mode: Literal["model", "exploded", "defects"] = "model",
 ) -> dict[str, Any]:
     """Montre une pièce ou un projet dans la visionneuse 3D, et ouvre le navigateur si besoin.
 
     Donner soit ``part`` (``brick_2x4``, ``3001``) avec ``color`` (nom français ou
     code LDraw), soit ``project`` avec ``version`` (la dernière par défaut).
-    ``mode="exploded"`` écarte les pièces.
+    ``mode="exploded"`` écarte les pièces ; ``mode="defects"`` met en avant celles que
+    model_check signale.
     """
     from brick_factory.api.launcher import show
     from brick_factory.parts.colors import resolve_color

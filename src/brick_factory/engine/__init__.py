@@ -1,5 +1,5 @@
 """Moteur de décomposition d'une forme en briques.
 
-Phase P4 : reprise du module mesh-to-brick de BrickGPT (MIT), voxelisation,
-placement, palette ABS, détails (pentes, tuiles).
+``form`` (maillage vers grille de cellules et teintes), ``layout`` (pose des pièces),
+``generate`` (essais, choix, bilan), ``samples`` (formes d'exemple).
 """

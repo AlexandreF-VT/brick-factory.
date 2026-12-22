@@ -1,5 +1,6 @@
 import asyncio
 import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -120,3 +121,31 @@ def test_errors_reach_claude_in_clear(
 ) -> None:
     with pytest.raises(ToolError, match=message):
         asyncio.run(mcp.call_tool(tool, arguments))
+
+
+def test_generate_check_edit_workflow(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    trimesh = pytest.importorskip("trimesh")
+    monkeypatch.setattr(
+        "brick_factory.api.launcher.show", lambda _: {"url": "http://x", "browser": "ouvert"}
+    )
+    path = tmp_path / "cube.stl"
+    trimesh.creation.box((8, 8, 8)).export(path)
+    made = _use("model_generate", project="Cube", file=str(path), size=8, color="bleu")
+    assert (made["project"], made["version"], made["colors"]) == ("cube", 1, ["bleu"])
+    assert made["check"]["status"] == "ok"
+    store = Store(settings)
+    assert "generation.json" in store.load_files(store.version("cube"), ["generation.json"])
+
+    lifted = {"action": "move", "select": {"pieces": [1]}, "dz": 40}
+    edited = _use("model_edit", project="cube", edits=[lifted])
+    assert edited["version"] == 2
+    assert edited["check"]["status"] == "error"
+    checked = _use("model_check", project="cube")
+    assert checked["problems"][0]["kind"] == "floating"
+    assert _use("model_check", project="cube", version=1)["status"] == "ok"
+    _use("preview_open", project="cube", mode="defects")
+    assert store.view()["mode"] == "defects"
+    with pytest.raises(ToolError, match="soit file, soit example"):
+        _use("model_generate", project="Cube")

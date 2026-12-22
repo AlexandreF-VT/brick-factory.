@@ -103,6 +103,7 @@ export class Stage {
 
   clear() {
     this.select(null);
+    this.focus(null);
     if (!this.model) return;
     this.scene.remove(this.model);
     this.model.traverse((object) => {
@@ -168,6 +169,36 @@ export class Stage {
   setStep(step) {
     for (const { object, brick } of this.pieces) object.visible = brick.step <= step;
     if (this.selected && !this.selected.object.visible) this.select(null);
+    this.render();
+  }
+
+  // Estompe tout sauf ces pièces (rangs dans le modèle) ; `null` : tout redevient normal.
+  focus(indices) {
+    this.select(null);
+    for (const [mesh, material] of this.dimmed ?? []) mesh.material = material;
+    for (const copy of this.ghosts?.values() ?? []) copy.dispose();
+    this.dimmed = new Map();
+    this.ghosts = new Map(); // une copie par matériau, partagée par toutes les pièces
+    const ghost = (material) => {
+      if (!this.ghosts.has(material)) {
+        const copy = material.clone();
+        copy.transparent = true;
+        copy.opacity = 0.1;
+        copy.depthWrite = false;
+        this.ghosts.set(material, copy);
+      }
+      return this.ghosts.get(material);
+    };
+    for (const { object, index } of this.pieces) {
+      if (!indices || indices.has(index)) continue;
+      object.traverse((mesh) => {
+        if (!mesh.isMesh && !mesh.isLine) return;
+        this.dimmed.set(mesh, mesh.material);
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map(ghost)
+          : ghost(mesh.material);
+      });
+    }
     this.render();
   }
 

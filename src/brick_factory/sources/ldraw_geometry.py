@@ -95,6 +95,11 @@ class LDrawLibrary:
         """Forme de base (dossier ``p/``), et non une pièce."""
         return self.has(name) and "parts" not in self.find(name).relative_to(self.root).parts
 
+    def primitive_names(self, prefix: str) -> list[str]:
+        """Fichiers du dossier ``p/`` dont le nom commence par ``prefix``."""
+        folder = self.root / "p"
+        return sorted(p.name.lower() for p in folder.glob(f"{prefix}*.dat"))
+
     def title(self, ldraw_id: str) -> str | None:
         """Titre d'une pièce (première ligne du fichier), ex. « Brick  2 x  4 ».
 

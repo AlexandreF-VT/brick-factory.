@@ -73,3 +73,16 @@ def test_set_import_needs_the_ldraw_library(
     result = runner.invoke(app, ["set", "import", "9001"])
     assert result.exit_code == 1
     assert "bf setup ldraw" in result.output
+
+
+def test_model_generate_and_check(settings: Settings) -> None:
+    pytest.importorskip("trimesh")
+    args = ["model", "generate", "Tour ronde", "--example", "tour", "--size", "10"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "projet tour-ronde, version 1" in result.output
+    assert "Contrôles réussis" in result.output
+    assert runner.invoke(app, ["model", "check", "tour-ronde"]).exit_code == 0
+    wrong = runner.invoke(app, [*args[:-1], "1000"])
+    assert wrong.exit_code == 2
+    assert "size" in wrong.output
