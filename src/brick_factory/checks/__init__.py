@@ -1,6 +1,5 @@
 """Contrôles de modèle : géométrie, assemblage, stabilité, fabricabilité.
 
-Phase P4 : graphe de connexions, pièces flottantes, collisions, liaisons
-faibles. Stabilité : mode connectivité de BrickGPT, puis solveur libre
-(HiGHS ou OR-Tools) à la place de Gurobi.
+``shapes`` (volume et tenons d'une pièce), ``assembly`` (liaisons, collisions, pièces
+flottantes), ``stability`` (équilibre, solveur libre HiGHS), ``report`` (bilan en clair).
 """

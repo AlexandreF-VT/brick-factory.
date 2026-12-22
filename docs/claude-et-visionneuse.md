@@ -16,7 +16,9 @@ Claude Code, copier la commande `claude mcp add …` affichée.
 |---|---|
 | « Montre-moi une brique 2×4 en rouge » | `preview_open` |
 | « Crée un projet "tour" et construis une tour de 6 étages » | `project_create`, `model_build`, `preview_open` |
-| « Mets le toit en gris foncé » | `project_open`, `model_build` (nouvelle version) |
+| « Mets le toit en gris foncé » | `project_open`, `model_edit` (nouvelle version) |
+| « Transforme cette forme en briques » | `model_generate`, `preview_open` ([guide](formes-en-briques.md)) |
+| « Est-ce que ça tient ? » | `model_check` |
 | « Montre la version 1, éclatée » | `preview_open` |
 | « Importe le set 889 et montre-le-moi » | `set_import`, `preview_open` ([guide](sets-existants.md)) |
 | « Est-ce que j'ai validé ? » | `approval_status` |
@@ -24,8 +26,9 @@ Claude Code, copier la commande `claude mcp add …` affichée.
 Chaque changement crée une **nouvelle version** ; les anciennes restent
 visibles dans le menu « Version ».
 
-`model_build` ne contrôle pas encore les collisions ni la stabilité : c'est le
-travail de `model_check` (P4). D'ici là, vérifie le modèle à l'œil.
+Chaque modèle construit, généré ou modifié est contrôlé : emboîtement, collisions,
+stabilité. Le résultat est dans la réponse de Claude et dans la visionneuse, sous
+« Contrôle du montage », où les pièces en cause peuvent être montrées en rouge.
 
 ## Dans la visionneuse
 

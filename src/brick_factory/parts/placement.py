@@ -135,14 +135,7 @@ QUARTERS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 
 def ldraw_line(part: ResolvedPart, color: int, x: float, y: float, z: float, rot: int = 0) -> str:
     """Ligne LDraw de type 1 : la pièce posée en (x, y, z), tournée de ``rot`` degrés."""
-    align = part.alignment
-    width, depth = placed_size(align, rot)
-    c, s = QUARTERS[rot // 90 % 4]
-    origin_x = x + width / 2 + c * align.origin_x - s * align.origin_y
-    origin_y = y + depth / 2 + s * align.origin_x + c * align.origin_y
-    c, s = QUARTERS[(rot // 90 + align.quarter) % 4]
-    position = (origin_x * STUD_LDU, -z * PLATE_LDU - align.bottom, origin_y * STUD_LDU)
-    return transform_line(part.file_name, color, (*position, c, 0, -s, 0, 1, 0, s, 0, c))
+    return transform_line(part.file_name, color, grid_transform(part, x, y, z, rot))
 
 
 #: Position (3 nombres) puis matrice (9 nombres, par lignes), comme dans un fichier LDraw.
@@ -153,6 +146,18 @@ Quarter = Literal[0, 90, 180, 270]
 _ROTATIONS: tuple[Quarter, ...] = (0, 90, 180, 270)
 #: Écart admis (LDU, soit 0,001 mm) pour dire qu'une pièce importée est sur la grille.
 GRID_TOLERANCE = 0.0025
+
+
+def grid_transform(part: ResolvedPart, x: float, y: float, z: float, rot: int = 0) -> Transform:
+    """Position et matrice LDraw d'une pièce posée sur la grille."""
+    align = part.alignment
+    width, depth = placed_size(align, rot)
+    c, s = QUARTERS[rot // 90 % 4]
+    origin_x = x + width / 2 + c * align.origin_x - s * align.origin_y
+    origin_y = y + depth / 2 + s * align.origin_x + c * align.origin_y
+    c, s = QUARTERS[(rot // 90 + align.quarter) % 4]
+    position = (origin_x * STUD_LDU, -z * PLATE_LDU - align.bottom, origin_y * STUD_LDU)
+    return (*position, c, 0, -s, 0, 1, 0, s, 0, c)
 
 
 def transform_line(file_name: str, color: int, transform: Transform) -> str:

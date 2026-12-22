@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from brick_factory import __version__, doctor
+from brick_factory.checks.report import check_version
 from brick_factory.config import Settings, get_settings
 from brick_factory.errors import ApprovalError, BrickFactoryError, NotFoundError
 from brick_factory.parts.nominal import NOMINAL
@@ -134,6 +135,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "inventory": check.model_dump() if check else None,
             "approval": approval_dict(version.project_id, version.number),
         }
+
+    @app.get("/api/projects/{project}/versions/{number}/check")
+    def version_check(project: str, number: int) -> dict[str, Any]:
+        """Contrôle à part : il peut prendre quelques secondes, le modèle s'affiche avant."""
+        return check_version(store, store.version(project, number), library()).model_dump()
 
     def approval_dict(project: str, number: int) -> dict[str, Any]:
         status = store.approval_status(store.version(project, number))

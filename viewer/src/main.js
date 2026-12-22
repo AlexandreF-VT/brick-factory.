@@ -1,9 +1,10 @@
 import "./style.css";
-import { approve, followView, listProjects, loadModel, revoke } from "./api.js";
+import { approve, followView, listProjects, loadCheck, loadModel, revoke } from "./api.js";
 import { Stage } from "./stage.js";
 
 const $ = (id) => document.getElementById(id);
 const number = new Intl.NumberFormat("fr-FR");
+const percent = new Intl.NumberFormat("fr-FR", { style: "percent" });
 const moment = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short" });
 
 let current = null; // modèle affiché, tel que renvoyé par l'API
@@ -43,6 +44,7 @@ async function display(view) {
     stage.show(scene, model.inventory?.layout === "parts");
     showMessage("");
     showPanel(model);
+    showCheck(model, view.mode === "defects");
   } catch (error) {
     if (mine !== request) return;
     // Rien d'affiché : on ne laisse pas valider un modèle que l'écran ne montre pas.
@@ -80,6 +82,63 @@ function showPanel(model) {
   }
   showInventory(model.inventory);
   refreshProjects();
+}
+
+// Contrôle du montage : demandé après l'affichage, car il peut prendre quelques secondes.
+async function showCheck(model, highlight) {
+  $("check").hidden = model.project === undefined;
+  if (model.project === undefined) return;
+  focusPieces(null);
+  $("check").dataset.status = "pending";
+  $("check-status").textContent = "Contrôle en cours…";
+  $("check-problems").replaceChildren();
+  let check;
+  try {
+    check = await loadCheck(model);
+  } catch (error) {
+    if (model === current) $("check-status").textContent = `Contrôle impossible : ${error.message}`;
+    return;
+  }
+  if (model !== current) return;
+  $("check").dataset.status = check.status;
+  const load = check.load === null ? "" : ` Tenon le plus chargé : ${percent.format(check.load)}.`;
+  $("check-status").textContent = {
+    ok: `Tout s'emboîte et tient debout.${load}`,
+    warning: `Des points sont à vérifier.${load}`,
+    error: "Ne peut pas se monter ou tenir tel quel.",
+    loose: "Pièces posées à plat : rien à contrôler.",
+  }[check.status];
+  $("check-problems").replaceChildren(...check.problems.slice(0, 30).map(problemRow));
+  if (check.problems.length > 30) {
+    $("check-problems").append(item(`… et ${number.format(check.problems.length - 30)} autres`));
+  }
+  if (highlight) {
+    const serious = check.problems.filter((p) => p.level !== "info");
+    focusPieces(serious.flatMap((p) => p.pieces));
+  }
+}
+
+function problemRow(problem) {
+  const label = problem.text[0].toUpperCase() + problem.text.slice(1);
+  if (!problem.pieces.length) {
+    const row = item(label);
+    row.dataset.level = problem.level;
+    return row;
+  }
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.title = "Montrer ces pièces";
+  button.addEventListener("click", () => focusPieces(problem.pieces));
+  const row = item(button);
+  row.dataset.level = problem.level;
+  return row;
+}
+
+function focusPieces(numbers) {
+  const some = Boolean(numbers?.length);
+  stage.focus(some ? new Set(numbers.map((n) => n - 1)) : null);
+  $("show-all").hidden = !some;
 }
 
 // Set importé : ses pièces sont-elles celles de la boîte ?
@@ -137,7 +196,7 @@ function showStep() {
 function showSelection(brick) {
   const coordinate = (value) => number.format(value);
   $("selected").textContent = brick
-    ? `${brick.name}, ${brick.color_name} (${brick.ldraw_id}). ` +
+    ? `N° ${current.bricks.indexOf(brick) + 1} : ${brick.name}, ${brick.color_name} (${brick.ldraw_id}). ` +
       `Position ${coordinate(brick.x)} ; ${coordinate(brick.y)}, ` +
       `hauteur ${plural(brick.z, "plaque")}, étape ${brick.step}.`
     : "Clique sur une pièce du modèle.";
@@ -219,6 +278,7 @@ $("step").addEventListener("input", ({ target }) => {
   showStep();
   stage.setStep(Number(target.value));
 });
+$("show-all").addEventListener("click", () => focusPieces(null));
 $("recenter").addEventListener("click", () => stage.recenter());
 $("approve").addEventListener("click", () => change(approve));
 $("revoke").addEventListener("click", () => change(revoke));

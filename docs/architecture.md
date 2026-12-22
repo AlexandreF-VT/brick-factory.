@@ -85,14 +85,35 @@ Une pièce importée qui tombe sur la grille devient une brique ordinaire (`x`, 
 dossier de version contient en plus `source.mpd` (le fichier d'origine) et
 `inventory.json` (le contrôle).
 
+## Ce qu'ajoute P4
+
+| Élément | Fichier |
+|---|---|
+| Volume, tenons et logements d'une pièce | `checks/shapes.py`, `geometry/voxels.py` |
+| Liaisons, collisions, pièces flottantes | `checks/assembly.py` |
+| Équilibre du modèle sous son poids (HiGHS, par SciPy) | `checks/stability.py` |
+| Bilan en clair, gardé en mémoire par empreinte | `checks/report.py`, `bf model check` |
+| Maillage → grille (1 tenon × 1 plaque) et teintes | `engine/form.py` |
+| Pose des pièces, pentes, réparations | `engine/layout.py` |
+| Essais, choix du meilleur, enregistrement | `engine/generate.py`, `bf model generate` |
+| Dix formes d'exemple | `engine/samples.py` |
+| Modifications ciblées | `project/edit.py` |
+
+Les volumes des pièces du catalogue sont calculés ; ceux des autres pièces sont mesurés
+sur leur dessin LDraw, par pas de 0,8 mm. Un défaut trouvé sur une pièce mesurée est donc
+signalé « à vérifier », jamais comme une erreur certaine.
+
+Le moteur contrôle lui-même la stabilité avant de rendre un modèle : si la version creuse
+est trop fragile, il essaie une autre pose, puis un intérieur plein.
+
 ## Outils MCP
 
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
 `part_build`, `calibration_generate`, `project_create/open/list`, `model_build`,
-`preview_open`, `approval_status`, `set_search`, `set_import`.
+`preview_open`, `approval_status`, `set_search`, `set_import`, `model_generate`,
+`model_check`, `model_edit`.
 
-Prévus (plan v3, section 5.1) : `set_search/set_import`, `source_import_mesh`,
-`source_from_photos`, `model_generate`, `model_edit`, `model_check`,
+Prévus (plan v3, section 5.1) : `source_from_photos`,
 `instructions_build`, `bom_export`, `fabrication_plan`,
 `slice_plates`, `print_send`, `printer_status`,
 `calibration_record`, `inventory_update`.
