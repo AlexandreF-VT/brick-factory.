@@ -75,6 +75,8 @@ locale. La règle de `CLAUDE.md` l'interdit ; ce n'est pas un verrou technique.
 | Import d'un set, de bout en bout | `sources/set_import.py`, `bf set import` |
 | Téléchargement des modèles de l'OMR, gardés dans le cache | `sources/omr.py` |
 | Lecture d'un modèle LDraw complet (`.ldr`, `.mpd`) | `sources/ldraw_model.py`, `sources/ldraw_text.py` |
+| Lecture des fichiers BrickLink Studio (`.io`) | `sources/studio.py` |
+| Planche de pièces d'un set sans modèle 3D | `sources/set_parts.py` |
 | Catalogue Rebrickable : sets, inventaires, couleurs | `sources/rebrickable_catalog.py`, `bf setup catalog` |
 | Comparaison du modèle et de l'inventaire officiel | `sources/inventory.py` |
 

@@ -19,12 +19,36 @@ Les noms de sets sont en anglais dans le catalogue. Sans Claude :
 ```bash
 uv run bf set search "fire truck" --min-parts 100 --max-parts 400
 uv run bf set import 889
-uv run bf set import 889 --file ~/Downloads/mon-modele.mpd   # fichier à soi
+uv run bf set import 76968 --file ~/Downloads/mon-modele.io   # fichier à soi (.io, .ldr, .mpd)
 ```
 
-Tous les sets n'ont pas de modèle LDraw : la liste est sur
-<https://library.ldraw.org/omr/sets>. Quand un set y a plusieurs modèles, l'import
-prend le principal ; `--model "Nom du modèle"` en choisit un autre, qui devient un
+## Quand le set n'a pas de modèle 3D
+
+La bibliothèque LDraw contient environ 1 500 sets (liste :
+<https://library.ldraw.org/omr/sets>). Pour les autres, l'import crée une **planche de
+pièces** : toutes les pièces de l'inventaire Rebrickable, posées à plat, une couleur par
+étape. On peut donc voir et fabriquer les pièces, puis monter le set avec la notice
+officielle, dont le lien est donné. L'assemblage en 3D, lui, n'est pas reconstitué :
+un inventaire ne dit pas où vont les pièces.
+
+Pour avoir aussi le modèle assemblé, il faut un fichier fait par quelqu'un :
+
+1. chercher le numéro du set avec « Studio » ou « .io », ou dans l'index
+   [Official LEGO sets made in LDD](https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd)
+   (plus de 6 000 sets, jusqu'à 2021 environ) ;
+2. un fichier `.io` s'importe tel quel ; un fichier `.lxf` s'ouvre d'abord dans
+   BrickLink Studio, qui l'enregistre en `.io` ;
+3. donner le fichier à Claude, ou à `bf set import <numéro> --file …`. Le modèle devient
+   la version suivante du même projet, et son inventaire est contrôlé.
+
+Une pièce que LDraw n'a pas encore (moule récent) n'est pas posée : elle est listée
+dans « Manque ». Un décor imprimé absent est remplacé par la pièce unie. Bras, mains et
+jambes prennent la couleur de la pièce principale. Relancer
+`bf setup ldraw` de temps en temps ajoute les pièces nouvelles.
+
+## Plusieurs modèles pour un set
+
+Quand un set a plusieurs modèles dans l'OMR, l'import prend le principal ; `--model "Nom du modèle"` en choisit un autre, qui devient un
 projet à part, sans contrôle d'inventaire.
 
 ## Lire le contrôle de l'inventaire
@@ -52,6 +76,5 @@ aussi demandés à Rebrickable : le rapprochement est un peu plus complet.
 ## Limites
 
 - Les autocollants ne sont pas dans les modèles LDraw : ils sont seulement comptés.
-- Un fichier Studio `.io` doit d'abord être exporté en LDraw.
 - Rien de tout cela ne va dans Git : les sets restent dans `projects/`, pour un usage
   strictement personnel.

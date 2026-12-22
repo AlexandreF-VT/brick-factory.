@@ -19,7 +19,7 @@ visionneuse 3D dans le navigateur pour voir et valider.
 | P0 | Fondations : dépôt, uv, CI, diagnostic, squelettes | terminée |
 | P1 | Pièces paramétriques (CadQuery) + éprouvettes M1–M3 | terminée : 106 pièces paramétriques, conversion LDraw avec connecteurs calibrés, M1–M3 |
 | P2 | Serveur MCP + visionneuse + bouton Valider | terminée : projets, versions, affichage 3D, validation |
-| **P3** | Sets existants (Rebrickable, LDraw OMR) | **prête** : recherche, import, contrôle de l'inventaire |
+| **P3** | Sets existants (Rebrickable, LDraw OMR) | **prête** : recherche, import, contrôle de l'inventaire, planche de pièces pour les sets sans modèle 3D |
 | P4 | Contrôles et moteur de décomposition (BrickGPT) | à venir |
 | P5 | Notice de montage (LPub3D, LeoCAD, Blender) | à venir |
 | P6 | Fabrication, slicing, imprimante simulée | squelette de l'adaptateur prêt |

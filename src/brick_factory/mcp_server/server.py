@@ -286,6 +286,7 @@ def _check_summary(check: InventoryCheck) -> dict[str, Any]:
 
     summary: dict[str, Any] = {
         "set": check.set_number,
+        "layout": check.layout,
         "status": check.status,
         "official_parts": check.official,
         "matched": check.matched,
@@ -337,12 +338,16 @@ def set_import(
 ) -> dict[str, Any]:
     """Importe un set existant : modèle LDraw de l'OMR, contrôle de l'inventaire, projet.
 
-    ``file`` : fichier .ldr ou .mpd du Mac à la place de l'OMR ; ``model`` : nom d'un
+    Sans modèle dans l'OMR, ``layout`` vaut « parts » : le projet contient les pièces du
+    set, rangées par couleur et **non assemblées**. Le dire clairement, donner le lien de
+    la notice et proposer ``file`` si Alexandre a un modèle.
+
+    ``file`` : fichier Studio .io, .ldr ou .mpd du Mac à la place de l'OMR ; ``model`` : nom d'un
     modèle secondaire du set (library.ldraw.org/omr/sets), sinon le principal. Le
     contrôle vaut « exact » (mêmes numéros), « equivalent » (tout y est, avec les
     rapprochements listés) ou « different ». Usage strictement personnel. N'imprime rien.
     """
-    from brick_factory.sources.set_import import import_set
+    from brick_factory.sources.set_import import import_set, instructions_url
 
     library = _library()
     if library is None:
@@ -360,6 +365,8 @@ def set_import(
         result["set"] = {"name": done.info.name, "year": done.info.year, "url": done.info.url}
     if done.check is not None:
         result["inventory"] = _check_summary(done.check)
+        if done.check.layout == "parts":
+            result["instructions"] = instructions_url(done.check.set_number)
     return {**result, "warnings": done.warnings, "next": "preview_open"}
 
 

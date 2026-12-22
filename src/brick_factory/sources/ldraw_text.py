@@ -8,6 +8,14 @@ import re
 ORG_HEADER = re.compile(r"^0\s+!?(?:LDRAW_ORG|UNOFFICIAL)\s*(.*)$", re.IGNORECASE | re.MULTILINE)
 
 
+def decode(data: bytes) -> str:
+    """Texte d'un fichier LDraw, en UTF-8 ou dans l'ancien codage de Windows."""
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
 def normalize(name: str) -> str:
     """Nom de fichier comparable : minuscules, barres obliques."""
     return name.strip().replace("\\", "/").lower()

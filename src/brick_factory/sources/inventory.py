@@ -70,6 +70,8 @@ class InventoryCheck(BaseModel):
     """Résultat du contrôle (``inventory.json`` d'une version importée)."""
 
     set_number: str = ""
+    layout: Literal["model", "parts"] = "model"
+    """``parts`` : planche de pièces non assemblées, faute de modèle 3D."""
     status: Literal["exact", "equivalent", "different"] = "exact"
     official: int = 0
     """Pièces de l'inventaire officiel, sans rechanges ni autocollants."""
@@ -96,17 +98,37 @@ _SET_PREFIX = re.compile(r"^\S+ - ")
 
 
 @dataclass(frozen=True, slots=True)
-class _Number:
+class Number:
     base: str
     assembly: str
     printed: str
 
 
-def _parse(number: str) -> _Number:
+def split_number(number: str) -> Number:
+    """Sépare la base, l'ensemble et le décor d'un numéro Rebrickable ou LDraw."""
     match = _NUMBER.fullmatch(number)
     if match is None:
-        return _Number(number, "", "")
-    return _Number(match["base"], match["assembly"] or "", match["print"] or "")
+        return Number(number, "", "")
+    return Number(match["base"], match["assembly"] or "", match["print"] or "")
+
+
+def is_sticker(row: InventoryRow) -> bool:
+    return "sticker" in row.name.lower()
+
+
+def assembly(official: str) -> list[tuple[str, ...]]:
+    """Pièces LDraw d'un ensemble Rebrickable, la principale d'abord ; vide sinon.
+
+    Chaque pièce est donnée par ses numéros possibles.
+    """
+    if re.fullmatch(r"973.*c\d+\w*", official):  # torse, bras et mains montés
+        hand = ("3820", "983")
+        return [("973",), ("3818", "981"), ("3819", "982"), hand, hand]
+    if re.fullmatch(r"970c.*", official):  # hanches et jambes montées
+        return [("3815", "970"), ("3816", "971"), ("3817", "972")]
+    if re.fullmatch(r"298c\d+", official):  # petit levier sur sa base
+        return [("4592",), ("4593",)]
+    return []
 
 
 Key = tuple[str, int | None]
@@ -133,7 +155,7 @@ class _Matcher:
         self.color_names: dict[int | None, str] = {}
         self.official_names: dict[str, str] = {}
         for row in inventory:
-            if "sticker" in row.name.lower():
+            if is_sticker(row):
                 self.check.stickers += row.quantity
                 continue
             self.need[row.part.lower(), row.color_id] += row.quantity
@@ -213,14 +235,16 @@ class _Matcher:
         return targets[0].removesuffix(".dat") if alias and len(targets) == 1 else number
 
     def _other_mold(self, official: str, number: str) -> str | None:
-        a, b = _parse(official), _parse(number)
+        a, b = split_number(official), split_number(number)
         if (a.base, a.assembly, a.printed) == (b.base, b.assembly, b.printed):
             return MOLD
-        return MOLD if number in self.alternates.get(official, ()) else None
+        others = map(split_number, self.alternates.get(official, ()))
+        known = {(o.base, o.assembly, o.printed) for o in others}
+        return MOLD if (b.base, b.assembly, b.printed) in known else None
 
     @staticmethod
     def _other_print(official: str, number: str) -> str | None:
-        a, b = _parse(official), _parse(number)
+        a, b = split_number(official), split_number(number)
         return PRINT if (a.base, a.assembly) == (b.base, b.assembly) else None
 
     def _is_hose(self, official: str, number: str) -> str | None:
@@ -243,19 +267,10 @@ class _Matcher:
 
     def _components(self, official: str, color: int | None) -> list[tuple[set[str], int | None]]:
         """Morceaux attendus : (numéros possibles, couleur ou ``None`` si libre)."""
-        if re.fullmatch(r"973.*c\d+\w*", official):  # torse, bras et mains montés
-            hand = {"3820", "983"}
-            return [
-                ({"973"}, color),
-                ({"3818", "981"}, None),
-                ({"3819", "982"}, None),
-                (hand, None),
-                (hand, None),
-            ]
-        if re.fullmatch(r"970c.*", official):  # hanches et jambes montées
-            return [({"3815", "970"}, None), ({"3816", "971"}, None), ({"3817", "972"}, None)]
-        if re.fullmatch(r"298c\d+", official):  # petit levier sur sa base
-            return [({"4592"}, color), ({"4593"}, None)]
+        if known := assembly(official):
+            # La couleur officielle est celle de la pièce principale, sauf pour les jambes.
+            main = None if official.startswith("970") else color
+            return [(set(numbers), None if i else main) for i, numbers in enumerate(known)]
         return [({number}, shade) for number, shade in self._shortcut(official, color)]
 
     def _shortcut(self, number: str, color: int | None) -> list[Key]:
@@ -288,7 +303,7 @@ class _Matcher:
                     for key, count in sorted(left.items(), key=str)
                     if count > 0
                     and (color is None or key[1] == color)
-                    and (key[0] in numbers or _parse(key[0]).base in numbers)
+                    and (key[0] in numbers or split_number(key[0]).base in numbers)
                 ),
                 None,
             )
@@ -304,11 +319,11 @@ class _Matcher:
         wanted: set[str] = set()
         for (part, color), count in self.need.items():
             if count > 0:
-                wanted.add(_parse(part).base)
+                wanted.add(split_number(part).base)
                 wanted.update(*(numbers for numbers, _ in self._components(part, color)))
         for (number, color), count in list(self.have.items()):
             parts = self._shortcut(number, color) if count > 0 else []
-            if any(_parse(part).base in wanted for part, _ in parts):
+            if any(split_number(part).base in wanted for part, _ in parts):
                 del self.have[number, color]
                 for key in parts:
                     self.have[key] += count

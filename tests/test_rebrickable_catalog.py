@@ -108,3 +108,18 @@ def test_refused_api_key_is_reported(catalog: Catalog, monkeypatch: pytest.Monke
     _fake_api(monkeypatch, httpx2.Response(401, json={"detail": "Invalid API key."}))
     with pytest.raises(BrickFactoryError, match="API Rebrickable"):
         catalog.ldraw_ids(["9301"], "cle")
+
+
+def test_closest_shade_wins_between_same_number_and_same_name(catalog: Catalog) -> None:
+    # Numéro 14 pour les deux catalogues, mais la teinte est celle du « Red » de Rebrickable.
+    red = replace(resolve_color(4), code=14, ldraw_name="Red")
+    assert catalog.color_ids([red]) == {14: 4}
+    yellow = replace(resolve_color(14), ldraw_name="Red")
+    assert catalog.color_ids([yellow]) == {14: 14}
+
+
+def test_every_official_color_gets_an_ldraw_code(catalog: Catalog) -> None:
+    codes = catalog.ldraw_codes([resolve_color(c) for c in (0, 4, 47, 73)])
+    assert {k: codes[k] for k in (0, 4, 47, 1050)} == {0: 0, 4: 4, 47: 47, 1050: 73}
+    assert codes[14] in {4, 73}  # jaune absent de LDraw ici : teinte la plus proche
+    assert -1 not in codes
