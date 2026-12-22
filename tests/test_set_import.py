@@ -117,6 +117,28 @@ def test_import_from_the_omr(
     assert asked == [("9001-1", None, cache), ("9001-1", "Remorque", cache)]
 
 
+def test_set_without_model_gives_its_parts(
+    ready: Settings, library: LDrawLibrary, source: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def absent(number: str, model_name: str | None, cache: Path) -> omr.Found:
+        raise NotFoundError("pas dans l'OMR")
+
+    monkeypatch.setattr(omr, "fetch", absent)
+    done = _use("set_import", set_number="9001")
+    assert (done["bricks_count"], done["inventory"]["layout"]) == (5, "parts")
+    assert done["inventory"]["matched"] == 5
+    assert done["inventory"]["missing"] == ["1× 973pr01c01 Torso with Arms, Red"]
+    assert done["instructions"].endswith("/9001")
+    assert "non assemblée" in done["source"]
+    # Un vrai modèle trouvé plus tard devient la version suivante du même projet.
+    model = import_set("9001", Store(ready), library, file=source)
+    assert (model.version.project_id, model.version.number) == (done["project"], 2)
+    assert model.check is not None and model.check.layout == "model"
+    # Un modèle secondaire introuvable reste une erreur.
+    with pytest.raises(NotFoundError):
+        import_set("9001", Store(ready), library, model_name="Remorque")
+
+
 def test_import_survives_an_api_failure(
     ready: Settings, library: LDrawLibrary, source: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -137,7 +159,7 @@ def test_unreadable_files(ready: Settings, library: LDrawLibrary, tmp_path: Path
         import_set("9001", store, library, file=tmp_path / "absent.mpd")
     studio = tmp_path / "set.io"
     studio.write_bytes(b"PK\x03\x04")
-    with pytest.raises(BrickFactoryError, match="LDraw"):
+    with pytest.raises(BrickFactoryError, match="Studio"):
         import_set("9001", store, library, file=studio)
     assert store.projects() == []  # rien de créé quand l'import échoue
 

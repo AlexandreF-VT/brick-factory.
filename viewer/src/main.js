@@ -40,7 +40,7 @@ async function display(view) {
     if (mine !== request) return;
     current = model;
     stage.explosion = view.mode === "exploded" ? 1 : 0;
-    stage.show(scene);
+    stage.show(scene, model.inventory?.layout === "parts");
     showMessage("");
     showPanel(model);
   } catch (error) {
@@ -88,9 +88,13 @@ function showInventory(check) {
   if (!check) return;
   $("inventory").dataset.status = check.status;
   const found = number.format(check.matched);
+  const loose = check.layout === "parts";
   $("inventory-status").textContent =
     `${found} pièces sur ${number.format(check.official)} de l'inventaire officiel ` +
-    "sont dans le modèle.";
+    (loose ? "sont posées ici, une couleur par étape." : "sont dans le modèle.");
+  $("inventory-loose").hidden = !loose;
+  $("instructions").href =
+    `https://www.lego.com/service/building-instructions/${check.set_number.split("-")[0]}`;
   const piece = (label, row) =>
     item(`${label} : ${row.count}× ${row.name}, ${row.color} (${row.part})`);
   $("inventory-problems").replaceChildren(

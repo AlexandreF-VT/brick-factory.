@@ -80,8 +80,12 @@ export class Stage {
     return { group, bricks };
   }
 
-  show({ group, bricks }) {
+  // `flat` : pièces posées à plat. Vues de loin par milliers, leurs arêtes noires
+  // cacheraient les couleurs.
+  show({ group, bricks }, flat = false) {
     this.clear();
+    this.flat = flat;
+    if (flat) group.traverse((object) => object.isLine && (object.visible = false));
     this.model = group;
     this.scene.add(group);
     // Un groupe par brique, dans l'ordre du fichier.
@@ -136,7 +140,7 @@ export class Stage {
     const vertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const half = Math.min(vertical, Math.atan(Math.tan(vertical) * this.camera.aspect));
     const distance = (sphere.radius * 1.15) / Math.sin(half);
-    const direction = new THREE.Vector3(-0.5, 0.6, 0.85).normalize();
+    const direction = new THREE.Vector3(-0.5, this.flat ? 1.6 : 0.6, 0.85).normalize();
     this.camera.position.copy(sphere.center).addScaledVector(direction, distance);
     this.camera.near = distance / 100;
     this.camera.far = distance * 20;

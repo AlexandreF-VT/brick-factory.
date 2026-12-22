@@ -319,7 +319,7 @@ def set_search(
 def set_import(
     number: Annotated[str, typer.Argument(help="Numéro du set (889-1 ou 889).")],
     file: Annotated[
-        Path | None, typer.Option(help="Fichier .ldr ou .mpd local, à la place de l'OMR.")
+        Path | None, typer.Option(help="Fichier Studio .io, .ldr ou .mpd à la place de l'OMR.")
     ] = None,
     model: Annotated[
         str | None, typer.Option(help="Nom d'un modèle secondaire du set dans l'OMR.")
@@ -329,7 +329,7 @@ def set_import(
     from brick_factory.errors import BrickFactoryError
     from brick_factory.project.store import Store
     from brick_factory.sources.ldraw_geometry import LDrawLibrary
-    from brick_factory.sources.set_import import import_set
+    from brick_factory.sources.set_import import import_set, instructions_url
 
     root = doctor.ldraw_root()
     if root is None:
@@ -346,6 +346,9 @@ def set_import(
     typer.echo(f"  {version.bricks} pièces, {done.model.steps} étapes. {version.note}")
     if done.check is not None:
         check = done.check
+        if check.layout == "parts":
+            typer.echo("  Pièces seules, non assemblées : aucun modèle 3D dans l'OMR.")
+            typer.echo(f"  Notice officielle : {instructions_url(check.set_number)}")
         typer.echo(f"  Inventaire : {check.matched}/{check.official} pièces retrouvées")
         for label, rows in (("manque", check.missing), ("en trop", check.extra)):
             for row in rows:

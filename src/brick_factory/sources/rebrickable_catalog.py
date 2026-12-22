@@ -8,6 +8,7 @@ lit dans le catalogue téléchargé par ``bf setup catalog``. La clé API ne ser
 from __future__ import annotations
 
 import asyncio
+import math
 import re
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -17,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from brick_factory.errors import BrickFactoryError, NotFoundError
 from brick_factory.parts.colors import Color
-from brick_factory.sources.inventory import InventoryRow
+from brick_factory.sources.inventory import ANY_COLOR, InventoryRow
 
 if TYPE_CHECKING:
     import sqlite3
@@ -194,9 +195,10 @@ class Catalog:
     def color_ids(self, colors: Iterable[Color]) -> dict[int, int | None]:
         """Numéro Rebrickable de chaque couleur LDraw, ``None`` si aucune ne correspond.
 
-        Les numéros sont presque toujours les mêmes, mais pas les nuances ni
-        l'orthographe : on accepte le même numéro si la teinte est voisine, puis le
-        même nom, puis le rapprochement de la bibliothèque (teinte exacte).
+        Les numéros sont presque toujours les mêmes, avec des exceptions (57 : orange
+        transparent pour LDraw, orange fluo pour Rebrickable). Entre la couleur de même
+        numéro (si sa teinte est voisine) et celle de même nom, on prend la teinte la plus
+        proche ; à défaut des deux, le rapprochement de la bibliothèque (teinte exacte).
         """
         from rebrickable.bridge.models import LDrawColorInfo
 
@@ -213,10 +215,13 @@ class Catalog:
                 trans = color.alpha < 255
                 same = by_id.get(color.code)
                 name = _color_key(color.ldraw_name)
+                found = []
                 if same is not None and same.is_trans == trans and _near(same.rgb, color.value):
-                    result[color.code] = same.id
-                elif (name, trans) in by_name:
-                    result[color.code] = by_name[name, trans]
+                    found.append(same)
+                if (name, trans) in by_name:
+                    found.append(by_id[by_name[name, trans]])
+                if found:
+                    result[color.code] = min(found, key=lambda c: _gap(c.rgb, color.value)).id
                 else:
                     info = LDrawColorInfo(color.code, color.ldraw_name, color.value, color.alpha)
                     match = await session.ldraw.resolve_ldraw_color(info)
@@ -224,6 +229,26 @@ class Catalog:
             return result
 
         return self._query(work)
+
+    def ldraw_codes(self, colors: Iterable[Color]) -> dict[int, int]:
+        """Code LDraw de chaque couleur Rebrickable, au besoin la teinte la plus proche."""
+        wanted = list(colors)
+        ids = self.color_ids(wanted)
+        solid = sorted((c for c in wanted if not c.ldraw_name.startswith("Rubber")), key=_code)
+        result: dict[int, int] = {}
+        for color in solid:
+            found = ids[color.code]
+            if found is not None and (found not in result or found == color.code):
+                result[found] = color.code
+
+        async def work(session: RebrickableSession) -> dict[int, tuple[str, bool]]:
+            return {c.id: (c.rgb, c.is_trans) async for c in session.colors.iter()}
+
+        for number, (value, trans) in self._query(work).items():
+            close = [c for c in solid if (c.alpha < 255) == trans]
+            if number not in result and number not in ANY_COLOR and close:
+                result[number] = min(close, key=lambda c: _gap(c.value, value)).code
+        return result
 
     def alternates(self, parts: Iterable[str]) -> dict[str, set[str]]:
         """Autres numéros de la même pièce (ancien moule, remplacement) selon Rebrickable."""
@@ -272,13 +297,22 @@ def _color_key(name: str) -> str:
     return text.replace("grey", "gray").removeprefix("rubber ")
 
 
+def _code(color: Color) -> int:
+    return color.code
+
+
 def _near(first: str, second: str) -> bool:
+    return _gap(first, second) <= _SAME_COLOR
+
+
+def _gap(first: str, second: str) -> float:
+    """Distance entre deux teintes ``RRGGBB``."""
+
     def rgb(text: str) -> tuple[int, ...]:
         text = text.removeprefix("#")
         return tuple(int(text[i : i + 2], 16) for i in (0, 2, 4))
 
-    gap = sum((a - b) ** 2 for a, b in zip(rgb(first), rgb(second), strict=True))
-    return bool(gap**0.5 <= _SAME_COLOR)
+    return math.dist(rgb(first), rgb(second))
 
 
 def _ldraw_values(external_ids: Any) -> set[str]:

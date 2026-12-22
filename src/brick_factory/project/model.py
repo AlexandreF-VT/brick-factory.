@@ -22,7 +22,7 @@ from brick_factory.parts.placement import (
 from brick_factory.sources.ldraw_geometry import LDrawLibrary, OverlayLibrary
 from brick_factory.sources.ldraw_text import references
 
-MAX_BRICKS = 5000
+MAX_BRICKS = 12_000
 
 
 class Brick(BaseModel):

@@ -11,11 +11,13 @@ from brick_factory.parts.colors import palette
 from brick_factory.project.model import BrickModel
 from brick_factory.project.store import Store, Version
 from brick_factory.sources import omr
-from brick_factory.sources.inventory import InventoryCheck, compare
+from brick_factory.sources.inventory import InventoryCheck, compare, is_sticker
 from brick_factory.sources.ldraw_geometry import LDrawLibrary
 from brick_factory.sources.ldraw_model import read_model
-from brick_factory.sources.ldraw_text import split_sections
+from brick_factory.sources.ldraw_text import decode, split_sections
 from brick_factory.sources.rebrickable_catalog import Catalog, SetInfo, set_number
+from brick_factory.sources.set_parts import lay_out
+from brick_factory.sources.studio import is_studio, studio_to_mpd
 
 SOURCE_FILE = "source.mpd"
 INVENTORY_FILE = "inventory.json"
@@ -41,7 +43,10 @@ def import_set(
     file: Path | None = None,
     model_name: str | None = None,
 ) -> SetImport:
-    """Importe un set par son numéro, depuis l'OMR ou depuis un fichier LDraw local."""
+    """Importe un set par son numéro, depuis l'OMR ou un fichier local (LDraw, Studio).
+
+    Sans modèle 3D connu, crée la planche de ses pièces (``check.layout == "parts"``).
+    """
     number = set_number(query)
     warnings: list[str] = []
     catalog, info = None, None
@@ -51,13 +56,18 @@ def import_set(
     except BrickFactoryError as error:
         warnings.append(f"inventaire non contrôlé : {error}")
 
-    if file is not None:
-        data, origin = _read(file), f"fichier {file.name}"
-    else:
-        found = omr.fetch(number, model_name, store.settings.cache_dir / "omr")
-        data, origin = found.data, f"LDraw OMR, {found.name}"
-    text = _decode(data)
-    title = f"{number} {info.name if info else _title(text, number)}"
+    try:
+        if file is not None:
+            data, origin = _read(file), f"fichier {file.name}"
+        else:
+            found = omr.fetch(number, model_name, store.settings.cache_dir / "omr")
+            data, origin = found.data, f"LDraw OMR, {found.name}"
+    except NotFoundError:
+        if file is not None or model_name or catalog is None or info is None:
+            raise
+        return _import_parts(info, catalog, store, library)
+    text = studio_to_mpd(data) if is_studio(data) else decode(data)
+    title = _project_title(info) if info else f"{number} {_title(text, number)}"
     if model_name:
         title += f" ({model_name})"
     result = read_model(text, title, library)
@@ -78,23 +88,44 @@ def import_set(
     return SetImport(version, result.model, info, check, warnings)
 
 
+def _import_parts(
+    info: SetInfo, catalog: Catalog, store: Store, library: LDrawLibrary
+) -> SetImport:
+    """Sans modèle 3D : les pièces de l'inventaire, posées à plat."""
+    warnings: list[str] = []
+    inventory = catalog.inventory(info.number)
+    absent = [r.part for r in inventory if not library.has(f"{r.part}.dat") and not is_sticker(r)]
+    alternates = _alternates(absent, catalog, store, warnings)
+    codes = catalog.ldraw_codes(palette(library.root).values())
+    result = lay_out(_project_title(info), inventory, library, codes, alternates)
+    warnings += result.warnings
+    colors = catalog.color_ids(palette(library.root).values())
+    for number, code in codes.items():  # couleurs posées dans la teinte la plus proche
+        if colors.get(code) is None:
+            colors[code] = number
+    check = compare(inventory, result.model, library, colors, alternates)
+    check.set_number, check.layout = info.number, "parts"
+    note = "Planche de pièces, non assemblée : pas de modèle 3D dans l'OMR"
+    source = result.model.to_ldraw(library)
+    version = _save(store, result.model.title, result.model, library, note, source, check)
+    return SetImport(version, result.model, info, check, warnings)
+
+
+def instructions_url(number: str) -> str:
+    """Page de la notice officielle (LEGO ne la propose pas pour tous les vieux sets)."""
+    return f"https://www.lego.com/service/building-instructions/{number.partition('-')[0]}"
+
+
+def _project_title(info: SetInfo) -> str:
+    return f"{info.number} {info.name}"
+
+
 def _read(file: Path) -> bytes:
     path = file.expanduser()
     try:
         return path.read_bytes()
     except OSError as error:
         raise NotFoundError(f"fichier illisible : {path}") from error
-
-
-def _decode(data: bytes) -> str:
-    if data.startswith(b"PK"):
-        raise BrickFactoryError(
-            "fichier compressé (Studio .io ?) : l'exporter en LDraw (.ldr ou .mpd)"
-        )
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return data.decode("cp1252", errors="replace")  # anciens fichiers de l'OMR
 
 
 def _title(text: str, number: str) -> str:
@@ -119,17 +150,25 @@ def _check(
     if check.missing and check.extra:
         # Restent des pièces des deux côtés : demander leurs autres numéros.
         left = [d.part for d in check.missing]
-        alternates = catalog.alternates(left)
-        key = store.settings.rebrickable_api_key
-        if key is not None:
-            try:
-                for part, ids in catalog.ldraw_ids(left, key.get_secret_value()).items():
-                    alternates.setdefault(part, set()).update(ids)
-            except BrickFactoryError as error:
-                warnings.append(f"rapprochement des numéros incomplet : {error}")
+        alternates = _alternates(left, catalog, store, warnings)
         check = compare(inventory, model, library, colors, alternates)
     check.set_number = number
     return check
+
+
+def _alternates(
+    parts: list[str], catalog: Catalog, store: Store, warnings: list[str]
+) -> dict[str, set[str]]:
+    """Autres numéros des pièces, complétés par l'API si la clé est configurée."""
+    found = catalog.alternates(parts)
+    key = store.settings.rebrickable_api_key
+    if key is not None:
+        try:
+            for part, ids in catalog.ldraw_ids(parts, key.get_secret_value()).items():
+                found.setdefault(part, set()).update(ids)
+        except BrickFactoryError as error:
+            warnings.append(f"rapprochement des numéros incomplet : {error}")
+    return found
 
 
 def _save(
