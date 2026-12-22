@@ -64,3 +64,12 @@ def test_calibration_bad_center() -> None:
     pytest.importorskip("cadquery")
     result = runner.invoke(app, ["calibration", "generate", "M1", "--center", "stud"])
     assert result.exit_code == 2
+
+
+def test_set_import_needs_the_ldraw_library(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("brick_factory.doctor.ldraw_root", lambda *_: None)
+    result = runner.invoke(app, ["set", "import", "9001"])
+    assert result.exit_code == 1
+    assert "bf setup ldraw" in result.output

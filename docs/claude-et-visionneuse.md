@@ -18,6 +18,7 @@ Claude Code, copier la commande `claude mcp add …` affichée.
 | « Crée un projet "tour" et construis une tour de 6 étages » | `project_create`, `model_build`, `preview_open` |
 | « Mets le toit en gris foncé » | `project_open`, `model_build` (nouvelle version) |
 | « Montre la version 1, éclatée » | `preview_open` |
+| « Importe le set 889 et montre-le-moi » | `set_import`, `preview_open` ([guide](sets-existants.md)) |
 | « Est-ce que j'ai validé ? » | `approval_status` |
 
 Chaque changement crée une **nouvelle version** ; les anciennes restent

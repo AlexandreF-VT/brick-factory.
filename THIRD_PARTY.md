@@ -34,10 +34,11 @@ ou dans `scripts/setup_mac.sh`.
 | [manifold3d](https://github.com/elalish/manifold) | Apache-2.0 | Tel quel | P1/P4 | installé (extra `cad`) |
 | [NetworkX](https://github.com/networkx/networkx) | BSD-3 | Tel quel (requis par trimesh pour réorienter les maillages LDraw) | P1 | installé (extra `cad`) |
 | [pyldraw3](https://pypi.org/project/pyldraw3/) | GPL-3.0 | Tel quel | P3/P5 | installé (extra `ldraw`) |
-| [rebrickable](https://pypi.org/project/rebrickable/) (hbmartin) | GPL-3.0 | Tel quel | P3 | installé (extra `ldraw`) |
+| [rebrickable](https://pypi.org/project/rebrickable/) (hbmartin) | GPL-3.0 | Tel quel (à l'import, on écarte les liens vers des pièces supprimées, qu'elle refuse) | P3 | installé (extra `ldraw`) |
 | [three.js](https://github.com/mrdoob/three.js) + LDrawLoader | MIT | Tel quel | P2 | installé (`viewer/`) |
 | [Vite](https://github.com/vitejs/vite) | MIT | Tel quel | P2 | installé (`viewer/`) |
 | Bibliothèque de pièces [LDraw](https://library.ldraw.org) | CCAL 2.0 / CC BY 2.0 | Tel quel (téléchargée, hors Git) | P1/P3 | `bf setup ldraw` |
+| Modèles de sets de l'[OMR LDraw](https://library.ldraw.org/omr/sets) | CCAL 2.0 / CC BY (selon le fichier) | Tel quel (téléchargés un par un, hors Git, auteur cité dans le projet) | P3 | `bf set import` |
 | Catalogue [Rebrickable](https://rebrickable.com/api/) | Conditions de l'API (attribution, pas de revente) | Tel quel (téléchargé, hors Git) | P3 | `bf setup catalog` |
 | [Bambu Studio](https://github.com/bambulab/BambuStudio) (CLI) | AGPL-3.0 | Enveloppé | P6 | `setup_mac.sh` |
 | [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) (CLI, secours) | AGPL-3.0 | Enveloppé | P6 | optionnel |

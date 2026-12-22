@@ -1,19 +1,16 @@
-"""Mise en place des données externes (P0) : bibliothèque LDraw, catalogue Rebrickable.
+"""Mise en place de la bibliothèque LDraw (P0).
 
-On ne réécrit rien : on délègue aux outils en ligne de commande de pyldraw3
-(``ldraw download``) et de rebrickable (``rebrickable refresh``), installés
-avec l'extra ``ldraw``. Ces fonctions construisent la commande ; la CLI
-``bf setup`` l'exécute.
+On ne réécrit rien : on délègue à l'outil en ligne de commande de pyldraw3
+(``ldraw download``), installé avec l'extra ``ldraw``. Ces fonctions construisent
+la commande ; la CLI ``bf setup`` l'exécute. Pour le catalogue Rebrickable, voir
+``rebrickable_catalog.refresh``.
 """
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import sys
-
-from brick_factory.config import Settings, get_settings
 
 
 class MissingDependencyError(RuntimeError):
@@ -40,23 +37,6 @@ def ldraw_download_command(version: str = "complete") -> list[str]:
     return [_console_script("ldraw"), "download", "--version", version, "--yes"]
 
 
-def rebrickable_refresh_command(force: bool = False) -> list[str]:
-    """Commande qui télécharge le catalogue Rebrickable hors ligne (SQLite)."""
-    command = [_console_script("rebrickable"), "refresh"]
-    if force:
-        command.append("--force")
-    return command
-
-
-def rebrickable_env(settings: Settings | None = None) -> dict[str, str]:
-    """Environnement du sous-processus, avec la clé API si elle est configurée."""
-    settings = settings or get_settings()
-    env = dict(os.environ)
-    if settings.rebrickable_api_key is not None:
-        env["REBRICKABLE_API_KEY"] = settings.rebrickable_api_key.get_secret_value()
-    return env
-
-
-def run(command: list[str], env: dict[str, str] | None = None) -> int:
+def run(command: list[str]) -> int:
     """Exécute une commande en affichant sa sortie, renvoie son code de retour."""
-    return subprocess.run(command, env=env, check=False).returncode
+    return subprocess.run(command, check=False).returncode

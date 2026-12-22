@@ -15,11 +15,12 @@ from __future__ import annotations
 import difflib
 import re
 from dataclasses import dataclass
+from typing import Literal
 
 from brick_factory.errors import NotFoundError
 from brick_factory.parts.catalog import by_id, get
 from brick_factory.parts.spec import Family, PartSpec
-from brick_factory.sources.ldraw_geometry import LDrawFileNotFoundError, LDrawLibrary
+from brick_factory.sources.ldraw_geometry import LDrawLibrary
 
 STUD_LDU = 20.0
 PLATE_LDU = 8.0
@@ -74,7 +75,7 @@ def alignment(spec: PartSpec) -> Alignment:
 
 
 def _measured(library: LDrawLibrary, ldraw_id: str) -> Alignment:
-    points = library.triangles(f"{ldraw_id}.dat").reshape(-1, 3)
+    points = library.points(ldraw_id)
     if points.size == 0:
         raise NotFoundError(f"pièce LDraw sans géométrie : {ldraw_id}")
     lo, hi = points.min(axis=0), points.max(axis=0)
@@ -105,18 +106,21 @@ def resolve_part(query: str, library: LDrawLibrary | None = None) -> ResolvedPar
     if spec is not None and spec.ldraw_id is not None:
         return ResolvedPart(spec.part_id, spec.ldraw_id, spec.display_name, alignment(spec), spec)
     if library is not None and text:
-        try:
-            library.find(f"{text}.dat")
-        except LDrawFileNotFoundError:
-            pass
-        else:
-            name = library.title(text) or text
-            return ResolvedPart(f"ldraw_{text}", text, name, _measured(library, text))
+        # Le nom d'une pièce embarquée dans un set contient des espaces : l'essayer tel quel.
+        for name in (query.strip().lower().removesuffix(".dat"), text):
+            if library.has(f"{name}.dat"):
+                return library_part(name, library)
     close = difflib.get_close_matches(text, by_id(), n=3)
     hint = f" (proches : {', '.join(close)})" if close else ""
     if library is None:
         hint += " ; pour les autres pièces LDraw, installer la bibliothèque : bf setup ldraw"
     raise NotFoundError(f"pièce inconnue : {query}{hint}")
+
+
+def library_part(ldraw_id: str, library: LDrawLibrary) -> ResolvedPart:
+    """Pièce mesurée dans la bibliothèque LDraw."""
+    title = library.title(ldraw_id) or ldraw_id
+    return ResolvedPart(f"ldraw_{ldraw_id}", ldraw_id, title, _measured(library, ldraw_id))
 
 
 def placed_size(align: Alignment, rot: int) -> tuple[float, float]:
@@ -138,6 +142,53 @@ def ldraw_line(part: ResolvedPart, color: int, x: float, y: float, z: float, rot
     origin_y = y + depth / 2 + s * align.origin_x + c * align.origin_y
     c, s = QUARTERS[(rot // 90 + align.quarter) % 4]
     position = (origin_x * STUD_LDU, -z * PLATE_LDU - align.bottom, origin_y * STUD_LDU)
-    matrix = (c, 0, -s, 0, 1, 0, s, 0, c)
-    numbers = " ".join(f"{v + 0.0:g}" for v in (*(round(p, 4) for p in position), *matrix))
-    return f"1 {color} {numbers} {part.file_name}"
+    return transform_line(part.file_name, color, (*position, c, 0, -s, 0, 1, 0, s, 0, c))
+
+
+#: Position (3 nombres) puis matrice (9 nombres, par lignes), comme dans un fichier LDraw.
+Transform = tuple[
+    float, float, float, float, float, float, float, float, float, float, float, float
+]
+Quarter = Literal[0, 90, 180, 270]
+_ROTATIONS: tuple[Quarter, ...] = (0, 90, 180, 270)
+#: Écart admis (LDU, soit 0,001 mm) pour dire qu'une pièce importée est sur la grille.
+GRID_TOLERANCE = 0.0025
+
+
+def transform_line(file_name: str, color: int, transform: Transform) -> str:
+    """Ligne LDraw de type 1 pour une position et une orientation quelconques."""
+    position = (round(v, 4) for v in transform[:3])
+    matrix = (round(v, 6) for v in transform[3:])
+    numbers = " ".join(f"{v + 0.0:.10g}" for v in (*position, *matrix))
+    return f"1 {color} {numbers} {file_name}"
+
+
+def on_grid(align: Alignment, transform: Transform) -> tuple[float, float, float, Quarter] | None:
+    """Inverse de :func:`ldraw_line` : (x, y, z, rot), ou ``None`` si la pièce est inclinée."""
+    for rot in _ROTATIONS:
+        c, s = QUARTERS[(rot // 90 + align.quarter) % 4]
+        matrix = (c, 0, -s, 0, 1, 0, s, 0, c)
+        if any(abs(a - b) > 1e-6 for a, b in zip(transform[3:], matrix, strict=True)):
+            continue
+        width, depth = placed_size(align, rot)
+        c, s = QUARTERS[rot // 90]
+        x = transform[0] / STUD_LDU - width / 2 - (c * align.origin_x - s * align.origin_y)
+        y = transform[2] / STUD_LDU - depth / 2 - (s * align.origin_x + c * align.origin_y)
+        z = -(transform[1] + align.bottom) / PLATE_LDU
+        return round(x, 4) + 0.0, round(y, 4) + 0.0, round(z, 4) + 0.0, rot
+    return None
+
+
+def bounds(
+    library: LDrawLibrary, ldraw_id: str, transform: Transform
+) -> tuple[float, float, float, tuple[float, float]]:
+    """Coin (x, y, z) et emprise, en tenons et plaques, de l'encombrement d'une pièce posée."""
+    import numpy as np
+
+    points = library.points(ldraw_id)
+    matrix = np.array(transform[3:], dtype=float).reshape(3, 3)
+    placed = points @ matrix.T + np.array(transform[:3], dtype=float)
+    lo, hi = placed.min(axis=0), placed.max(axis=0)
+    size = (round(float(hi[0] - lo[0]) / STUD_LDU, 2), round(float(hi[2] - lo[2]) / STUD_LDU, 2))
+    x, y, z = float(lo[0]) / STUD_LDU, float(lo[2]) / STUD_LDU, -float(hi[1]) / PLATE_LDU
+    return round(x, 2) + 0.0, round(y, 2) + 0.0, round(z, 2) + 0.0, size

@@ -18,8 +18,8 @@ visionneuse 3D dans le navigateur pour voir et valider.
 |---|---|---|
 | P0 | Fondations : dépôt, uv, CI, diagnostic, squelettes | terminée |
 | P1 | Pièces paramétriques (CadQuery) + éprouvettes M1–M3 | terminée : 106 pièces paramétriques, conversion LDraw avec connecteurs calibrés, M1–M3 |
-| **P2** | Serveur MCP + visionneuse + bouton Valider | **prête** : projets, versions, affichage 3D, validation |
-| P3 | Sets existants (Rebrickable, LDraw OMR) | à venir |
+| P2 | Serveur MCP + visionneuse + bouton Valider | terminée : projets, versions, affichage 3D, validation |
+| **P3** | Sets existants (Rebrickable, LDraw OMR) | **prête** : recherche, import, contrôle de l'inventaire |
 | P4 | Contrôles et moteur de décomposition (BrickGPT) | à venir |
 | P5 | Notice de montage (LPub3D, LeoCAD, Blender) | à venir |
 | P6 | Fabrication, slicing, imprimante simulée | squelette de l'adaptateur prêt |
@@ -67,6 +67,8 @@ uv run bf part build 6091    # pièce hors catalogue : conversion LDraw, connect
 uv run bf part verify        # tout le catalogue : maillages + comparaison LDraw
 uv run bf calibration generate M1   # éprouvettes M1 (ou M2, M3, all)
 uv run bf preview 3001 --color bleu   # montre une pièce dans la visionneuse
+uv run bf set search "fire truck" --max-parts 300   # cherche un set (nom anglais ou numéro)
+uv run bf set import 889     # importe un set et contrôle son inventaire
 uv run bf connect            # branche Claude Desktop
 uv run bf serve api          # API + visionneuse sur http://127.0.0.1:8765
 uv run bf serve mcp          # serveur MCP (lancé par Claude, pas à la main)
@@ -85,6 +87,7 @@ gardé à côté. Ensuite, demander par exemple :
 - « Quel est l'état de Brick Factory ? »
 - « Montre-moi une brique 2×4 en rouge »
 - « Crée un projet "petite maison" et construis-la avec une trentaine de briques »
+- « Importe le set 889 et montre-le-moi » (guide : [docs/sets-existants.md](docs/sets-existants.md))
 
 ### Visionneuse
 

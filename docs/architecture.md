@@ -36,7 +36,7 @@ Tout tourne sur le Mac : les calculs lourds ne consomment pas de tokens.
 | Diagnostic de l'installation | `doctor.py`, `bf doctor`, outil MCP `system_status` |
 | Cotes nominales du système | `parts/nominal.py` |
 | Profils X2D et ABS de départ | `profiles/`, `fabrication/profiles.py` |
-| Téléchargement LDraw et Rebrickable | `sources/setup.py`, `bf setup ldraw|catalog` |
+| Téléchargement de la bibliothèque LDraw | `sources/setup.py`, `bf setup ldraw` |
 | Empreintes de fichiers (base du jeton) | `project/hashing.py` |
 | Interface imprimante + imprimante simulée | `printer/` |
 | API locale + visionneuse | `api/app.py`, `viewer/` |
@@ -68,11 +68,26 @@ exemple Claude Code autorisé à exécuter des commandes) pourrait appeler l'API
 locale. La règle de `CLAUDE.md` l'interdit ; ce n'est pas un verrou technique.
 À traiter avant P6/H1, quand une validation pourra lancer une impression.
 
+## Ce qu'ajoute P3
+
+| Élément | Fichier |
+|---|---|
+| Import d'un set, de bout en bout | `sources/set_import.py`, `bf set import` |
+| Téléchargement des modèles de l'OMR, gardés dans le cache | `sources/omr.py` |
+| Lecture d'un modèle LDraw complet (`.ldr`, `.mpd`) | `sources/ldraw_model.py`, `sources/ldraw_text.py` |
+| Catalogue Rebrickable : sets, inventaires, couleurs | `sources/rebrickable_catalog.py`, `bf setup catalog` |
+| Comparaison du modèle et de l'inventaire officiel | `sources/inventory.py` |
+
+Une pièce importée qui tombe sur la grille devient une brique ordinaire (`x`, `y`,
+`z`, `rot`). Les autres gardent leur matrice LDraw exacte dans `transform`. Le
+dossier de version contient en plus `source.mpd` (le fichier d'origine) et
+`inventory.json` (le contrôle).
+
 ## Outils MCP
 
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
 `part_build`, `calibration_generate`, `project_create/open/list`, `model_build`,
-`preview_open`, `approval_status`.
+`preview_open`, `approval_status`, `set_search`, `set_import`.
 
 Prévus (plan v3, section 5.1) : `set_search/set_import`, `source_import_mesh`,
 `source_from_photos`, `model_generate`, `model_edit`, `model_check`,

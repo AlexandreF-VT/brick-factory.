@@ -20,7 +20,7 @@ import secrets
 import shutil
 import sqlite3
 import unicodedata
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -193,7 +193,15 @@ class Store:
     def version_dir(self, project_id: str, number: int) -> Path:
         return self.settings.projects_dir / project_id / "versions" / f"v{number:03d}"
 
-    def add_version(self, project: str, model: BrickModel, ldraw: str, note: str = "") -> Version:
+    def add_version(
+        self,
+        project: str,
+        model: BrickModel,
+        ldraw: str,
+        note: str = "",
+        files: Mapping[str, str] | None = None,
+    ) -> Version:
+        """Enregistre une version. ``files`` : fichiers joints (source et contrôle d'un set)."""
         found = self.project(project)
         with self._db() as db:
             # Verrou d'écriture : deux Claude ouverts ne prennent pas le même numéro.
@@ -209,6 +217,8 @@ class Store:
             folder.mkdir(parents=True)
             (folder / "model.json").write_text(model.model_dump_json(indent=1), encoding="utf-8")
             (folder / "model.ldr").write_text(ldraw, encoding="utf-8")
+            for name, text in (files or {}).items():
+                (folder / name).write_text(text, encoding="utf-8", newline="")
             version = Version(
                 found.id, number, note, version_digest(folder), len(model.bricks), _iso(_now())
             )
@@ -254,6 +264,15 @@ class Store:
             return path.read_text(encoding="utf-8")
         except OSError as error:
             raise BrickFactoryError(f"fichier de version illisible : {path}") from error
+
+    def load_files(self, version: Version, names: Iterable[str]) -> dict[str, str]:
+        """Fichiers joints présents dans la version, tels qu'ils ont été écrits."""
+        folder = self.version_dir(version.project_id, version.number)
+        return {
+            name: (folder / name).read_bytes().decode("utf-8")
+            for name in names
+            if (folder / name).is_file()
+        }
 
     def current_digest(self, version: Version) -> str:
         """Empreinte des fichiers tels qu'ils sont maintenant sur le disque."""

@@ -177,6 +177,27 @@ main:has(#panel[hidden]) {
 #warnings:empty {
   display: none;
 }
+#inventory[data-status="exact"] #inventory-status,
+#inventory[data-status="equivalent"] #inventory-status {
+  color: var(--ok);
+}
+#inventory-problems {
+  color: var(--alert);
+}
+#inventory-problems:empty {
+  display: none;
+}
+#inventory-details ul {
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+#inventory ul {
+  max-height: 12rem;
+  overflow-y: auto;
+}
+#inventory summary {
+  cursor: pointer;
+}
 #bom li {
   display: grid;
   grid-template-columns: 2.5rem 1rem 1fr;

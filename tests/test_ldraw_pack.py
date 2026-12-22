@@ -51,3 +51,15 @@ def test_low_resolution_primitives_are_found(tmp_path: Path) -> None:
     (tmp_path / "p/8").mkdir()
     (tmp_path / "p/8/4-4cyli.dat").write_text("0 !LDRAW_ORG 8_Primitive\n")
     assert library.find("8\\4-4cyli.dat").name == "4-4cyli.dat"
+
+
+def test_subpart_used_alone_is_a_part(tmp_path: Path) -> None:
+    # D'anciens modèles posent des segments de tuyau, que LDraw classe en sous-pièces :
+    # LDrawLoader les fondrait dans le modèle au lieu d'en faire des objets.
+    library = _library(tmp_path)
+    (tmp_path / "parts/756.dat").write_text("0 ~Segment\n0 !LDRAW_ORG Subpart UPDATE 2013-01\n")
+    line = "1 16 0 0 0 1 0 0 0 1 0 0 0 1"
+    text = pack(f"0 x\n{line} 756.dat\n{line} 3001.dat\n", library, tmp_path).text
+    assert "0 FILE 756.dat\n0 !LDRAW_ORG Unofficial_Part\n" in text
+    assert "0 FILE 3001.dat\n0 !LDRAW_ORG Part\n" in text
+    assert "0 FILE parts/s/3001s01.dat\n0 !LDRAW_ORG Subpart\n" in text

@@ -29,6 +29,7 @@ from brick_factory.project.model import Brick, BrickModel, place
 from brick_factory.project.store import Store
 from brick_factory.sources.ldraw_geometry import LDrawLibrary, open_library
 from brick_factory.sources.ldraw_pack import pack
+from brick_factory.sources.set_import import load_check
 
 EVENT_POLL_S = 0.4
 KEEPALIVE_S = 15.0
@@ -121,6 +122,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def version_model(project: str, number: int) -> dict[str, Any]:
         version = store.version(project, number)
         model = store.load_model(version)
+        check = load_check(store, version)
         return {
             **describe(model),
             **packed(store.load_ldraw(version)),
@@ -129,6 +131,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "versions": [v.number for v in store.versions(version.project_id)],
             "note": version.note,
             "digest": version.digest,
+            "inventory": check.model_dump() if check else None,
             "approval": approval_dict(version.project_id, version.number),
         }
 
