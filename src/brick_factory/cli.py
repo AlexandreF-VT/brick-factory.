@@ -22,6 +22,8 @@ setup_app = typer.Typer(help="Télécharger les données externes (LDraw, Rebric
 serve_app = typer.Typer(help="Lancer les serveurs locaux (MCP, API + visionneuse).")
 part_app = typer.Typer(help="Pièces paramétriques : catalogue, génération, vérification.")
 calibration_app = typer.Typer(help="Calibration : éprouvettes M1 à M3.")
+set_app = typer.Typer(help="Sets LEGO existants : recherche et import (usage personnel).")
+app.add_typer(set_app, name="set")
 app.add_typer(setup_app, name="setup")
 app.add_typer(serve_app, name="serve")
 app.add_typer(part_app, name="part")
@@ -109,12 +111,15 @@ def setup_catalog(
     force: Annotated[bool, typer.Option(help="Retélécharger même si à jour.")] = False,
 ) -> None:
     """Télécharge le catalogue Rebrickable hors ligne (via la bibliothèque rebrickable)."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.sources.rebrickable_catalog import refresh
+
     try:
-        command = data_setup.rebrickable_refresh_command(force)
-    except data_setup.MissingDependencyError as error:
+        code = refresh(force)
+    except BrickFactoryError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(2) from error
-    raise typer.Exit(data_setup.run(command, env=data_setup.rebrickable_env()))
+    raise typer.Exit(code)
 
 
 @serve_app.command("mcp")
@@ -287,6 +292,70 @@ def part_verify(
         )
     if not all(r.ok for r in results):
         raise typer.Exit(1)
+
+
+@set_app.command("search")
+def set_search(
+    query: Annotated[str, typer.Argument(help="Numéro ou nom anglais du set.")],
+    min_parts: Annotated[int | None, typer.Option(help="Nombre minimal de pièces.")] = None,
+    max_parts: Annotated[int | None, typer.Option(help="Nombre maximal de pièces.")] = None,
+    limit: Annotated[int, typer.Option(help="Nombre de résultats.", min=1, max=1000)] = 20,
+) -> None:
+    """Cherche un set dans le catalogue Rebrickable hors ligne."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.sources.rebrickable_catalog import Catalog
+
+    try:
+        found = Catalog().search(query, min_parts=min_parts, max_parts=max_parts, limit=limit)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    for s in found.sets:
+        typer.echo(f"{s.number:<10} {s.year}  {s.parts:>5} pièces  {s.name}  ({s.theme})")
+    typer.echo(f"\n{len(found.sets)} sets affichés sur {found.total}.")
+
+
+@set_app.command("import")
+def set_import(
+    number: Annotated[str, typer.Argument(help="Numéro du set (889-1 ou 889).")],
+    file: Annotated[
+        Path | None, typer.Option(help="Fichier .ldr ou .mpd local, à la place de l'OMR.")
+    ] = None,
+    model: Annotated[
+        str | None, typer.Option(help="Nom d'un modèle secondaire du set dans l'OMR.")
+    ] = None,
+) -> None:
+    """Importe un set : modèle LDraw de l'OMR, contrôle de l'inventaire, nouveau projet."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.project.store import Store
+    from brick_factory.sources.ldraw_geometry import LDrawLibrary
+    from brick_factory.sources.set_import import import_set
+
+    root = doctor.ldraw_root()
+    if root is None:
+        typer.echo("bibliothèque LDraw absente : lancer bf setup ldraw", err=True)
+        raise typer.Exit(1)
+    store = Store(get_settings())
+    try:
+        done = import_set(number, store, LDrawLibrary(root), file=file, model_name=model)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    version = done.version
+    typer.echo(f"{done.model.title} → projet {version.project_id}, version {version.number}")
+    typer.echo(f"  {version.bricks} pièces, {done.model.steps} étapes. {version.note}")
+    if done.check is not None:
+        check = done.check
+        typer.echo(f"  Inventaire : {check.matched}/{check.official} pièces retrouvées")
+        for label, rows in (("manque", check.missing), ("en trop", check.extra)):
+            for row in rows:
+                typer.echo(f"  ! {label} : {row.count}× {row.part} {row.name}, {row.color}")
+        for pair in check.colors:
+            typer.echo(f"  ! couleur : {pair.count}× {pair.official}, posée en {pair.model}")
+        for pair in check.equivalents:
+            typer.echo(f"  ~ {pair.count}× {pair.official} = {pair.model} ({pair.reason})")
+    for warning in done.warnings:
+        typer.echo(f"  ~ {warning}")
 
 
 @calibration_app.command("generate")

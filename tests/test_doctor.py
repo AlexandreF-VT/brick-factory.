@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from brick_factory import doctor
 from brick_factory.config import Settings
 
@@ -11,6 +13,16 @@ def test_run_checks_covers_everything(settings: Settings) -> None:
     by_name = {c.name: c for c in checks}
     assert by_name["mcp"].status is doctor.Status.OK
     assert by_name["Clé API Rebrickable"].status is doctor.Status.MISSING
+
+
+def test_rebrickable_catalog(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from rebrickable.config import Config
+
+    config = Config(database_path=tmp_path / "catalog.sqlite", cache_path=tmp_path)
+    monkeypatch.setattr(Config, "load", lambda: config)
+    assert "bf setup catalog" in doctor._check_catalog().detail
+    (tmp_path / ".catalog-active.json").write_text("{}")
+    assert doctor._check_catalog().status is doctor.Status.OK
 
 
 def test_summary_is_json_friendly(settings: Settings) -> None:

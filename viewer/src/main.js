@@ -78,7 +78,34 @@ function showPanel(model) {
     $("version").value = model.version;
     showApproval();
   }
+  showInventory(model.inventory);
   refreshProjects();
+}
+
+// Set importé : ses pièces sont-elles celles de la boîte ?
+function showInventory(check) {
+  $("inventory").hidden = !check;
+  if (!check) return;
+  $("inventory").dataset.status = check.status;
+  const found = number.format(check.matched);
+  $("inventory-status").textContent =
+    `${found} pièces sur ${number.format(check.official)} de l'inventaire officiel ` +
+    "sont dans le modèle.";
+  const piece = (label, row) =>
+    item(`${label} : ${row.count}× ${row.name}, ${row.color} (${row.part})`);
+  $("inventory-problems").replaceChildren(
+    ...check.missing.map((row) => piece("Manque", row)),
+    ...check.extra.map((row) => piece("En trop", row)),
+    ...check.colors.map((row) => item(`Couleur : ${row.count}× ${row.official}, ici ${row.model}`)),
+  );
+  const details = $("inventory-details");
+  details.hidden = !check.equivalents.length;
+  details.querySelector("summary").textContent = plural(check.equivalents.length, "équivalence");
+  details.querySelector("ul").replaceChildren(
+    ...check.equivalents.map((row) =>
+      item(`${row.count}× ${row.official} = ${row.model} (${row.reason})`),
+    ),
+  );
 }
 
 function item(...content) {

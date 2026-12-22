@@ -18,23 +18,18 @@ from brick_factory.parts.nominal import LDU_MM
 from brick_factory.parts.placement import QUARTERS, STUD_LDU, alignment, resolve_part
 from brick_factory.parts.spec import Family
 from brick_factory.sources.ldraw_geometry import LDrawFileNotFoundError, LDrawLibrary
+from brick_factory.sources.ldraw_text import ORG_HEADER, as_part, references, split_sections
 
 #: Arêtes dessinées entre deux faces qui font un angle supérieur à (radians).
 EDGE_ANGLE = 0.6
+#: Types que LDrawLoader fond dans leur parent, même posés seuls dans un modèle.
+_NOT_ALONE = ("subpart", "unofficial_subpart", "primitive", "unofficial_primitive")
 
 
 @dataclass
 class PackedModel:
     text: str
     warnings: list[str] = field(default_factory=list)
-
-
-def _reference(line: str) -> str | None:
-    """Nom du sous-fichier d'une ligne de type 1, normalisé."""
-    fields = line.split(maxsplit=14)
-    if len(fields) < 15 or fields[0] != "1":
-        return None
-    return fields[14].strip().replace("\\", "/").lower()
 
 
 def _embedded_name(name: str) -> str:
@@ -91,11 +86,16 @@ def parametric_dat(ldraw_id: str) -> str:
 
 
 def pack(model: str, library: LDrawLibrary | None = None, root: Path | None = None) -> PackedModel:
-    """Modèle LDraw complet : couleurs, puis toutes les pièces dont il a besoin."""
+    """Modèle LDraw complet : couleurs, puis toutes les pièces dont il a besoin.
+
+    Le modèle peut apporter ses propres pièces (blocs ``0 FILE`` d'un set importé).
+    """
     result = PackedModel("")
     colors = [color.ldraw_line for color in palette(root).values()]
-    blocks = ["\n".join(["0 FILE model.ldr", *colors, model.strip()])]
-    queue = [ref for line in model.splitlines() if (ref := _reference(line))]
+    sections = split_sections(model)
+    main = sections.pop(next(iter(sections)))
+    blocks = ["\n".join(["0 FILE model.ldr", *colors, main.strip()])]
+    queue = references(main)
     top_level = set(queue)
     done: set[str] = set()
     while queue:
@@ -103,10 +103,15 @@ def pack(model: str, library: LDrawLibrary | None = None, root: Path | None = No
         if name in done:
             continue
         done.add(name)
-        text = _file_text(name, library, name in top_level, result.warnings)
+        text = sections.get(name)
+        if text is None:
+            text = _file_text(name, library, name in top_level, result.warnings)
+        header = ORG_HEADER.search(text)
+        if name in top_level and header and header[1].lower().startswith(_NOT_ALONE):
+            text = as_part(text)
         lines = [line for raw in text.splitlines() if _useful(line := raw.strip())]
         blocks.append("\n".join([f"0 FILE {_embedded_name(name)}", *lines]))
-        queue += [ref for line in lines if (ref := _reference(line))]
+        queue += references("\n".join(lines))
     result.text = "\n".join(blocks) + "\n"
     return result
 
@@ -114,7 +119,7 @@ def pack(model: str, library: LDrawLibrary | None = None, root: Path | None = No
 def _file_text(name: str, library: LDrawLibrary | None, is_part: bool, warnings: list[str]) -> str:
     if library is not None:
         try:
-            return library.find(name).read_text(encoding="utf-8", errors="replace")
+            return library.text(name)
         except LDrawFileNotFoundError:
             pass
     if is_part:

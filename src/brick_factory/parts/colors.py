@@ -126,3 +126,16 @@ def resolve_color(query: str | int, ldraw_root: Path | None = None) -> Color:
     close = difflib.get_close_matches(key, names, n=3)
     hint = f" (proches : {', '.join(names[c].name for c in close)})" if close else ""
     raise NotFoundError(f"couleur inconnue : {text}{hint}")
+
+
+def nearest_color(value: str) -> Color:
+    """Couleur courante la plus proche d'une valeur ``#RRGGBB``."""
+
+    def rgb(text: str) -> tuple[int, ...]:
+        return tuple(int(text[i : i + 2], 16) for i in (1, 3, 5))
+
+    target = rgb(value)
+    solid = [c for c in _BUILTIN if c.alpha == 255]
+    return min(
+        solid, key=lambda c: sum((a - b) ** 2 for a, b in zip(rgb(c.value), target, strict=True))
+    )

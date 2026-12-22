@@ -1,0 +1,288 @@
+"""Catalogue Rebrickable hors ligne : recherche de sets, inventaires, correspondances.
+
+Enveloppe synchrone autour de la bibliothèque ``rebrickable`` (asynchrone). Tout se
+lit dans le catalogue téléchargé par ``bf setup catalog``. La clé API ne sert qu'à
+:meth:`Catalog.ldraw_ids`, pour les pièces que le catalogue ne sait pas relier à LDraw.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+from collections.abc import Awaitable, Callable, Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
+
+from brick_factory.errors import BrickFactoryError, NotFoundError
+from brick_factory.parts.colors import Color
+from brick_factory.sources.inventory import InventoryRow
+
+if TYPE_CHECKING:
+    import sqlite3
+
+    from rebrickable import RebrickableSession
+    from rebrickable.config import Config
+
+_SET_NUMBER = re.compile(r"[\w.]+(-\d+)?")
+#: Deux teintes plus éloignées que cela (sur 441) ne sont pas la même couleur.
+_SAME_COLOR = 110.0
+
+
+@dataclass(frozen=True, slots=True)
+class SetInfo:
+    number: str
+    name: str
+    year: int
+    theme: str
+    parts: int
+    """Nombre de pièces annoncé par Rebrickable."""
+
+    @property
+    def url(self) -> str:
+        return f"https://rebrickable.com/sets/{self.number}/"
+
+
+@dataclass(frozen=True, slots=True)
+class SetSearch:
+    sets: list[SetInfo]
+    total: int
+
+
+def set_number(query: str) -> str:
+    """Numéro complet d'un set : ``889`` devient ``889-1``."""
+    text = query.strip()
+    match = _SET_NUMBER.fullmatch(text)
+    if match is None:
+        raise BrickFactoryError(f"numéro de set invalide : {query} (attendu : 889-1 ou 889)")
+    return text if match[1] else f"{text}-1"
+
+
+def _run[T](work: Callable[[], Awaitable[T]]) -> T:
+    """Exécute du code asynchrone, même appelé depuis une boucle déjà en marche (MCP)."""
+
+    async def main() -> T:
+        return await work()
+
+    with ThreadPoolExecutor(1) as pool:
+        return pool.submit(lambda: asyncio.run(main())).result()
+
+
+@contextmanager
+def tolerate_broken_links() -> Iterator[None]:
+    """Écarte, pendant l'import du catalogue, les liens vers des pièces supprimées.
+
+    ``rebrickable`` 1.1 refuse tout le catalogue au premier lien cassé, et les fichiers
+    publiés par Rebrickable en contiennent parfois un. Les autres contrôles restent.
+    """
+    from rebrickable.catalog import importers
+
+    validate = importers.validate_references
+
+    def clean_then_validate(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            "DELETE FROM part_relationships"
+            " WHERE child_part_num NOT IN (SELECT part_num FROM parts)"
+            " OR parent_part_num NOT IN (SELECT part_num FROM parts)"
+        )
+        validate(connection)
+
+    importers.validate_references = clean_then_validate
+    try:
+        yield
+    finally:
+        importers.validate_references = validate
+
+
+def refresh(force: bool = False) -> int:
+    """Télécharge le catalogue (commande ``rebrickable refresh``), renvoie son code de retour."""
+    try:
+        from rebrickable.cli import main
+    except ImportError as error:
+        raise BrickFactoryError(
+            "bibliothèque rebrickable absente : uv sync --all-extras"
+        ) from error
+    with tolerate_broken_links():
+        return main(["refresh", "--force"] if force else ["refresh"])
+
+
+class Catalog:
+    def __init__(self, config: Config | None = None) -> None:
+        try:
+            from rebrickable.config import Config
+        except ImportError as error:
+            raise BrickFactoryError(
+                "bibliothèque rebrickable absente : uv sync --all-extras"
+            ) from error
+        self.config = config or Config.load()
+
+    def _query[T](self, work: Callable[[RebrickableSession], Awaitable[T]]) -> T:
+        from rebrickable import RebrickableSession
+        from rebrickable.errors import CatalogUnavailableError
+
+        async def session_work() -> T:
+            async with await RebrickableSession.open(self.config) as session:
+                return await work(session)
+
+        try:
+            return _run(session_work)
+        except CatalogUnavailableError as error:
+            raise BrickFactoryError(
+                f"catalogue Rebrickable indisponible ({error}) : lancer bf setup catalog"
+            ) from error
+
+    # --- Sets --------------------------------------------------------------
+
+    def get_set(self, query: str) -> SetInfo:
+        number = set_number(query)
+
+        async def work(session: RebrickableSession) -> SetInfo | None:
+            found = await session.sets.get(number)
+            return None if found is None else await _info(session, found)
+
+        info = self._query(work)
+        if info is None:
+            raise NotFoundError(f"set inconnu de Rebrickable : {number}")
+        return info
+
+    def search(
+        self,
+        query: str,
+        *,
+        min_parts: int | None = None,
+        max_parts: int | None = None,
+        year_from: int | None = None,
+        year_to: int | None = None,
+        limit: int = 10,
+    ) -> SetSearch:
+        from rebrickable.types import SearchFilters, SearchKind
+
+        filters = SearchFilters(
+            min_parts=min_parts, max_parts=max_parts, year_from=year_from, year_to=year_to
+        )
+
+        async def work(session: RebrickableSession) -> SetSearch:
+            result = await session.search(
+                query, kinds={SearchKind.SET}, filters=filters, limit=limit
+            )
+            found = [await session.sets.require(hit.canonical_id) for hit in result.hits]
+            return SetSearch([await _info(session, s) for s in found], result.total)
+
+        return self._query(work)
+
+    def inventory(self, query: str) -> list[InventoryRow]:
+        """Inventaire officiel, figurines et sous-sets compris, sans les pièces de rechange."""
+        from rebrickable.errors import InventoryNotFoundError
+
+        number = set_number(query)
+
+        async def work(session: RebrickableSession) -> list[InventoryRow]:
+            bom = await session.sets.bill_of_materials(number)
+            return [
+                InventoryRow(r.part.part_num, r.color.id, r.quantity, r.part.name, r.color.name)
+                for r in bom.rows
+            ]
+
+        try:
+            return self._query(work)
+        except InventoryNotFoundError as error:
+            raise NotFoundError(f"pas d'inventaire Rebrickable pour le set {number}") from error
+
+    # --- Correspondances ---------------------------------------------------
+
+    def color_ids(self, colors: Iterable[Color]) -> dict[int, int | None]:
+        """Numéro Rebrickable de chaque couleur LDraw, ``None`` si aucune ne correspond.
+
+        Les numéros sont presque toujours les mêmes, mais pas les nuances ni
+        l'orthographe : on accepte le même numéro si la teinte est voisine, puis le
+        même nom, puis le rapprochement de la bibliothèque (teinte exacte).
+        """
+        from rebrickable.bridge.models import LDrawColorInfo
+
+        wanted = list(colors)
+
+        async def work(session: RebrickableSession) -> dict[int, int | None]:
+            known = [c async for c in session.colors.iter()]
+            by_id = {c.id: c for c in known}
+            by_name: dict[tuple[str, bool], int] = {}
+            for c in known:
+                by_name.setdefault((_color_key(c.name), c.is_trans), c.id)
+            result: dict[int, int | None] = {}
+            for color in wanted:
+                trans = color.alpha < 255
+                same = by_id.get(color.code)
+                name = _color_key(color.ldraw_name)
+                if same is not None and same.is_trans == trans and _near(same.rgb, color.value):
+                    result[color.code] = same.id
+                elif (name, trans) in by_name:
+                    result[color.code] = by_name[name, trans]
+                else:
+                    info = LDrawColorInfo(color.code, color.ldraw_name, color.value, color.alpha)
+                    match = await session.ldraw.resolve_ldraw_color(info)
+                    result[color.code] = match.target_identifier
+            return result
+
+        return self._query(work)
+
+    def alternates(self, parts: Iterable[str]) -> dict[str, set[str]]:
+        """Autres numéros de la même pièce (ancien moule, remplacement) selon Rebrickable."""
+        from rebrickable.types import PartRef, PartSystem, RelationshipType
+
+        wanted = list(parts)
+        same = {RelationshipType.MOLD, RelationshipType.ALTERNATE}
+
+        async def work(session: RebrickableSession) -> dict[str, set[str]]:
+            result: dict[str, set[str]] = {}
+            for part in wanted:
+                found = await session.substitutes(
+                    PartRef(PartSystem.REBRICKABLE, part), max_depth=1
+                )
+                result[part] = {s.candidate.value for s in found if s.relationship in same}
+            return result
+
+        return self._query(work)
+
+    def ldraw_ids(self, parts: Iterable[str], api_key: str) -> dict[str, set[str]]:
+        """Numéros LDraw donnés par l'API Rebrickable (une seule requête)."""
+        from rebrickable import RebrickableClient
+        from rebrickable.errors import RebrickableError
+
+        wanted = sorted(set(parts))
+
+        async def work() -> dict[str, set[str]]:
+            async with RebrickableClient(api_key=api_key, config=self.config) as client:
+                query: dict[str, Any] = {"part_nums": ",".join(wanted), "page_size": 1000}
+                page = client.iter_parts(**query, inc_part_details=True)
+                return {p.part_num: _ldraw_values(p.external_ids) async for p in page}
+
+        try:
+            return _run(work) if wanted else {}
+        except RebrickableError as error:
+            raise BrickFactoryError(f"API Rebrickable : {error}") from error
+
+
+async def _info(session: RebrickableSession, found: Any) -> SetInfo:
+    lineage = [theme.name for theme in await session.themes.lineage(found.theme_id)]
+    return SetInfo(found.set_num, found.name, found.year, " > ".join(lineage), found.num_parts)
+
+
+def _color_key(name: str) -> str:
+    text = re.sub(r"[\s_\-]+", " ", name.lower()).strip()
+    return text.replace("grey", "gray").removeprefix("rubber ")
+
+
+def _near(first: str, second: str) -> bool:
+    def rgb(text: str) -> tuple[int, ...]:
+        text = text.removeprefix("#")
+        return tuple(int(text[i : i + 2], 16) for i in (0, 2, 4))
+
+    gap = sum((a - b) ** 2 for a, b in zip(rgb(first), rgb(second), strict=True))
+    return bool(gap**0.5 <= _SAME_COLOR)
+
+
+def _ldraw_values(external_ids: Any) -> set[str]:
+    values: Any = next((v for k, v in dict(external_ids).items() if k.lower() == "ldraw"), [])
+    if isinstance(values, dict):
+        values = values.get("ext_ids", [])
+    return {str(v).lower() for v in ([values] if isinstance(values, str | int) else values)}

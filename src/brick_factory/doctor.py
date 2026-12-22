@@ -111,7 +111,7 @@ def _check_ldraw_library(settings: Settings) -> Check:
 
 
 def _check_rebrickable_key(settings: Settings) -> Check:
-    needed = "P3 recherche de sets"
+    needed = "P3 numéros LDraw des pièces (facultatif)"
     if settings.rebrickable_api_key is not None:
         return Check("Clé API Rebrickable", "données", Status.OK, "configurée", needed)
     return Check(
@@ -121,6 +121,18 @@ def _check_rebrickable_key(settings: Settings) -> Check:
         "à ranger dans .env (REBRICKABLE_API_KEY=...)",
         needed,
     )
+
+
+def _check_catalog() -> Check:
+    name, needed = "Catalogue Rebrickable", "P3 recherche et inventaire des sets"
+    if importlib.util.find_spec("rebrickable") is not None:
+        from rebrickable.catalog.database import CatalogPaths
+        from rebrickable.config import Config
+
+        paths = CatalogPaths.from_config(Config.load())
+        if paths.active_pointer.is_file():
+            return Check(name, "données", Status.OK, str(paths.snapshots_dir.parent), needed)
+    return Check(name, "données", Status.MISSING, "à télécharger : bf setup catalog", needed)
 
 
 def _check_viewer(settings: Settings) -> Check:
@@ -154,6 +166,7 @@ def run_checks(settings: Settings | None = None) -> list[Check]:
     checks += [_check_python_lib(*spec) for spec in PYTHON_LIBS]
     checks.append(_check_ldraw_library(settings))
     checks.append(_check_rebrickable_key(settings))
+    checks.append(_check_catalog())
     checks.append(_check_viewer(settings))
     checks += [_check_tool(key, label, needed, settings) for key, label, needed in EXTERNAL_TOOLS]
     return checks

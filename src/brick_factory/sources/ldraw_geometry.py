@@ -55,6 +55,7 @@ class LDrawLibrary:
         self.root = root
         self._index: dict[str, Path] | None = None
         self._cache: dict[str, list[tuple[Any, ...]]] = {}
+        self._points: dict[str, np.ndarray] = {}
 
     def _build_index(self) -> dict[str, Path]:
         index: dict[str, Path] = {}
@@ -79,30 +80,57 @@ class LDrawLibrary:
                 return path
         raise LDrawFileNotFoundError(f"fichier LDraw introuvable : {name}")
 
-    def title(self, ldraw_id: str) -> str | None:
-        """Titre d'une pièce (première ligne du fichier), ex. « Brick  2 x  4 »."""
+    def text(self, name: str) -> str:
+        """Contenu d'un fichier référencé."""
+        return self.find(name).read_text(encoding="utf-8", errors="replace")
+
+    def has(self, name: str) -> bool:
         try:
-            path = self.find(_dat_name(ldraw_id))
+            self.find(name)
+        except LDrawFileNotFoundError:
+            return False
+        return True
+
+    def is_primitive(self, name: str) -> bool:
+        """Forme de base (dossier ``p/``), et non une pièce."""
+        return self.has(name) and "parts" not in self.find(name).relative_to(self.root).parts
+
+    def title(self, ldraw_id: str) -> str | None:
+        """Titre d'une pièce (première ligne du fichier), ex. « Brick  2 x  4 ».
+
+        Les préfixes de classement de LDraw (``~`` sous-pièce, ``=`` alias, ``_``
+        couleur imposée) sont retirés.
+        """
+        try:
+            text = self.text(_dat_name(ldraw_id))
         except LDrawFileNotFoundError:
             return None
-        with path.open(encoding="utf-8", errors="replace") as handle:
-            first = handle.readline().strip()
-        return " ".join(first.removeprefix("0").split()) or None
+        first = text.lstrip("\ufeff").partition("\n")[0].strip()
+        return " ".join(first.removeprefix("0").split()).lstrip("~=_") or None
+
+    def points(self, ldraw_id: str) -> np.ndarray:
+        """Sommets distincts d'une pièce (n × 3, LDU, repère LDraw), gardés en mémoire."""
+        import numpy as np
+
+        name = _dat_name(ldraw_id).lower()
+        if name not in self._points:
+            flat = self.triangles(name).reshape(-1, 3)
+            self._points[name] = np.unique(flat.round(3), axis=0)
+        return self._points[name]
 
     def _parse(self, name: str) -> list[tuple[Any, ...]]:
         key = name.strip().replace("\\", "/").lower()
         if key in self._cache:
             return self._cache[key]
         items: list[tuple[Any, ...]] = []
-        text = self.find(name).read_text(encoding="utf-8", errors="replace")
-        for line in text.splitlines():
-            fields = line.split()
+        for line in self.text(name).splitlines():
+            fields = line.split(maxsplit=14)
             if not fields:
                 continue
             kind = fields[0]
             if kind == "1" and len(fields) >= 15:
                 values = [float(v) for v in fields[2:14]]
-                items.append(("ref", values, " ".join(fields[14:])))
+                items.append(("ref", values, fields[14].strip()))
             elif kind == "3" and len(fields) >= 11:
                 items.append(("tri", [float(v) for v in fields[2:11]]))
             elif kind == "4" and len(fields) >= 14:
@@ -173,6 +201,37 @@ class LDrawLibrary:
             points = np.array(tris, dtype=float).reshape(-1, 3, 3)
             homogeneous = np.concatenate([points, np.ones((*points.shape[:2], 1))], axis=2)
             out.append((homogeneous @ matrix.T)[..., :3])
+
+
+class OverlayLibrary(LDrawLibrary):
+    """Bibliothèque complétée par des pièces embarquées dans un modèle (blocs ``0 FILE``)."""
+
+    def __init__(self, base: LDrawLibrary, files: dict[str, str]) -> None:
+        super().__init__(base.root)
+        self._base = base
+        self._files = files
+        """Contenu par nom de fichier en minuscules."""
+
+    def _embedded(self, name: str) -> str | None:
+        return self._files.get(name.strip().replace("\\", "/").lower())
+
+    def find(self, name: str) -> Path:
+        return self._base.find(name)
+
+    def text(self, name: str) -> str:
+        embedded = self._embedded(name)
+        return self._base.text(name) if embedded is None else embedded
+
+    def has(self, name: str) -> bool:
+        return self._embedded(name) is not None or self._base.has(name)
+
+    def points(self, ldraw_id: str) -> np.ndarray:
+        if self._embedded(_dat_name(ldraw_id)) is None:
+            return self._base.points(ldraw_id)
+        return super().points(ldraw_id)
+
+    def _parse(self, name: str) -> list[tuple[Any, ...]]:
+        return super()._parse(name) if self._embedded(name) is not None else self._base._parse(name)
 
 
 def ldraw_to_mm(points: np.ndarray) -> np.ndarray:

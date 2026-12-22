@@ -1,8 +1,8 @@
 """Serveur MCP de Brick Factory, sur le SDK officiel (``mcp`` v2, ``MCPServer``).
 
 Outils livrés : diagnostic, pièces, calibration, projets et versions, affichage
-dans la visionneuse et lecture des validations. Les autres outils du plan
-(section 5.1 : set_import, model_generate, print_send…) arrivent à partir de P3.
+dans la visionneuse, lecture des validations et import de sets existants. Les autres
+outils du plan (section 5.1 : model_generate, print_send…) arrivent à partir de P4.
 
 Règles pour tous les outils :
 - renvoyer un résumé court (chiffres, avertissements, lien), jamais de gros fichiers ;
@@ -14,6 +14,7 @@ from __future__ import annotations
 import functools
 import os
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
@@ -25,6 +26,7 @@ from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication.profiles import list_profiles, load_filament, load_printer
 from brick_factory.parts.nominal import NOMINAL
 from brick_factory.project.model import Brick, BrickModel
+from brick_factory.sources.inventory import Difference, Equivalence, InventoryCheck
 from brick_factory.sources.ldraw_geometry import LDrawLibrary, open_library
 
 INSTRUCTIONS = """\
@@ -38,6 +40,10 @@ briques (chaque appel crée une version, l'ancienne reste), puis preview_open(pr
 Repère : x vers la droite et y vers le fond en tenons (coin avant gauche de la pièce),
 z = dessous en plaques. Une brique fait 3 plaques de haut : la rangée suivante est à z + 3.
 La taille d'une pièce AxB est A selon x et B selon y ; rot=90 les échange.
+
+Set LEGO existant : set_search pour trouver son numéro, puis set_import, qui récupère le
+modèle LDraw, compare ses pièces à l'inventaire officiel et crée une version. Dis à
+Alexandre ce que le contrôle a trouvé (pièces manquantes, en trop, équivalences).
 
 Validation : seul Alexandre valide, avec le bouton de la visionneuse. Ne valide jamais
 à sa place, par aucun moyen ; lis l'état avec approval_status.
@@ -187,14 +193,17 @@ def project_open(
     """Résumé d'un projet : versions, liste de pièces, validation.
 
     ``include_bricks`` ajoute la liste des briques posées, à reprendre dans
-    model_build pour modifier le modèle.
+    model_build pour modifier le modèle (longue pour un grand set).
     """
+    from brick_factory.sources.set_import import load_check
+
     store = _store()
     found = store.project(project)
     if found.latest == 0:
         return {"project": found.id, "name": found.name, "versions": [], "next": "model_build"}
     shown = store.version(found.id, version)
     model: BrickModel = store.load_model(shown)
+    check = load_check(store, shown)
     result: dict[str, Any] = {
         "project": found.id,
         "name": found.name,
@@ -205,6 +214,8 @@ def project_open(
         "bom": [{"part": r["part"], "color": r["color"], "count": r["count"]} for r in model.bom()],
         "approval": store.approval_status(shown).status,
     }
+    if check is not None:
+        result["inventory"] = _check_summary(check)
     if include_bricks:
         # Le numéro LDraw est accepté tel quel par model_build, y compris hors catalogue.
         result["bricks"] = [
@@ -216,6 +227,7 @@ def project_open(
                 "z": b.z,
                 "rot": b.rot,
                 "step": b.step,
+                **({"transform": b.transform} if b.transform else {}),
             }
             for b in model.bricks
         ]
@@ -235,7 +247,9 @@ def model_build(project: str, bricks: list[Brick], note: str = "") -> dict[str, 
     store = _store()
     found = store.project(project)
     library = _library()
-    model = place(found.name, bricks, library, library.root if library else None)
+    # Un set importé apporte parfois ses propres pièces : la version suivante les reprend.
+    embedded = store.load_model(store.version(found.id)).embedded if found.latest else {}
+    model = place(found.name, bricks, library, library.root if library else None, embedded)
     version = store.add_version(found.id, model, model.to_ldraw(library), note)
     top = max(b.z for b in model.bricks)
     return {
@@ -251,6 +265,102 @@ def model_build(project: str, bricks: list[Brick], note: str = "") -> dict[str, 
         "approval": "none",
         "next": "preview_open",
     }
+
+
+#: Lignes montrées par liste dans un résumé ; le reste est compté.
+_SUMMARY_LINES = 12
+
+
+def _check_summary(check: InventoryCheck) -> dict[str, Any]:
+    """Contrôle d'inventaire, listes courtes."""
+
+    def short(lines: list[str]) -> list[str]:
+        more = len(lines) - _SUMMARY_LINES
+        return lines if more <= 0 else [*lines[:_SUMMARY_LINES], f"… et {more} autres lignes"]
+
+    def pieces(rows: list[Difference]) -> list[str]:
+        return short([f"{r.count}× {r.part} {r.name}, {r.color}" for r in rows])
+
+    def pairs(rows: list[Equivalence]) -> list[str]:
+        return short([f"{r.count}× {r.official} = {r.model} ({r.reason})" for r in rows])
+
+    summary: dict[str, Any] = {
+        "set": check.set_number,
+        "status": check.status,
+        "official_parts": check.official,
+        "matched": check.matched,
+        "missing": pieces(check.missing),
+        "extra": pieces(check.extra),
+        "other_color": pairs(check.colors),
+        "equivalents": pairs(check.equivalents),
+        "stickers_not_modelled": check.stickers,
+    }
+    return {key: value for key, value in summary.items() if value or value == 0}
+
+
+@tool
+def set_search(
+    query: str,
+    min_parts: int | None = None,
+    max_parts: int | None = None,
+    year_from: int | None = None,
+    year_to: int | None = None,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Cherche un set LEGO existant par numéro ou par nom (anglais), hors ligne.
+
+    ``min_parts`` et ``max_parts`` limitent la taille. Le résultat ne dit pas si un
+    modèle LDraw existe : set_import le vérifie.
+    """
+    from brick_factory.sources.rebrickable_catalog import Catalog
+
+    found = Catalog().search(
+        query,
+        min_parts=min_parts,
+        max_parts=max_parts,
+        year_from=year_from,
+        year_to=year_to,
+        limit=max(1, min(limit, 50)),
+    )
+    return {
+        "total": found.total,
+        "sets": [
+            {"set": s.number, "name": s.name, "year": s.year, "theme": s.theme, "parts": s.parts}
+            for s in found.sets
+        ],
+    }
+
+
+@tool
+def set_import(
+    set_number: str, file: str | None = None, model: str | None = None
+) -> dict[str, Any]:
+    """Importe un set existant : modèle LDraw de l'OMR, contrôle de l'inventaire, projet.
+
+    ``file`` : fichier .ldr ou .mpd du Mac à la place de l'OMR ; ``model`` : nom d'un
+    modèle secondaire du set (library.ldraw.org/omr/sets), sinon le principal. Le
+    contrôle vaut « exact » (mêmes numéros), « equivalent » (tout y est, avec les
+    rapprochements listés) ou « different ». Usage strictement personnel. N'imprime rien.
+    """
+    from brick_factory.sources.set_import import import_set
+
+    library = _library()
+    if library is None:
+        raise BrickFactoryError("bibliothèque LDraw absente : lancer bf setup ldraw")
+    path = Path(file) if file else None
+    done = import_set(set_number, _store(), library, file=path, model_name=model)
+    result: dict[str, Any] = {
+        "project": done.version.project_id,
+        "version": done.version.number,
+        "bricks_count": done.version.bricks,
+        "steps": done.model.steps,
+        "source": done.version.note,
+    }
+    if done.info is not None:
+        result["set"] = {"name": done.info.name, "year": done.info.year, "url": done.info.url}
+    if done.check is not None:
+        result["inventory"] = _check_summary(done.check)
+    return {**result, "warnings": done.warnings, "next": "preview_open"}
 
 
 @tool
