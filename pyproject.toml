@@ -1,6 +1,6 @@
 [project]
 name = "brick-factory"
-version = "0.4.1"
+version = "0.5.0"
 description = "Atelier personnel : briques compatibles LEGO imprimées en 3D (Bambu Lab X2D, ABS) et notices de montage, piloté par Claude via MCP."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -31,6 +31,7 @@ cad = [
     "scipy>=1.14",  # P4 : stabilité (HiGHS) et voxels
     "lxml>=5.3",  # P4 : lecture des 3MF par trimesh
     "pillow>=11",  # P4 : textures des fichiers 3D
+    "reportlab>=4.4",  # P5 : PDF de la notice
     "networkx>=3.4",  # trimesh : réorientation des faces des maillages LDraw
 ]
 # P1/P3/P5 : données LEGO (GPL-3.0, usage personnel uniquement)
@@ -95,7 +96,7 @@ mypy_path = "src"
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["scipy.*", "cadquery.*", "trimesh.*", "manifold3d.*", "ldraw.*", "rebrickable.*"]
+module = ["scipy.*", "cadquery.*", "trimesh.*", "manifold3d.*", "ldraw.*", "rebrickable.*", "reportlab.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

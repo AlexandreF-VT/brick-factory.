@@ -35,6 +35,7 @@ ou dans `scripts/setup_mac.sh`.
 | [NetworkX](https://github.com/networkx/networkx) | BSD-3 | Tel quel (requis par trimesh pour réorienter les maillages LDraw) | P1 | installé (extra `cad`) |
 | [SciPy](https://github.com/scipy/scipy), avec le solveur [HiGHS](https://github.com/ERGO-Code/HiGHS) | BSD-3 / MIT | Tel quel | P4 | installé (extra `cad`) |
 | [Pillow](https://github.com/python-pillow/Pillow) | MIT-CMU | Tel quel (textures des fichiers 3D) | P4 | installé (extra `cad`) |
+| [ReportLab](https://pypi.org/project/reportlab/) | BSD-3 | Tel quel (écriture du PDF de la notice) | P5 | installé (extra `cad`) |
 | [lxml](https://github.com/lxml/lxml) | BSD-3 | Tel quel (lecture des 3MF) | P4 | installé (extra `cad`) |
 | [pyldraw3](https://pypi.org/project/pyldraw3/) | GPL-3.0 | Tel quel | P3/P5 | installé (extra `ldraw`) |
 | [rebrickable](https://pypi.org/project/rebrickable/) (hbmartin) | GPL-3.0 | Tel quel (à l'import, on écarte les liens vers des pièces supprimées, qu'elle refuse) | P3 | installé (extra `ldraw`) |
@@ -45,16 +46,16 @@ ou dans `scripts/setup_mac.sh`.
 | Catalogue [Rebrickable](https://rebrickable.com/api/) | Conditions de l'API (attribution, pas de revente) | Tel quel (téléchargé, hors Git) | P3 | `bf setup catalog` |
 | [Bambu Studio](https://github.com/bambulab/BambuStudio) (CLI) | AGPL-3.0 | Enveloppé | P6 | `setup_mac.sh` |
 | [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) (CLI, secours) | AGPL-3.0 | Enveloppé | P6 | optionnel |
-| [LeoCAD](https://github.com/leozide/leocad) | GPL-2.0 | Enveloppé | P5 | `setup_mac.sh` |
-| [LPub3D](https://github.com/trevorsandy/lpub3d) | GPL-3.0 | Enveloppé | P5 | installation manuelle (docs) |
+| [LeoCAD](https://github.com/leozide/leocad) | GPL-2.0 | Référence (peut ouvrir nos fichiers LDraw ; non appelé) | P5 | `setup_mac.sh` |
+| [LPub3D](https://github.com/trevorsandy/lpub3d) | GPL-3.0 | Référence (méta-commandes LPub écrites dans notre fichier à étapes ; non appelé) | P5 | optionnel, installation manuelle (docs) |
 | [LDView](https://github.com/tcobbs/ldview) | GPL-2.0 | Enveloppé | P1 | optionnel |
-| [Blender](https://www.blender.org) | GPL-2.0+ | Enveloppé | P5 | `setup_mac.sh` |
+| [Blender](https://www.blender.org) | GPL-2.0+ | Non utilisé : la notice a son propre dessin | P5 | `setup_mac.sh` |
 | [LEGO.scad](https://github.com/cfinke/LEGO.scad) (cfinke) | MIT | Référence (principes portés en CadQuery, code réécrit : nervures 0,7 mm, trous Technic, pentes) | P1 | fait (`parts/cad.py`) |
 | [ldr_tools / ldr_tools_blender](https://github.com/ScanMountGoat/ldr_tools_blender) | MIT | Enveloppé | P1/P5 | à venir (pas de paquet PyPI au 20/12) ; en attendant, lecteur LDraw minimal écrit par nous (`sources/ldraw_geometry.py`) pour comparer les encombrements |
-| [buildinginstructions.js](https://github.com/LasseD/buildinginstructions.js) | Unlicense | Adapté | P5 | à venir avec la notice (non utilisé en P2) |
+| [buildinginstructions.js](https://github.com/LasseD/buildinginstructions.js) | Unlicense | Non repris : notice et étapes 3D écrites par nous | P5 | — |
 | [BrickGPT](https://github.com/AvaLovelace1/BrickGPT) | MIT (hors sous-modules) | Référence (principes « défaire et refaire » et retenue d'un tenon de 0,98 N ; code écrit par nous, car le sien dépend de Gurobi et d'une petite grille) | P4 | fait (`engine/`, `checks/`) |
 | [StableLego](https://github.com/intelligent-control-lab/StableLego) | MIT | Référence (équilibre des forces, décrit dans l'article ; aucun code copié) | P4 | fait (`checks/stability.py`) |
-| [ImportLDraw](https://github.com/TobyLobster/ImportLDraw) | GPL | Enveloppé (alternative) | P5 | à venir |
+| [ImportLDraw](https://github.com/TobyLobster/ImportLDraw) | GPL | Non repris (servait à Blender) | P5 | — |
 | [bambulabs_api](https://github.com/BambuTools/bambulabs_api) | MIT | Adapté | P6/H1 | à venir |
 | bambu-printer-mcp, bambu-mcp, Kiln | variées | Référence | P2/P6 | — |
 | Bambuddy (maziggy) | libre | Référence / diagnostic | H1 | — |

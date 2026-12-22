@@ -1,6 +1,5 @@
-"""Notice de montage au niveau LEGO.
+"""Notice de montage au niveau LEGO : ordre, étapes, dessins et PDF.
 
-Phase P5 : ordre de montage, sous-ensembles et étapes (écrit par nous), sortie
-LDraw annotée (STEP, ROTSTEP, méta LPub) mise en page par LPub3D, rendus par
-LeoCAD ou Blender.
+``sequence`` trouve l'ordre, ``plan`` découpe, choisit les vues et rejoue, ``render`` dessine,
+``layout`` met en page, ``export`` écrit le fichier LDraw à étapes, ``build`` réunit le tout.
 """
