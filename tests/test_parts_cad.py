@@ -89,3 +89,15 @@ def test_export_3mf(tmp_path: Path) -> None:
         assert "[Content_Types].xml" in archive.namelist()
     assert model.count("<object ") == 2
     assert 'name="b"' in model
+
+
+def test_axle_is_short_round_and_bevelled() -> None:
+    """Un axe de 3 fait 23,6 mm, tourne dans un trou rond de 4,8 et a des bouts biseautés."""
+    spec = PartSpec(Family.TECHNIC_AXLE, 1, 3)
+    mesh = to_mesh(cad.build(spec, NOMINAL_FAB), NOMINAL_FAB)
+    width, length, height = (float(e) for e in mesh.extents)
+    assert (width, length, height) == pytest.approx((4.8, 23.6, 4.8), abs=0.01)
+    radii = ((mesh.vertices[:, [0, 2]] - (0, NOMINAL.axle_cross_width / 2)) ** 2).sum(axis=1) ** 0.5
+    assert radii.max() <= NOMINAL.axle_cross_width / 2 + 0.005
+    ends = abs(mesh.vertices[:, 1]) > length / 2 - 0.01
+    assert radii[ends].max() == pytest.approx(2.1, abs=0.01)

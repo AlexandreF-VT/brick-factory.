@@ -17,6 +17,7 @@ sources publiées, au lieu d'une mesure au pied à coulisse. Valeurs en mm.
 | Ø plot des 1×N | 3,2 | 3,14–3,2 | 3,2 = contact exact entre 2 tenons ; barre 3,18 |
 | Trou Technic | 4,8 ; lamage 6,2 × 0,9 ; axe à 5,8 | — | LEGO.scad, Orionrobots |
 | Axe en croix | 4,8 ; branches 1,8 | 4,8–5 ; 1,8–2,0 | divergent, à vérifier en P1 (vague 3) |
+| Longueur d'un axe de N | N × 8 − 0,4 ; bouts biseautés | N × 8 − 0,3 à − 0,8 | LDraw (révision 2025-09) ; mesures de M. Richter sur 9 longueurs |
 
 Les cotes qui divergent sont justement celles du serrage. Elles seront réglées
 par la plaque de calibration M1 (grille de tolérances testée contre de vraies
@@ -27,6 +28,7 @@ coulisse, précis à ±0,02–0,03 mm au mieux.
 
 - [LUGNET FAQ, dimensions (R. Munafo, J. Poskanzer)](https://www.lugnet.com/~330/FAQ/Build/dimensions)
 - [C. Bartneck, LEGO brick dimensions and measurements](https://www.bartneck.de/2019/04/21/lego-brick-dimensions-and-measurements/comment-page-1/)
+- [Forum LDraw, longueurs d'axes mesurées (M. M. Richter)](https://forums.ldraw.org/printthread.php?tid=27944)
 - [Orionrobots, LEGO specifications](https://orionrobots.co.uk/wiki/lego_specifications.html)
 - [Zoë Blade, LEGO brick dimensions](https://notebook.zoeblade.com/Lego_brick_dimensions.html)
 - [LEGO.scad (cfinke)](https://github.com/cfinke/LEGO.scad)
