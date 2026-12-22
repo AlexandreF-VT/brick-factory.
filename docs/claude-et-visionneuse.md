@@ -19,6 +19,7 @@ Claude Code, copier la commande `claude mcp add …` affichée.
 | « Mets le toit en gris foncé » | `project_open`, `model_edit` (nouvelle version) |
 | « Transforme cette forme en briques » | `model_generate`, `preview_open` ([guide](formes-en-briques.md)) |
 | « Est-ce que ça tient ? » | `model_check` |
+| « Fais la notice » puis « Coupe l'étape 12 en deux » | `instructions_build`, `instructions_status`, `preview_open` ([guide](notice.md)) |
 | « Montre la version 1, éclatée » | `preview_open` |
 | « Importe le set 889 et montre-le-moi » | `set_import`, `preview_open` ([guide](sets-existants.md)) |
 | « Est-ce que j'ai validé ? » | `approval_status` |
@@ -35,6 +36,8 @@ transparentes).
 
 - Glisser pour tourner, molette pour zoomer, clic droit pour déplacer.
 - Cliquer une pièce : nom, couleur, position et étape.
+- « Feuilleter en 3D » : les étapes de la notice, avec les nouvelles pièces entourées
+  d'orange (flèches gauche et droite du clavier), et le lien vers le PDF.
 - « Écarter les pièces » : vue éclatée. « Étape » : montage pas à pas.
 - **Valider la version N** : ta validation, pour ces fichiers exactement et pour
   24 h. Un fichier modifié l'annule. Elle porte sur le modèle ; lancer une

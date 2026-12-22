@@ -77,6 +77,9 @@ export class Stage {
     // LDraw : Y vers le bas, en LDU. Ici : Y vers le haut, en mm, le fond vers −Z.
     group.rotation.x = Math.PI;
     group.scale.setScalar(LDU);
+    group.updateMatrix();
+    group.matrixAutoUpdate = false;
+    group.userData.upright = group.matrix.clone();
     return { group, bricks };
   }
 
@@ -102,6 +105,8 @@ export class Stage {
   }
 
   clear() {
+    this.booklet = null;
+    this.unmark();
     this.select(null);
     this.focus(null);
     if (!this.model) return;
@@ -136,12 +141,15 @@ export class Stage {
   recenter() {
     if (!this.model) return;
     this.model.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(this.model);
+    const box = new THREE.Box3();
+    for (const { object } of this.pieces) if (object.visible) box.expandByObject(object);
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     const vertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const half = Math.min(vertical, Math.atan(Math.tan(vertical) * this.camera.aspect));
     const distance = (sphere.radius * 1.15) / Math.sin(half);
-    const direction = new THREE.Vector3(-0.5, this.flat ? 1.6 : 0.6, 0.85).normalize();
+    const direction = this.booklet
+      ? new THREE.Vector3(...this.booklet.look).negate()
+      : new THREE.Vector3(-0.5, this.flat ? 1.6 : 0.6, 0.85).normalize();
     this.camera.position.copy(sphere.center).addScaledVector(direction, distance);
     this.camera.near = distance / 100;
     this.camera.far = distance * 20;
@@ -170,6 +178,52 @@ export class Stage {
     for (const { object, brick } of this.pieces) object.visible = brick.step <= step;
     if (this.selected && !this.selected.object.visible) this.select(null);
     this.render();
+  }
+
+  // Étape de la notice : pièces déjà posées, arêtes orange sur les nouvelles, vue du papier.
+  showBooklet(step) {
+    this.select(null);
+    this.unmark();
+    this.setExplosion(0);
+    this.booklet = step;
+    const [shown, added] = [new Set(step.shown), new Set(step.added)];
+    for (const { object, index } of this.pieces) {
+      object.visible = shown.has(index);
+      if (added.has(index)) this.mark(object);
+    }
+    this.place(new THREE.Matrix4().setFromMatrix3(new THREE.Matrix3().set(...step.turn)));
+    this.grid.visible = false;
+    this.recenter();
+  }
+
+  closeBooklet() {
+    this.booklet = null;
+    this.unmark();
+    for (const { object } of this.pieces) object.visible = true;
+    this.place(new THREE.Matrix4());
+    this.grid.visible = true;
+    this.recenter();
+  }
+
+  place(turn) {
+    this.model.matrix.multiplyMatrices(turn, this.model.userData.upright);
+    this.model.updateMatrixWorld(true);
+  }
+
+  mark(object) {
+    this.marker ??= new THREE.LineBasicMaterial({ color: 0xff6a00 });
+    object.traverse((line) => {
+      if (!line.isLineSegments || line.isConditionalLine) return;
+      this.marked.set(line, line.material);
+      line.material = Array.isArray(line.material)
+        ? line.material.map(() => this.marker)
+        : this.marker;
+    });
+  }
+
+  unmark() {
+    for (const [line, material] of this.marked ?? []) line.material = material;
+    this.marked = new Map();
   }
 
   // Estompe tout sauf ces pièces (rangs dans le modèle) ; `null` : tout redevient normal.

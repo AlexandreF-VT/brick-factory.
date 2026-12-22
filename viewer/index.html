@@ -20,12 +20,21 @@
       <div id="scene">
         <p id="message">Demande une pièce ou un modèle à Claude, il s'affichera ici.</p>
         <div id="controls" hidden>
-          <label for="explode">Écarter les pièces</label>
-          <input id="explode" type="range" min="0" max="1" step="0.01" value="0" />
-          <span class="steps">
+          <span id="explode-field" class="steps">
+            <label for="explode">Écarter les pièces</label>
+            <input id="explode" type="range" min="0" max="1" step="0.01" value="0" />
+          </span>
+          <span id="step-field" class="steps">
             <label for="step">Étape</label>
             <input id="step" type="range" min="1" max="1" step="1" value="1" />
             <output id="step-value" for="step"></output>
+          </span>
+          <span id="booklet-moves" class="steps" hidden>
+            <button id="booklet-previous" type="button">Précédente</button>
+            <label for="booklet-range">Étape</label>
+            <input id="booklet-range" type="range" min="0" max="0" step="1" value="0" />
+            <output id="booklet-value" for="booklet-range"></output>
+            <button id="booklet-next" type="button">Suivante</button>
           </span>
           <button id="recenter" type="button">Recentrer</button>
         </div>
@@ -40,6 +49,22 @@
             <select id="version"></select>
           </label>
           <ul id="warnings"></ul>
+        </section>
+
+        <section id="booklet" hidden>
+          <h3>Notice de montage</h3>
+          <p id="booklet-summary"></p>
+          <div class="row">
+            <button id="booklet-open" type="button">Feuilleter en 3D</button>
+            <a id="booklet-pdf" target="_blank" rel="noopener">Ouvrir le PDF</a>
+          </div>
+          <div id="booklet-step" hidden>
+            <p id="booklet-label" aria-live="polite"></p>
+            <ul id="booklet-parts" class="parts"></ul>
+            <p id="booklet-doubt">
+              Pièce peu visible à cette étape. Demande à Claude de la couper ou de la tourner.
+            </p>
+          </div>
         </section>
 
         <section id="selection" aria-live="polite">
@@ -70,7 +95,7 @@
 
         <section class="grow">
           <h3>Liste de pièces</h3>
-          <ul id="bom"></ul>
+          <ul id="bom" class="parts"></ul>
         </section>
 
         <section id="approval">

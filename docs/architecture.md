@@ -106,14 +106,35 @@ signalé « à vérifier », jamais comme une erreur certaine.
 Le moteur contrôle lui-même la stabilité avant de rendre un modèle : si la version creuse
 est trop fragile, il essaie une autre pose, puis un intérieur plein.
 
+## Ce qu'ajoute P5
+
+| Élément | Fichier |
+|---|---|
+| Ordre de montage (démonter, puis lire à l'envers) | `instructions/sequence.py` |
+| Sous-ensembles et étapes d'un fichier importé | `instructions/structure.py` |
+| Découpage, vues, retouches, rejeu | `instructions/plan.py` |
+| Dessin des pièces, sans carte graphique (NumPy) | `instructions/render.py`, `instructions/meshes.py` |
+| Mise en page du PDF (ReportLab) | `instructions/layout.py` |
+| Fichier LDraw à étapes (STEP, ROTSTEP, méta LPub) | `instructions/export.py` |
+| Fichiers, travail en arrière-plan, étapes pour la visionneuse | `instructions/build.py`, `bf notice` |
+
+Le plan prévoyait LPub3D, LeoCAD ou Blender pour les images. Le dessin est finalement écrit
+par nous : rien à installer ni à ouvrir, la même image partout, et chaque pièce nouvelle peut
+être entourée ou écartée. Le fichier LDraw à étapes permet de reprendre la mise en page
+dans LPub3D.
+
+Une notice vit dans `projects/<projet>/notices/vNNN/`, hors de la version : la refaire ne
+change pas l'empreinte, ni la validation. Le serveur MCP la calcule dans un programme à part
+(`bf notice`), qui note son avancement dans `progress.json`.
+
 ## Outils MCP
 
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
 `part_build`, `calibration_generate`, `project_create/open/list`, `model_build`,
 `preview_open`, `approval_status`, `set_search`, `set_import`, `model_generate`,
-`model_check`, `model_edit`.
+`model_check`, `model_edit`, `instructions_build`, `instructions_status`.
 
 Prévus (plan v3, section 5.1) : `source_from_photos`,
-`instructions_build`, `bom_export`, `fabrication_plan`,
+`bom_export`, `fabrication_plan`,
 `slice_plates`, `print_send`, `printer_status`,
 `calibration_record`, `inventory_update`.

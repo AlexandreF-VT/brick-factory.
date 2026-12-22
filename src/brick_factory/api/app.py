@@ -13,10 +13,11 @@ import asyncio
 import json
 import os
 from collections.abc import AsyncIterator
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -25,6 +26,7 @@ from brick_factory import __version__, doctor
 from brick_factory.checks.report import check_version
 from brick_factory.config import Settings, get_settings
 from brick_factory.errors import ApprovalError, BrickFactoryError, NotFoundError
+from brick_factory.instructions import build as notices
 from brick_factory.parts.nominal import NOMINAL
 from brick_factory.project.model import Brick, BrickModel, place
 from brick_factory.project.store import Store
@@ -140,6 +142,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def version_check(project: str, number: int) -> dict[str, Any]:
         """Contrôle à part : il peut prendre quelques secondes, le modèle s'affiche avant."""
         return check_version(store, store.version(project, number), library()).model_dump()
+
+    @app.get("/api/projects/{project}/versions/{number}/instructions")
+    def version_instructions(project: str, number: int) -> dict[str, Any]:
+        """Étapes de la notice, à feuilleter en 3D."""
+        return notices.describe(store, store.version(project, number))
+
+    @app.get("/api/projects/{project}/versions/{number}/instructions.pdf")
+    def version_pdf(project: str, number: int) -> FileResponse:
+        version = store.version(project, number)
+        notice = notices.load(store, version)
+        if notice is None:
+            raise NotFoundError("pas encore de notice pour cette version")
+        path = Path(notice.pdf)
+        return FileResponse(
+            path,
+            media_type="application/pdf",
+            filename=path.name,
+            content_disposition_type="inline",
+            headers={"Cache-Control": "no-cache"},
+        )
 
     def approval_dict(project: str, number: int) -> dict[str, Any]:
         status = store.approval_status(store.version(project, number))

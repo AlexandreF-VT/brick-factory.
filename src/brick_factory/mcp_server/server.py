@@ -2,8 +2,8 @@
 
 Outils livrés : diagnostic, pièces, calibration, projets et versions, affichage
 dans la visionneuse, lecture des validations, import de sets existants, décomposition
-d'une forme en briques, contrôle et modification d'un modèle. Les autres outils du plan
-(section 5.1 : instructions_build, print_send…) arrivent à partir de P5.
+d'une forme en briques, contrôle et modification d'un modèle, notice de montage. Les autres
+outils du plan (section 5.1 : slice_plates, print_send…) arrivent à partir de P6.
 
 Règles pour tous les outils :
 - renvoyer un résumé court (chiffres, avertissements, lien), jamais de gros fichiers ;
@@ -25,6 +25,7 @@ from brick_factory import __version__, doctor
 from brick_factory.config import REPO_ROOT, get_settings
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication.profiles import list_profiles, load_filament, load_printer
+from brick_factory.instructions.plan import Adjustment
 from brick_factory.parts.nominal import NOMINAL
 from brick_factory.project.edit import Edit
 from brick_factory.project.model import Brick, BrickModel
@@ -55,6 +56,13 @@ se dit clairement à Alexandre. preview_open(mode="defects") montre les pièces 
 Set LEGO existant : set_search pour trouver son numéro, puis set_import, qui récupère le
 modèle LDraw, compare ses pièces à l'inventaire officiel et crée une version. Dis à
 Alexandre ce que le contrôle a trouvé (pièces manquantes, en trop, équivalences).
+
+Notice de montage : instructions_build(project) produit le PDF. Un grand modèle prend
+quelques minutes : si status vaut « running », rappelle instructions_status. Donne ensuite à
+Alexandre le chemin du fichier, le nombre d'étapes, et ce que « to_check » signale. Il la
+feuillette en 3D avec preview_open(project, mode="instructions", step="12"). S'il trouve une
+étape confuse, rappelle instructions_build avec adjustments (couper, réunir, tourner) : les
+autres étapes ne changent pas, mais leurs numéros peuvent se décaler.
 
 Validation : seul Alexandre valide, avec le bouton de la visionneuse. Ne valide jamais
 à sa place, par aucun moyen ; lis l'état avec approval_status.
@@ -400,6 +408,59 @@ def model_edit(
     }
 
 
+#: Attente avant de rendre la main à Claude, qui coupe un appel trop long.
+_NOTICE_WAIT_S = 40.0
+
+
+@tool
+def instructions_build(
+    project: str,
+    version: int | None = None,
+    page_format: Literal["A4", "A5", "screen"] | None = None,
+    max_pieces: int | None = None,
+    adjustments: list[Adjustment] | None = None,
+    restart: bool = False,
+) -> dict[str, Any]:
+    """Produit la notice de montage d'un projet : PDF en paysage, et fichier LDraw à étapes.
+
+    Ordre de montage, sous-ensembles et vues sont calculés, puis la notice est rejouée pour
+    vérifier que chaque pièce est posable, reliée et visible. status « running » : le calcul
+    continue, appeler instructions_status.
+
+    ``page_format`` : A4 par défaut, ou celui de la notice déjà faite.
+    ``max_pieces`` : pièces par étape (6 par défaut ; 3 ou 4 pour un enfant).
+    ``adjustments`` : retouches d'une notice déjà faite, visées par leur numéro actuel, par
+    exemple [{"step": "12", "action": "split"}, {"step": "A3", "action": "turn",
+    "azimuth": 128}]. Les retouches restent d'un appel à l'autre ; ``restart`` les oublie.
+    ``to_check`` : étapes à regarder (unsure : pose non vérifiable sur une pièce mesurée).
+    """
+    from brick_factory.instructions import build as notices
+
+    if max_pieces is not None and not 1 <= max_pieces <= 20:
+        raise BrickFactoryError("max_pieces va de 1 à 20")
+    store = _store()
+    target = store.version(project, version)
+    notices.start(
+        store,
+        target,
+        _library(),
+        page_format=page_format,
+        max_pieces=max_pieces,
+        adjustments=adjustments or [],
+        restart=restart,
+    )
+    return notices.status(store, target, wait_s=_NOTICE_WAIT_S)
+
+
+@tool
+def instructions_status(project: str, version: int | None = None) -> dict[str, Any]:
+    """Avancement ou résultat de la notice : none, running, ready ou failed."""
+    from brick_factory.instructions import build as notices
+
+    store = _store()
+    return notices.status(store, store.version(project, version), wait_s=_NOTICE_WAIT_S)
+
+
 #: Lignes montrées par liste dans un résumé ; le reste est compté.
 _SUMMARY_LINES = 12
 
@@ -509,14 +570,16 @@ def preview_open(
     color: str = "rouge",
     project: str | None = None,
     version: int | None = None,
-    mode: Literal["model", "exploded", "defects"] = "model",
+    mode: Literal["model", "exploded", "defects", "instructions"] = "model",
+    step: str | None = None,
 ) -> dict[str, Any]:
     """Montre une pièce ou un projet dans la visionneuse 3D, et ouvre le navigateur si besoin.
 
     Donner soit ``part`` (``brick_2x4``, ``3001``) avec ``color`` (nom français ou
     code LDraw), soit ``project`` avec ``version`` (la dernière par défaut).
     ``mode="exploded"`` écarte les pièces ; ``mode="defects"`` met en avant celles que
-    model_check signale.
+    model_check signale ; ``mode="instructions"`` feuillette la notice, à l'étape ``step``
+    (« 12 », ou « A3 » dans le sous-ensemble A).
     """
     from brick_factory.api.launcher import show
     from brick_factory.parts.colors import resolve_color
@@ -535,6 +598,13 @@ def preview_open(
         target = store.version(project, version)
         shown = {"showing": f"{target.project_id}, version {target.number}"}
         view = {"kind": "project", "project": target.project_id, "version": target.number}
+        if mode == "instructions":
+            from brick_factory.instructions import build as notices
+
+            plan = notices.load_plan(store, target)
+            if plan is None or notices.load(store, target) is None:
+                raise BrickFactoryError("pas encore de notice : appeler instructions_build")
+            view["step"] = plan.label(*(plan.find(step) if step else plan.flow[0]))
     opened = show(get_settings())
     store.set_view(**view, mode=mode)
     return {**shown, **opened}

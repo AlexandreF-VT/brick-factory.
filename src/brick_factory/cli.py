@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
 
@@ -447,6 +448,76 @@ def model_check(
     _show_check(check)
     if check.status == "error":
         raise typer.Exit(1)
+
+
+@app.command("notice")
+def notice_cmd(
+    project: Annotated[str, typer.Argument(help="Projet.")],
+    version: Annotated[int | None, typer.Option(help="Version (la dernière par défaut).")] = None,
+    page_format: Annotated[
+        str | None,
+        typer.Option("--format", help="Page en paysage : A4 (par défaut), A5 ou screen (16:9)."),
+    ] = None,
+    max_pieces: Annotated[
+        int | None, typer.Option(help="Pièces par étape, au plus (6 par défaut).", min=1, max=20)
+    ] = None,
+    restart: Annotated[
+        bool, typer.Option("--restart", help="Redécouper, en oubliant les retouches.")
+    ] = False,
+    adjustments: Annotated[
+        str | None, typer.Option("--adjust", help="Retouches (JSON).", hidden=True)
+    ] = None,
+    track: Annotated[bool, typer.Option("--track", help="Suivi pour Claude.", hidden=True)] = False,
+) -> None:
+    """Produit la notice de montage d'un projet, en PDF."""
+    from pydantic import TypeAdapter, ValidationError
+
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.instructions import build as notices
+    from brick_factory.instructions.plan import Adjustment
+    from brick_factory.project.store import Store
+
+    store = Store(get_settings())
+    target = None
+
+    def progress(done: int, total: int) -> None:
+        if track and target is not None:
+            notices.track(store, target, pid=os.getpid(), done=done, total=total)
+        elif done == total or done % 10 == 0:
+            typer.echo(f"  page {done}/{total}")
+
+    try:
+        changes = TypeAdapter(list[Adjustment]).validate_json(adjustments or "[]")
+        target = store.version(project, version)
+        done = notices.build(
+            store,
+            target,
+            _ldraw_library(),
+            page_format=page_format,
+            max_pieces=max_pieces,
+            adjustments=changes,
+            restart=restart,
+            progress=progress,
+        )
+    except ValidationError as error:
+        typer.echo(f"retouche invalide : {error.errors()[0]['msg']}", err=True)
+        raise typer.Exit(2) from error
+    except BrickFactoryError as error:
+        if track and target is not None:
+            notices.track(store, target, error=str(error))
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    if track:
+        notices.track(store, target, finished=True)
+    typer.echo(f"{done.pages} pages, {done.steps} étapes → {done.pdf}")
+    for label, steps in (
+        ("pose impossible", done.replay.blocked),
+        ("pièce reliée à rien", done.replay.floating),
+        ("pièce peu visible", done.replay.hidden),
+        ("pose à vérifier", done.replay.unsure),
+    ):
+        if steps:
+            typer.echo(f"  ~ {label} : étape(s) {', '.join(steps)}")
 
 
 def _ldraw_library() -> LDrawLibrary | None:

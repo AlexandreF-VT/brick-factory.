@@ -1,5 +1,5 @@
 import "./style.css";
-import { approve, followView, listProjects, loadCheck, loadModel, revoke } from "./api.js";
+import { approve, followView, listProjects, loadCheck, loadInstructions, loadModel, revoke } from "./api.js";
 import { Stage } from "./stage.js";
 
 const $ = (id) => document.getElementById(id);
@@ -10,6 +10,8 @@ const moment = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: 
 let current = null; // modèle affiché, tel que renvoyé par l'API
 let request = 0; // seule la dernière demande d'affichage compte
 let expiry = 0;
+let booklet = { steps: [] }; // notice de la version affichée
+let page = null; // étape de la notice à l'écran, ou null hors de la notice
 
 const stage = createStage();
 
@@ -45,6 +47,7 @@ async function display(view) {
     showMessage("");
     showPanel(model);
     showCheck(model, view.mode === "defects");
+    showBooklet(model, view.mode === "instructions" ? (view.step ?? "") : null);
   } catch (error) {
     if (mine !== request) return;
     // Rien d'affiché : on ne laisse pas valider un modèle que l'écran ne montre pas.
@@ -66,7 +69,6 @@ function showPanel(model) {
   const step = $("step");
   step.max = model.steps;
   step.value = model.steps;
-  step.parentElement.hidden = model.steps < 2;
   showStep();
 
   $("warnings").replaceChildren(...model.warnings.map((text) => item(text)));
@@ -82,6 +84,75 @@ function showPanel(model) {
   }
   showInventory(model.inventory);
   refreshProjects();
+}
+
+// Notice : les mêmes étapes que le PDF, à feuilleter en 3D.
+async function showBooklet(model, label) {
+  booklet = { steps: [] };
+  closeBooklet();
+  $("booklet").hidden = true;
+  if (model.project === undefined) return;
+  let found;
+  try {
+    found = await loadInstructions(model);
+  } catch (error) {
+    if (model !== current) return;
+    $("booklet").hidden = false;
+    $("booklet-open").parentElement.hidden = true;
+    $("booklet-summary").textContent = `Notice illisible : ${error.message}`;
+    return;
+  }
+  if (model !== current || !found.steps.length) return;
+  booklet = found;
+  $("booklet").hidden = false;
+  $("booklet-open").parentElement.hidden = false;
+  $("booklet-summary").textContent =
+    `${plural(found.steps.length, "étape")} sur ${plural(found.pages, "page")}.`;
+  $("booklet-pdf").href = found.pdf;
+  $("booklet-range").max = found.steps.length - 1;
+  if (label !== null) turnTo(Math.max(0, found.steps.findIndex((s) => s.label === label)));
+}
+
+function turnTo(index) {
+  if (index < 0 || index >= booklet.steps.length) return;
+  const step = booklet.steps[index];
+  const entering = page === null;
+  page = index;
+  showMode();
+  if (entering) focusPieces(null);
+  stage.showBooklet(step);
+  $("booklet-range").value = index;
+  $("booklet-value").textContent = `${step.label} (${index + 1} sur ${booklet.steps.length})`;
+  $("booklet-previous").disabled = index === 0;
+  $("booklet-next").disabled = index === booklet.steps.length - 1;
+  const place = step.letter
+    ? `Sous-ensemble ${step.letter}${step.count > 1 ? `, à monter ${step.count} fois` : ""}. `
+    : "";
+  $("booklet-label").textContent =
+    `${place}Étape ${step.label}` + (step.page ? `, page ${step.page}` : "");
+  const rows = step.parts.map(bomRow);
+  if (step.subassembly) {
+    const { letter, count } = step.subassembly;
+    rows.push(item(`Poser le sous-ensemble ${letter}${count > 1 ? ` (${count} fois)` : ""}`));
+    rows.at(-1).className = "whole";
+  }
+  $("booklet-parts").replaceChildren(...rows);
+  $("booklet-doubt").hidden = !step.doubt;
+}
+
+function closeBooklet() {
+  if (page !== null) stage.closeBooklet();
+  page = null;
+  showMode();
+  if (current) stage.setStep(Number($("step").value));
+}
+
+function showMode() {
+  const reading = page !== null;
+  $("explode-field").hidden = reading;
+  $("step-field").hidden = reading || !current || current.steps < 2;
+  $("booklet-moves").hidden = $("booklet-step").hidden = !reading;
+  $("booklet-open").textContent = reading ? "Fermer la notice" : "Feuilleter en 3D";
 }
 
 // Contrôle du montage : demandé après l'affichage, car il peut prendre quelques secondes.
@@ -137,6 +208,7 @@ function problemRow(problem) {
 
 function focusPieces(numbers) {
   const some = Boolean(numbers?.length);
+  if (some && page !== null) closeBooklet(); // ces pièces peuvent être posées plus tard
   stage.focus(some ? new Set(numbers.map((n) => n - 1)) : null);
   $("show-all").hidden = !some;
 }
@@ -277,6 +349,15 @@ $("explode").addEventListener("input", ({ target }) => stage.setExplosion(Number
 $("step").addEventListener("input", ({ target }) => {
   showStep();
   stage.setStep(Number(target.value));
+});
+$("booklet-open").addEventListener("click", () => (page === null ? turnTo(0) : closeBooklet()));
+$("booklet-previous").addEventListener("click", () => turnTo(page - 1));
+$("booklet-next").addEventListener("click", () => turnTo(page + 1));
+$("booklet-range").addEventListener("input", ({ target }) => turnTo(Number(target.value)));
+document.addEventListener("keydown", (event) => {
+  if (page === null || event.target.closest("input, select")) return;
+  const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+  if (move) turnTo(page + move);
 });
 $("show-all").addEventListener("click", () => focusPieces(null));
 $("recenter").addEventListener("click", () => stage.recenter());

@@ -45,3 +45,9 @@ def test_ldconfig_completes_the_table(tmp_path: Path) -> None:
     assert colors[36].alpha == 128
     assert 16 not in colors
     assert resolve_color("trans red", tmp_path).code == 36
+
+
+def test_lowercase_ldconfig_is_found(tmp_path: Path) -> None:
+    """La bibliothèque LDraw officielle le nomme en minuscules depuis 2026."""
+    (tmp_path / "ldconfig.ldr").write_text("0 !COLOUR Essai CODE 9999 VALUE #123456 EDGE #000000\n")
+    assert palette(tmp_path)[9999].value == "#123456"

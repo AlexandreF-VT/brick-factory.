@@ -75,12 +75,20 @@ def _key(text: str) -> str:
     return re.sub(r"[\s_\-]+", " ", plain).strip().lower()
 
 
+def _color_file(ldraw_root: Path) -> Path | None:
+    """``LDConfig.ldr``, écrit en minuscules dans certaines versions de la bibliothèque."""
+    for name in ("LDConfig.ldr", "ldconfig.ldr"):
+        if (ldraw_root / name).is_file():
+            return ldraw_root / name
+    return None
+
+
 @lru_cache(maxsize=4)
 def palette(ldraw_root: Path | None = None) -> dict[int, Color]:
     """Couleurs par code : table intégrée, complétée par ``LDConfig.ldr`` si présent."""
     colors = {c.code: c for c in _BUILTIN}
-    config = ldraw_root / "LDConfig.ldr" if ldraw_root else None
-    if config is not None and config.is_file():
+    config = _color_file(ldraw_root) if ldraw_root else None
+    if config is not None:
         for line in config.read_text(encoding="utf-8", errors="replace").splitlines():
             match = _COLOUR_LINE.match(line.strip())
             if match is None or int(match["code"]) in (16, 24):  # couleurs « héritées »
