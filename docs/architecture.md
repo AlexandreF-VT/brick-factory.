@@ -42,10 +42,40 @@ Tout tourne sur le Mac : les calculs lourds ne consomment pas de tokens.
 | API locale + visionneuse | `api/app.py`, `viewer/` |
 | Serveur MCP (3 outils en lecture seule) | `mcp_server/server.py` |
 
-## Outils MCP prévus (plan v3, section 5.1)
+## Ce qu'ajoute P2
 
-`project_create/open/list`, `set_search/set_import`, `source_import_mesh`,
+| Élément | Fichier |
+|---|---|
+| Projets, versions, validations, vue courante (SQLite) | `project/store.py` |
+| Modèle en briques et export LDraw | `project/model.py` |
+| Position d'une pièce sur la grille → repère LDraw | `parts/placement.py` |
+| Couleurs (noms français, codes LDraw) | `parts/colors.py` |
+| Fichier LDraw autonome pour la visionneuse | `sources/ldraw_pack.py` |
+| Démarrage de la visionneuse à la demande | `api/launcher.py` |
+| Branchement de Claude Desktop | `mcp_server/connect.py`, `bf connect` |
+
+Le serveur MCP et l'API sont **deux programmes** : Claude écrit la vue voulue dans
+la base, l'API la pousse à la page (`/api/events`). L'API reste ouverte quand
+Claude redémarre ; elle est remplacée quand le **numéro de version** du paquet change.
+
+Une version est un dossier `projects/<projet>/versions/vNNN/` qu'on ne modifie
+jamais. Sa validation est liée à l'empreinte des fichiers, dure 24 h et ne vaut
+que pour son usage : `model` aujourd'hui, `print` en P6.
+
+**Limite du garde-fou.** Aucun outil MCP ne valide, et le jeton n'est jamais
+montré à Claude. Mais un programme lancé sur le Mac avec tes droits (par
+exemple Claude Code autorisé à exécuter des commandes) pourrait appeler l'API
+locale. La règle de `CLAUDE.md` l'interdit ; ce n'est pas un verrou technique.
+À traiter avant P6/H1, quand une validation pourra lancer une impression.
+
+## Outils MCP
+
+En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
+`part_build`, `calibration_generate`, `project_create/open/list`, `model_build`,
+`preview_open`, `approval_status`.
+
+Prévus (plan v3, section 5.1) : `set_search/set_import`, `source_import_mesh`,
 `source_from_photos`, `model_generate`, `model_edit`, `model_check`,
-`preview_open`, `instructions_build`, `bom_export`, `fabrication_plan`,
-`slice_plates`, `approval_status`, `print_send`, `printer_status`,
-`calibration_generate/record`, `inventory_update`.
+`instructions_build`, `bom_export`, `fabrication_plan`,
+`slice_plates`, `print_send`, `printer_status`,
+`calibration_record`, `inventory_update`.

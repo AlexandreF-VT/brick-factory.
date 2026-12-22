@@ -58,6 +58,9 @@ class Settings(BaseSettings):
     ldview: Path | None = None
     blender: Path | None = None
 
+    viewer_dist: Path = Field(default_factory=lambda: REPO_ROOT / "viewer" / "dist")
+    """Visionneuse compilée (``npm run build``)."""
+
     api_host: str = "127.0.0.1"
     api_port: int = 8765
 
@@ -67,10 +70,6 @@ class Settings(BaseSettings):
     def ensure_dirs(self) -> None:
         for path in (self.data_dir, self.cache_dir, self.projects_dir):
             path.mkdir(parents=True, exist_ok=True)
-
-    @property
-    def viewer_dist(self) -> Path:
-        return REPO_ROOT / "viewer" / "dist"
 
 
 @lru_cache(maxsize=1)

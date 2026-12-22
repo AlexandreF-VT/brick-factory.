@@ -17,8 +17,8 @@ visionneuse 3D dans le navigateur pour voir et valider.
 | Phase | Contenu | État |
 |---|---|---|
 | P0 | Fondations : dépôt, uv, CI, diagnostic, squelettes | terminée |
-| **P1** | Pièces paramétriques (CadQuery) + éprouvettes M1–M3 | **prête** : 106 pièces paramétriques, conversion LDraw avec connecteurs calibrés, M1–M3 |
-| P2 | Serveur MCP + visionneuse minimale + bouton Valider | squelettes prêts |
+| P1 | Pièces paramétriques (CadQuery) + éprouvettes M1–M3 | terminée : 106 pièces paramétriques, conversion LDraw avec connecteurs calibrés, M1–M3 |
+| **P2** | Serveur MCP + visionneuse + bouton Valider | **prête** : projets, versions, affichage 3D, validation |
 | P3 | Sets existants (Rebrickable, LDraw OMR) | à venir |
 | P4 | Contrôles et moteur de décomposition (BrickGPT) | à venir |
 | P5 | Notice de montage (LPub3D, LeoCAD, Blender) | à venir |
@@ -66,39 +66,37 @@ uv run bf part build 3001    # STL d'une brique 2×4 (profil ABS par défaut)
 uv run bf part build 6091    # pièce hors catalogue : conversion LDraw, connecteurs calibrés
 uv run bf part verify        # tout le catalogue : maillages + comparaison LDraw
 uv run bf calibration generate M1   # éprouvettes M1 (ou M2, M3, all)
+uv run bf preview 3001 --color bleu   # montre une pièce dans la visionneuse
+uv run bf connect            # branche Claude Desktop
 uv run bf serve api          # API + visionneuse sur http://127.0.0.1:8765
 uv run bf serve mcp          # serveur MCP (lancé par Claude, pas à la main)
 ```
 
 ### Brancher Claude
 
-Claude Code, depuis le dossier du dépôt :
-
 ```bash
-claude mcp add brick-factory -- uv run --directory "$PWD" brick-factory-mcp
+uv run bf connect        # règle Claude Desktop et affiche la commande pour Claude Code
 ```
 
-Claude Desktop : ajouter dans `~/Library/Application Support/Claude/claude_desktop_config.json`
-(remplacer le chemin) :
+Quitter complètement Claude Desktop (Cmd+Q) puis le rouvrir. Les autres
+serveurs MCP déjà réglés sont conservés, et l'ancien fichier de réglages est
+gardé à côté. Ensuite, demander par exemple :
 
-```json
-{
-  "mcpServers": {
-    "brick-factory": {
-      "command": "uv",
-      "args": ["run", "--directory", "/Users/<toi>/brick-factory", "brick-factory-mcp"]
-    }
-  }
-}
-```
-
-Puis demander à Claude : « Quel est l'état de Brick Factory ? » (outil `system_status`).
+- « Quel est l'état de Brick Factory ? »
+- « Montre-moi une brique 2×4 en rouge »
+- « Crée un projet "petite maison" et construis-la avec une trentaine de briques »
 
 ### Visionneuse
 
+Claude l'ouvre tout seul dans le navigateur (http://127.0.0.1:8765) et la met à
+jour. Sans Claude : `uv run bf preview brick_2x4 --color rouge`. On y fait
+tourner le modèle, on clique une pièce pour la reconnaître, on écarte les
+pièces, on suit les étapes, et on **valide** une version. Guide complet :
+[docs/claude-et-visionneuse.md](docs/claude-et-visionneuse.md).
+
 ```bash
-cd viewer && npm install && npm run dev    # http://localhost:5173 (développement)
-npm run build                               # compile dans viewer/dist, servi par bf serve api
+cd viewer && npm install && npm run build   # compile dans viewer/dist
+npm run dev                                 # développement : http://localhost:5173
 ```
 
 ## Développement

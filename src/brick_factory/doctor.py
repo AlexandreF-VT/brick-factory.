@@ -123,6 +123,14 @@ def _check_rebrickable_key(settings: Settings) -> Check:
     )
 
 
+def _check_viewer(settings: Settings) -> Check:
+    needed = "P2 affichage 3D et validation"
+    if (settings.viewer_dist / "index.html").is_file():
+        return Check("Visionneuse", "données", Status.OK, "compilée", needed)
+    hint = "à compiler : cd viewer && npm install && npm run build"
+    return Check("Visionneuse", "données", Status.MISSING, hint, needed)
+
+
 def _check_tool(key: str, label: str, needed_for: str, settings: Settings) -> Check:
     path = find_tool(key, settings)
     if path is not None:
@@ -146,6 +154,7 @@ def run_checks(settings: Settings | None = None) -> list[Check]:
     checks += [_check_python_lib(*spec) for spec in PYTHON_LIBS]
     checks.append(_check_ldraw_library(settings))
     checks.append(_check_rebrickable_key(settings))
+    checks.append(_check_viewer(settings))
     checks += [_check_tool(key, label, needed, settings) for key, label, needed in EXTERNAL_TOOLS]
     return checks
 

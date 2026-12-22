@@ -137,8 +137,48 @@ def serve_api(
 
     settings = get_settings()
     uvicorn.run(
-        create_app(settings), host=host or settings.api_host, port=port or settings.api_port
+        create_app(settings),
+        host=host or settings.api_host,
+        port=port or settings.api_port,
+        timeout_graceful_shutdown=1,  # le flux /api/events ne se termine jamais seul
     )
+
+
+@app.command()
+def preview(
+    part: Annotated[str, typer.Argument(help="Identifiant (brick_2x4) ou numéro LDraw.")],
+    color: Annotated[str, typer.Option(help="Nom français ou code LDraw.")] = "rouge",
+) -> None:
+    """Montre une pièce dans la visionneuse (même chose que l'outil MCP preview_open)."""
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from brick_factory.mcp_server.server import preview_open
+
+    try:
+        result = preview_open(part=part, color=color)
+    except ToolError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    typer.echo(f"{result['showing']} → {result['url']} (navigateur : {result['browser']})")
+
+
+@app.command()
+def connect() -> None:
+    """Branche Claude Desktop sur Brick Factory et affiche la commande pour Claude Code."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.mcp_server import connect as link
+
+    try:
+        command = link.server_command()
+        config = link.desktop_config_path()
+        changed = link.connect_desktop(config, command)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    typer.echo(f"Claude Desktop : {'branché' if changed else 'déjà branché'} ({config})")
+    typer.echo("  Quitter complètement Claude Desktop (Cmd+Q) puis le rouvrir.")
+    typer.echo("Claude Code :")
+    typer.echo(f'  claude mcp add --scope user brick-factory -- "{command}"')
 
 
 def _missing_cad() -> None:

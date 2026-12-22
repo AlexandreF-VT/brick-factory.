@@ -47,7 +47,7 @@ ou dans `scripts/setup_mac.sh`.
 | [Blender](https://www.blender.org) | GPL-2.0+ | Enveloppé | P5 | `setup_mac.sh` |
 | [LEGO.scad](https://github.com/cfinke/LEGO.scad) (cfinke) | MIT | Référence (principes portés en CadQuery, code réécrit : nervures 0,7 mm, trous Technic, pentes) | P1 | fait (`parts/cad.py`) |
 | [ldr_tools / ldr_tools_blender](https://github.com/ScanMountGoat/ldr_tools_blender) | MIT | Enveloppé | P1/P5 | à venir (pas de paquet PyPI au 20/12) ; en attendant, lecteur LDraw minimal écrit par nous (`sources/ldraw_geometry.py`) pour comparer les encombrements |
-| [buildinginstructions.js](https://github.com/LasseD/buildinginstructions.js) | Unlicense | Adapté | P2/P5 | à venir |
+| [buildinginstructions.js](https://github.com/LasseD/buildinginstructions.js) | Unlicense | Adapté | P5 | à venir avec la notice (non utilisé en P2) |
 | [BrickGPT](https://github.com/AvaLovelace1/BrickGPT) | MIT (hors sous-modules) | Adapté | P4/P7 | à venir |
 | [StableLego](https://github.com/intelligent-control-lab/StableLego) | MIT | Référence | P4 | à venir |
 | [ImportLDraw](https://github.com/TobyLobster/ImportLDraw) | GPL | Enveloppé (alternative) | P5 | à venir |

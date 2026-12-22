@@ -3,19 +3,66 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Brick Factory — visionneuse</title>
-    <link rel="stylesheet" href="/src/style.css" />
+    <title>Brick Factory</title>
+    <link rel="icon" href="data:," />
   </head>
   <body>
     <header>
       <h1>Brick Factory</h1>
-      <span id="status">connexion au moteur…</span>
+      <label class="open">
+        Projet
+        <select id="project"></select>
+      </label>
+      <span id="status" role="status">Connexion au moteur…</span>
     </header>
-    <main id="scene"></main>
-    <footer>
-      Aperçu P0 : brique 2×4 construite à partir des cotes nominales du moteur.
-      Sélection, vue éclatée, notice et bouton « Valider » arrivent en P2.
-    </footer>
+
+    <main>
+      <div id="scene">
+        <p id="message">Demande une pièce ou un modèle à Claude, il s'affichera ici.</p>
+        <div id="controls" hidden>
+          <label for="explode">Écarter les pièces</label>
+          <input id="explode" type="range" min="0" max="1" step="0.01" value="0" />
+          <span class="steps">
+            <label for="step">Étape</label>
+            <input id="step" type="range" min="1" max="1" step="1" value="1" />
+            <output id="step-value" for="step"></output>
+          </span>
+          <button id="recenter" type="button">Recentrer</button>
+        </div>
+      </div>
+
+      <aside id="panel" hidden>
+        <section>
+          <h2 id="title"></h2>
+          <p id="summary"></p>
+          <label id="version-field">
+            Version
+            <select id="version"></select>
+          </label>
+          <ul id="warnings"></ul>
+        </section>
+
+        <section id="selection" aria-live="polite">
+          <h3>Pièce sélectionnée</h3>
+          <p id="selected">Clique sur une pièce du modèle.</p>
+        </section>
+
+        <section class="grow">
+          <h3>Liste de pièces</h3>
+          <ul id="bom"></ul>
+        </section>
+
+        <section id="approval">
+          <p id="approval-status"></p>
+          <p id="approval-error" role="alert" hidden></p>
+          <button id="approve" type="button"></button>
+          <button id="revoke" type="button">Retirer la validation</button>
+          <p class="note">
+            Valide ce modèle pendant 24 h. L'impression aura sa propre validation.
+          </p>
+        </section>
+      </aside>
+    </main>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

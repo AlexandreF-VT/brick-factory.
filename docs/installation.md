@@ -47,8 +47,13 @@ uv run bf doctor
 
 ## Brancher Claude
 
-Voir le README (section « Brancher Claude »). Vérification : demander à Claude
-« Quel est l'état de Brick Factory ? » ; il appelle l'outil `system_status`.
+```bash
+uv run bf connect
+```
+
+Puis quitter complètement Claude Desktop (Cmd+Q) et le rouvrir. Vérification :
+demander « Montre-moi une brique 2×4 en rouge » ; le navigateur s'ouvre sur la
+brique. Détails et dépannage : [claude-et-visionneuse.md](claude-et-visionneuse.md).
 
 ## Mettre à jour
 
