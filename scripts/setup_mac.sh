@@ -116,3 +116,4 @@ fi
 echo
 echo "Dans ce Terminal, tape d'abord :  source \"\$HOME/.local/bin/env\""
 echo "(ou ouvre un nouveau Terminal) pour que la commande uv soit trouvée."
+echo "Pour brancher Claude Desktop :  uv run bf connect"

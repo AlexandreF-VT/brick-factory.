@@ -1,8 +1,8 @@
 """Serveur MCP de Brick Factory, sur le SDK officiel (``mcp`` v2, ``MCPServer``).
 
-P0 : squelette branchable sur Claude Desktop / Claude Code, avec des outils de
-lecture seule. Les outils métier du plan (section 5.1 : project_create,
-set_import, model_generate, print_send…) arrivent à partir de P2.
+Outils livrés : diagnostic, pièces, calibration, projets et versions, affichage
+dans la visionneuse et lecture des validations. Les autres outils du plan
+(section 5.1 : set_import, model_generate, print_send…) arrivent à partir de P3.
 
 Règles pour tous les outils :
 - renvoyer un résumé court (chiffres, avertissements, lien), jamais de gros fichiers ;
@@ -11,18 +11,36 @@ Règles pour tous les outils :
 
 from __future__ import annotations
 
-from typing import Any
+import functools
+import os
+from collections.abc import Callable
+from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from brick_factory import __version__, doctor
+from brick_factory.config import REPO_ROOT, get_settings
+from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication.profiles import list_profiles, load_filament, load_printer
 from brick_factory.parts.nominal import NOMINAL
+from brick_factory.project.model import Brick, BrickModel
+from brick_factory.sources.ldraw_geometry import LDrawLibrary, open_library
 
 INSTRUCTIONS = """\
 Brick Factory fabrique des briques compatibles LEGO en ABS sur une Bambu Lab X2D
 et produit leurs notices de montage. Usage strictement personnel.
 Commence par system_status pour savoir ce qui est installé.
+
+Montrer une pièce : preview_open(part="brick_2x4", color="rouge").
+Construire un modèle : project_create, puis model_build avec la liste complète des
+briques (chaque appel crée une version, l'ancienne reste), puis preview_open(project=…).
+Repère : x vers la droite et y vers le fond en tenons (coin avant gauche de la pièce),
+z = dessous en plaques. Une brique fait 3 plaques de haut : la rangée suivante est à z + 3.
+La taille d'une pièce AxB est A selon x et B selon y ; rot=90 les échange.
+
+Validation : seul Alexandre valide, avec le bouton de la visionneuse. Ne valide jamais
+à sa place, par aucun moyen ; lis l'état avec approval_status.
 Aucune impression ne part sans validation explicite d'Alexandre.
 """
 
@@ -34,7 +52,36 @@ mcp = MCPServer(
 )
 
 
-@mcp.tool()
+def tool[**P, R](function: Callable[P, R]) -> Callable[P, R]:
+    """Déclare un outil dont les erreurs prévues arrivent en clair à Claude.
+
+    Le SDK masque le texte des autres exceptions : Claude ne verrait que
+    « Error executing tool », sans pouvoir se corriger.
+    """
+
+    @functools.wraps(function)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return function(*args, **kwargs)
+        except (BrickFactoryError, KeyError, ValueError) as error:
+            raise ToolError(str(error.args[0] if error.args else error)) from error
+
+    mcp.tool()(wrapper)
+    return wrapper
+
+
+def _library() -> LDrawLibrary | None:
+    root = doctor.ldraw_root()
+    return open_library(root) if root else None
+
+
+def _store() -> Any:
+    from brick_factory.project.store import Store
+
+    return Store(get_settings())
+
+
+@tool
 def system_status() -> dict[str, Any]:
     """État de l'installation : version, plateforme, outils présents ou manquants."""
     checks = doctor.run_checks()
@@ -44,13 +91,13 @@ def system_status() -> dict[str, Any]:
     return report
 
 
-@mcp.tool()
+@tool
 def nominal_dimensions() -> dict[str, float]:
     """Cotes nominales du système de briques, en millimètres (plan v3, section 6.1)."""
     return NOMINAL.as_dict()
 
 
-@mcp.tool()
+@tool
 def profiles_list() -> dict[str, Any]:
     """Profils machine et filament disponibles, avec leurs valeurs principales."""
     printers = [load_printer(p).model_dump(mode="json") for p in list_profiles("printers")]
@@ -58,7 +105,7 @@ def profiles_list() -> dict[str, Any]:
     return {"printers": printers, "filaments": filaments}
 
 
-@mcp.tool()
+@tool
 def parts_catalog(family: str | None = None) -> dict[str, Any]:
     """Pièces paramétriques disponibles (identifiant, numéro LDraw, nom), filtrables par famille."""
     from brick_factory.parts.catalog import catalog
@@ -74,7 +121,7 @@ def parts_catalog(family: str | None = None) -> dict[str, Any]:
     }
 
 
-@mcp.tool()
+@tool
 def part_build(part: str, nominal: bool = False, filament: str = "abs_generic") -> dict[str, Any]:
     """Génère le STL d'une pièce (identifiant ``brick_2x4`` ou numéro LDraw ``3001``).
 
@@ -82,15 +129,12 @@ def part_build(part: str, nominal: bool = False, filament: str = "abs_generic") 
     LDraw avec connecteurs calibrés. Renvoie le chemin du fichier et les contrôles.
     """
     from brick_factory.checks.mesh import check_mesh
-    from brick_factory.config import get_settings
     from brick_factory.geometry.fabrication import resolve
     from brick_factory.parts.builder import build_part
     from brick_factory.parts.mesh import export_stl
-    from brick_factory.sources.ldraw_geometry import LDrawLibrary
 
-    root = doctor.ldraw_root()
     fab = resolve(nominal=nominal, filament=filament)
-    built = build_part(part, fab, LDrawLibrary(root) if root else None)
+    built = build_part(part, fab, _library())
     path = export_stl(built.mesh, get_settings().projects_dir / "parts" / f"{built.part_id}.stl")
     return {
         "part": built.part_id,
@@ -103,7 +147,7 @@ def part_build(part: str, nominal: bool = False, filament: str = "abs_generic") 
     }
 
 
-@mcp.tool()
+@tool
 def calibration_generate(model: str = "M1", filament: str = "abs_generic") -> dict[str, Any]:
     """Génère une plaque d'éprouvettes de calibration (M1, M2 ou M3).
 
@@ -111,7 +155,6 @@ def calibration_generate(model: str = "M1", filament: str = "abs_generic") -> di
     ``projects/calibration/<modèle>/``. N'imprime rien.
     """
     from brick_factory.calibration.plates import generate
-    from brick_factory.config import get_settings
     from brick_factory.geometry.fabrication import resolve
 
     fab = resolve(filament=filament)
@@ -119,8 +162,157 @@ def calibration_generate(model: str = "M1", filament: str = "abs_generic") -> di
     return result.summary()
 
 
+@tool
+def project_list() -> dict[str, Any]:
+    """Projets existants, le plus récent d'abord, avec leur dernière version."""
+    projects = _store().projects()
+    return {
+        "projects": [
+            {"project": p.id, "name": p.name, "latest_version": p.latest} for p in projects
+        ]
+    }
+
+
+@tool
+def project_create(name: str) -> dict[str, Any]:
+    """Crée un projet vide. Renvoie son identifiant, à donner aux autres outils."""
+    project = _store().create_project(name)
+    return {"project": project.id, "name": project.name, "next": "model_build"}
+
+
+@tool
+def project_open(
+    project: str, version: int | None = None, include_bricks: bool = False
+) -> dict[str, Any]:
+    """Résumé d'un projet : versions, liste de pièces, validation.
+
+    ``include_bricks`` ajoute la liste des briques posées, à reprendre dans
+    model_build pour modifier le modèle.
+    """
+    store = _store()
+    found = store.project(project)
+    if found.latest == 0:
+        return {"project": found.id, "name": found.name, "versions": [], "next": "model_build"}
+    shown = store.version(found.id, version)
+    model: BrickModel = store.load_model(shown)
+    result: dict[str, Any] = {
+        "project": found.id,
+        "name": found.name,
+        "version": shown.number,
+        "versions": [{"version": v.number, "note": v.note} for v in store.versions(found.id)],
+        "bricks_count": shown.bricks,
+        "steps": model.steps,
+        "bom": [{"part": r["part"], "color": r["color"], "count": r["count"]} for r in model.bom()],
+        "approval": store.approval_status(shown).status,
+    }
+    if include_bricks:
+        # Le numéro LDraw est accepté tel quel par model_build, y compris hors catalogue.
+        result["bricks"] = [
+            {
+                "part": b.ldraw_id,
+                "color": b.color_code,
+                "x": b.x,
+                "y": b.y,
+                "z": b.z,
+                "rot": b.rot,
+                "step": b.step,
+            }
+            for b in model.bricks
+        ]
+    return result
+
+
+@tool
+def model_build(project: str, bricks: list[Brick], note: str = "") -> dict[str, Any]:
+    """Enregistre une nouvelle version du modèle à partir de la liste complète des briques.
+
+    x, y : coin avant gauche en tenons ; z : dessous en plaques (brique = 3) ;
+    rot : 0, 90, 180 ou 270 ; step : étape de montage. Ne contrôle ni les
+    collisions ni la stabilité (outil model_check, à venir). N'imprime rien.
+    """
+    from brick_factory.project.model import place
+
+    store = _store()
+    found = store.project(project)
+    library = _library()
+    model = place(found.name, bricks, library, library.root if library else None)
+    version = store.add_version(found.id, model, model.to_ldraw(library), note)
+    top = max(b.z for b in model.bricks)
+    return {
+        "project": found.id,
+        "version": version.number,
+        "bricks_count": version.bricks,
+        "steps": model.steps,
+        "footprint_studs": [
+            max(b.x + b.size[0] for b in model.bricks) - min(b.x for b in model.bricks),
+            max(b.y + b.size[1] for b in model.bricks) - min(b.y for b in model.bricks),
+        ],
+        "top_layer_z": top,
+        "approval": "none",
+        "next": "preview_open",
+    }
+
+
+@tool
+def preview_open(
+    part: str | None = None,
+    color: str = "rouge",
+    project: str | None = None,
+    version: int | None = None,
+    mode: Literal["model", "exploded"] = "model",
+) -> dict[str, Any]:
+    """Montre une pièce ou un projet dans la visionneuse 3D, et ouvre le navigateur si besoin.
+
+    Donner soit ``part`` (``brick_2x4``, ``3001``) avec ``color`` (nom français ou
+    code LDraw), soit ``project`` avec ``version`` (la dernière par défaut).
+    ``mode="exploded"`` écarte les pièces.
+    """
+    from brick_factory.api.launcher import show
+    from brick_factory.parts.colors import resolve_color
+    from brick_factory.parts.placement import resolve_part
+
+    if (part is None) == (project is None):
+        raise BrickFactoryError("donner soit part, soit project")
+    store = _store()
+    if part is not None:
+        library = _library()
+        found = resolve_part(part, library)
+        tint = resolve_color(color, library.root if library else None)
+        shown = {"showing": f"{found.name}, {tint.name}"}
+        view = {"kind": "part", "part": found.ldraw_id, "color": str(tint.code)}
+    else:
+        target = store.version(project, version)
+        shown = {"showing": f"{target.project_id}, version {target.number}"}
+        view = {"kind": "project", "project": target.project_id, "version": target.number}
+    opened = show(get_settings())
+    store.set_view(**view, mode=mode)
+    return {**shown, **opened}
+
+
+@tool
+def approval_status(project: str, version: int | None = None) -> dict[str, Any]:
+    """Lit la validation faite par Alexandre dans la visionneuse (lecture seule).
+
+    status : none (pas validé), valid, expired, revoked, modified (fichiers changés
+    depuis). Une validation de modèle n'autorise pas une impression.
+    """
+    store = _store()
+    target = store.version(project, version)
+    status = store.approval_status(target)
+    return {
+        "project": target.project_id,
+        "version": target.number,
+        "latest_version": store.project(target.project_id).latest,
+        "kind": "model",
+        "status": status.status,
+        "approved_at": status.approved_at,
+        "expires_at": status.expires_at,
+    }
+
+
 def main() -> None:
     """Point d'entrée ``brick-factory-mcp`` (transport stdio, pour Claude Desktop)."""
+    os.chdir(REPO_ROOT)  # Claude Desktop démarre ailleurs : .env est lu dans le dépôt
     mcp.run("stdio")
 
 

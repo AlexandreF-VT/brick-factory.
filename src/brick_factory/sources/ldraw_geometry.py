@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
     import trimesh
 
 #: Sous-dossiers où LDraw cherche un fichier référencé.
-SEARCH_DIRS = ("parts", "p", "parts/s", "p/48", "models")
+SEARCH_DIRS = ("parts", "p", "parts/s", "p/48", "p/8", "models")
 #: Écart toléré entre notre encombrement (+ jeu) et celui de LDraw, en mm.
 #: Couvre la hauteur de tenon (1,7 chez nous, 1,6 dans LDraw) et les petits détails.
 COMPARE_TOLERANCE = 0.35
@@ -270,3 +271,9 @@ def available_ids(library: LDrawLibrary, ids: Iterable[str]) -> list[str]:
             continue
         found.append(ldraw_id)
     return found
+
+
+@lru_cache(maxsize=2)
+def open_library(root: Path) -> LDrawLibrary:
+    """Bibliothèque partagée : son index (des milliers de fichiers) n'est lu qu'une fois."""
+    return LDrawLibrary(root)

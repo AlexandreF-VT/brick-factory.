@@ -11,6 +11,9 @@ docstrings et messages utilisateur en français.
 - **Aucune impression sans validation explicite d'Alexandre.** `print_send` exige un
   jeton créé uniquement par son action (visionneuse ou « OK » explicite), lié à
   l'empreinte des fichiers (`project/hashing.py`). Aucun outil MCP ne crée de jeton.
+- **Ne jamais valider à la place d'Alexandre**, même pour un essai sur ses projets : ni
+  `Store.approve`, ni la route `/approval`, ni un clic automatisé. Les tests utilisent
+  un dossier temporaire.
 - Pas d'extraction de clé Bambu ni de contournement de l'autorisation officielle :
   mode LAN + développeur ou Bambu Connect uniquement.
 - Les cotes nominales (`parts/nominal.py`) ne contiennent que la géométrie LEGO
@@ -29,6 +32,10 @@ docstrings et messages utilisateur en français.
   `THIRD_PARTY.md` (licence, mode de reprise).
 - Outils MCP : renvoient un résumé court (chiffres, avertissements, lien), jamais
   de gros fichiers. SDK `mcp` v2 : `from mcp.server.mcpserver import MCPServer`.
+- Outils MCP : déclarés avec `@tool` (`mcp_server/server.py`) ; lever `BrickFactoryError`
+  pour une erreur prévue, le SDK masque le texte des autres.
+- Augmenter la version (`pyproject.toml`, `uv lock`, `viewer/package.json`) à chaque
+  livraison : c'est elle qui fait remplacer une visionneuse déjà ouverte.
 - Programmes externes (Bambu Studio, LeoCAD, LPub3D, Blender, LDView) : trouvés par
   `config.find_tool`, signalés par `bf doctor`.
 

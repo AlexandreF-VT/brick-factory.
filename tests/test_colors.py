@@ -1,0 +1,47 @@
+from pathlib import Path
+
+import pytest
+
+from brick_factory.errors import NotFoundError
+from brick_factory.parts.colors import palette, resolve_color
+
+
+@pytest.mark.parametrize(
+    ("query", "code"),
+    [
+        ("rouge", 4),
+        ("Rouge", 4),
+        ("red", 4),
+        (4, 4),
+        ("4", 4),
+        ("verte", 2),
+        ("blanche", 15),
+        ("noires", 0),
+        ("gris foncé", 72),
+        ("grise", 71),
+        ("bleu fonce", 272),
+        ("Light_Bluish_Grey", 71),
+    ],
+)
+def test_resolve(query: str | int, code: int) -> None:
+    assert resolve_color(query).code == code
+
+
+def test_unknown_color_suggests() -> None:
+    with pytest.raises(NotFoundError, match="rouge"):
+        resolve_color("rougge")
+    with pytest.raises(NotFoundError):
+        resolve_color(99999)
+
+
+def test_ldconfig_completes_the_table(tmp_path: Path) -> None:
+    (tmp_path / "LDConfig.ldr").write_text(
+        "0 !COLOUR Red   CODE   4   VALUE #000000   EDGE #333333\n"
+        "0 !COLOUR Main_Colour CODE 16 VALUE #FFFF80 EDGE #333333\n"
+        "0 !COLOUR Trans_Red CODE 36 VALUE #C91A09 EDGE #880000 ALPHA 128\n"
+    )
+    colors = palette(tmp_path)
+    assert colors[4].name == "rouge"
+    assert colors[36].alpha == 128
+    assert 16 not in colors
+    assert resolve_color("trans red", tmp_path).code == 36

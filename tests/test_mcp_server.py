@@ -2,7 +2,12 @@ import asyncio
 import json
 from typing import Any
 
+import pytest
+from mcp.server.mcpserver.exceptions import ToolError
+
+from brick_factory.config import Settings
 from brick_factory.mcp_server.server import mcp
+from brick_factory.project.store import Store
 
 
 def _call(name: str) -> Any:
@@ -56,3 +61,62 @@ def test_parts_catalog_tool() -> None:
         structured.get("result", structured) if structured else json.loads(result.content[0].text)
     )  # type: ignore[union-attr]
     assert data["count"] == 7
+
+
+def _use(tool: str, **arguments: Any) -> dict[str, Any]:
+    result = asyncio.run(mcp.call_tool(tool, arguments))
+    return json.loads(result.content[0].text)  # type: ignore[union-attr, no-any-return]
+
+
+def test_no_tool_can_approve_or_print() -> None:
+    tools = {tool.name for tool in asyncio.run(mcp.list_tools())}
+    assert not {t for t in tools if "approve" in t or "valid" in t or "print" in t}
+
+
+def test_project_workflow(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "brick_factory.api.launcher.show", lambda _: {"url": "http://x", "browser": "ouvert"}
+    )
+    assert _use("project_create", name="Mini tour")["project"] == "mini-tour"
+    assert _use("project_open", project="mini-tour")["versions"] == []
+    bricks = [
+        {"part": "brick_2x4", "color": "rouge"},
+        {"part": "brick_2x4", "color": "jaune", "z": 3, "rot": 90, "step": 2},
+    ]
+    built = _use("model_build", project="mini-tour", bricks=bricks, note="première")
+    assert (built["version"], built["bricks_count"]) == (1, 2)
+    assert built["footprint_studs"] == [4, 4]
+
+    opened = _use("project_open", project="mini-tour", include_bricks=True)
+    assert opened["bricks"][1]["rot"] == 90
+    # La liste renvoyée se redonne telle quelle à model_build.
+    assert _use("model_build", project="mini-tour", bricks=opened["bricks"])["version"] == 2
+
+    assert _use("preview_open", project="mini-tour", mode="exploded")["showing"].endswith("2")
+    assert Store(settings).view()["mode"] == "exploded"
+    assert _use("preview_open", part="brick_2x4", color="rouge")["showing"] == "Brique 2×4, rouge"
+    assert Store(settings).view()["color"] == "4"
+
+    version = Store(settings).version("mini-tour")
+    assert _use("approval_status", project="mini-tour")["status"] == "none"
+    Store(settings).approve(version, version.digest)
+    status = _use("approval_status", project="mini-tour")
+    assert status["status"] == "valid"
+    assert "token" not in status
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments", "message"),
+    [
+        ("preview_open", {"part": "brick_2x5"}, "brick_2x"),
+        ("preview_open", {"part": "3001", "color": "rougge"}, "rouge"),
+        ("preview_open", {}, "soit part, soit project"),
+        ("project_open", {"project": "absent"}, "projet inconnu"),
+        ("calibration_generate", {"model": "M9"}, "M9"),
+    ],
+)
+def test_errors_reach_claude_in_clear(
+    settings: Settings, tool: str, arguments: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(ToolError, match=message):
+        asyncio.run(mcp.call_tool(tool, arguments))
