@@ -76,3 +76,18 @@ def test_port_taken_by_another_program(ready: Settings) -> None:
     finally:
         server.shutdown()
         server.server_close()
+
+
+def test_keeps_a_newer_viewer(ready: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Claude encore ouvert sur l'ancienne version n'arrête pas la visionneuse mise à jour."""
+    newer = {"app": "brick-factory", "version": "999.0.0", "pid": 1, "viewers": 0}
+    monkeypatch.setattr(launcher, "health", lambda _: newer)
+    assert launcher.ensure_running(ready) is newer
+    assert launcher._is_older("0.7.0") and not launcher._is_older(launcher.__version__)
+
+
+def test_prefers_the_mac_app(ready: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(launcher, "ensure_running", lambda _: {"viewers": 0})
+    monkeypatch.setattr(launcher.desktop, "open_app", lambda: True)
+    monkeypatch.setattr(launcher, "open_browser", lambda _: pytest.fail("navigateur"))
+    assert "app" in launcher.show(ready)["browser"]

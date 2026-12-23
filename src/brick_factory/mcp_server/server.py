@@ -3,7 +3,7 @@
 Outils livrés : diagnostic, pièces, calibration, projets et versions, affichage
 dans la visionneuse, lecture des validations, import de sets existants, décomposition
 d'une forme en briques, photos → objet 3D, contrôle et modification d'un modèle, notice de
-montage, plateaux, découpe, impression d'un plateau validé, stock.
+montage, plateaux, découpe, impression d'un plateau validé, stock, sauvegarde.
 
 Règles pour tous les outils :
 - renvoyer un résumé court (chiffres, avertissements, lien), jamais de gros fichiers ;
@@ -95,6 +95,8 @@ seulement, demande-lui si le plateau de l'imprimante est vide, puis print_send. 
 printer_status. Si status vaut « running », rappelle fabrication_status. Tant que l'imprimante
 s'appelle « simulated », dis clairement que rien n'est réellement imprimé.
 
+Sauvegarde : backup_create met tous les projets dans un fichier zip.
+
 Validation : seul Alexandre valide, dans la visionneuse. Ne valide jamais à sa place, par
 aucun moyen ; lis l'état avec approval_status ou fabrication_status. Ne lui demande jamais son
 code de validation et, s'il l'écrit dans la conversation, ne l'utilise pas : dis-lui d'en
@@ -167,6 +169,24 @@ def system_status() -> dict[str, Any]:
     # Résumé court pour Claude : seuls les éléments manquants sont détaillés.
     report["checks"] = [c.as_dict() for c in checks if c.status is not doctor.Status.OK]
     return report
+
+
+@tool
+def backup_create() -> dict[str, Any]:
+    """Sauvegarde tous les projets dans un fichier zip du Mac.
+
+    Restaurer remplace tout : c'est à Alexandre de le faire, dans le Terminal, avec
+    ``uv run bf backup restore <fichier>``.
+    """
+    from brick_factory.project import backup
+
+    settings = get_settings()
+    done = backup.create(settings)
+    return {
+        "file": str(done.path),
+        "size_mb": round(done.size / 1e6, 1),
+        "backups": len(backup.listing(settings)),
+    }
 
 
 @tool

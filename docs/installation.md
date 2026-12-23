@@ -8,8 +8,9 @@
 
 Le script installe uv et Node.js, l'environnement Python complet, la
 visionneuse, Bambu Studio, LeoCAD et Blender (Homebrew), crée `.env`,
-télécharge la bibliothèque LDraw et le catalogue Rebrickable, puis lance
-`bf doctor`. Il peut être relancé à tout moment.
+télécharge la bibliothèque LDraw et le catalogue Rebrickable, construit l'app Mac
+([app-mac.md](app-mac.md)), branche Claude, puis lance `bf doctor`. Sans Homebrew, uv, Node
+et Rust viennent de leurs sites officiels ; les autres applications s'installent à la main. Il peut être relancé à tout moment.
 
 Options : `--no-apps` (sans les applications), `--no-data` (sans téléchargements).
 
@@ -30,7 +31,7 @@ bibliothèque LDraw affiché par `uv run bf doctor`.
 ```bash
 brew install uv node
 uv sync --all-extras                     # Python 3.12 + toutes les bibliothèques
-(cd viewer && npm install && npm run build)
+(cd viewer && npm ci && npm run build)
 brew install --cask bambu-studio leocad blender
 cp .env.example .env                     # puis ajouter la clé Rebrickable
 uv run bf setup ldraw
@@ -58,7 +59,7 @@ brique. Détails et dépannage : [claude-et-visionneuse.md](claude-et-visionneus
 ## Mettre à jour
 
 ```bash
-git pull
-uv sync --all-extras
-(cd viewer && npm install && npm run build)
+uv run bf update
 ```
+
+Détails : [app-mac.md](app-mac.md).

@@ -31,6 +31,10 @@ set_app = typer.Typer(help="Sets LEGO existants : recherche et import (usage per
 model_app = typer.Typer(help="Modèles : décomposer une forme 3D en briques, contrôler.")
 photo_app = typer.Typer(help="Photos : contrôle, et objet 3D par un service en ligne.")
 printer_app = typer.Typer(help="Imprimante : état, envoi d'un plateau validé, arrêt.")
+backup_app = typer.Typer(help="Sauvegardes : créer, lister, restaurer.")
+mac_app = typer.Typer(help="App Mac : installer, ouvrir.")
+app.add_typer(backup_app, name="backup")
+app.add_typer(mac_app, name="app")
 app.add_typer(printer_app, name="printer")
 app.add_typer(set_app, name="set")
 app.add_typer(model_app, name="model")
@@ -198,6 +202,121 @@ def connect() -> None:
     typer.echo("  Dans une nouvelle conversation : « Quel est l'état de Brick Factory ? »")
     typer.echo("Claude Code :")
     typer.echo(f'  claude mcp add --scope user brick-factory -- "{command}"')
+
+
+@app.command()
+def update() -> None:
+    """Met à jour Brick Factory : sauvegarde, code, bibliothèques, visionneuse, app."""
+    from brick_factory import update as updating
+    from brick_factory.errors import BrickFactoryError
+
+    try:
+        updating.update(get_settings(), typer.echo)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    typer.echo("À jour. Quitter puis rouvrir Claude (Cmd+Q) et l'app Brick Factory.")
+
+
+@mac_app.command("install")
+def app_install(
+    force: Annotated[bool, typer.Option(help="Reconstruire même si rien n'a changé.")] = False,
+) -> None:
+    """Construit « Brick Factory » et la range dans ton dossier Applications personnel."""
+    from brick_factory import desktop
+    from brick_factory.errors import BrickFactoryError
+
+    try:
+        path = desktop.install(typer.echo, force=force)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    typer.echo(f"App installée : {path}")
+
+
+@mac_app.command("open")
+def app_open() -> None:
+    """Ouvre l'app (ou Cmd+Espace, puis « Brick Factory »)."""
+    from brick_factory import desktop
+
+    if not desktop.open_app():
+        typer.echo("app pas encore installée : uv run bf app install", err=True)
+        raise typer.Exit(1)
+
+
+@mac_app.command("engine", hidden=True)
+def app_engine() -> None:
+    """Appelée par l'app : démarre le moteur et donne son adresse (JSON)."""
+    from brick_factory import desktop
+    from brick_factory.errors import BrickFactoryError
+
+    try:
+        typer.echo(json.dumps(desktop.engine(get_settings()), ensure_ascii=False))
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+
+def _megabytes(size: int) -> str:
+    return f"{size / 1e6:.1f} Mo".replace(".", ",")
+
+
+@backup_app.command("create")
+def backup_create(
+    to: Annotated[
+        Path | None, typer.Option(help="Dossier (par défaut : ~/Sauvegardes Brick Factory).")
+    ] = None,
+    if_due: Annotated[
+        bool, typer.Option("--if-due", help="Automatique, une fois par semaine.", hidden=True)
+    ] = False,
+) -> None:
+    """Sauvegarde tous les projets dans un fichier zip. Le fichier .env n'y est pas."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.project import backup
+
+    try:
+        settings = get_settings()
+        done = backup.create_if_due(settings) if if_due else backup.create(settings, to)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    if done is not None:
+        typer.echo(f"{done.path} ({_megabytes(done.size)})")
+
+
+@backup_app.command("list")
+def backup_list() -> None:
+    """Liste les sauvegardes, la plus récente d'abord."""
+    from brick_factory.project import backup
+
+    settings = get_settings()
+    found = backup.listing(settings)
+    for one in found:
+        kind = "  automatique" if one.auto else ""
+        typer.echo(f"{one.created_at:%d/%m/%Y %H:%M}  {_megabytes(one.size):>10}  {one.path}{kind}")
+    if not found:
+        typer.echo(f"Aucune sauvegarde dans {settings.backup_dir}")
+
+
+@backup_app.command("restore")
+def backup_restore(
+    file: Annotated[Path, typer.Argument(help="Fichier zip d'une sauvegarde.")],
+    yes: Annotated[bool, typer.Option("--yes", help="Ne pas demander confirmation.")] = False,
+) -> None:
+    """Remplace tous les projets par ceux d'une sauvegarde (l'état actuel est sauvegardé avant)."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.project import backup
+
+    if not yes:
+        typer.confirm("Remplacer tous les projets actuels par cette sauvegarde ?", abort=True)
+    try:
+        done = backup.restore(get_settings(), file)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    typer.echo(f"{done.projects} projets restaurés (sauvegarde du {done.created_at}).")
+    typer.echo(f"  L'état d'avant est gardé dans {done.safety}")
+    typer.echo("  Les validations d'impression sont à refaire.")
 
 
 def _missing_cad() -> None:

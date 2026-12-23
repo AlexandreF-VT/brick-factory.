@@ -66,7 +66,8 @@ ou dans `scripts/setup_mac.sh`.
 | [TRELLIS.2](https://huggingface.co/spaces/microsoft/TRELLIS.2) et [TRELLIS](https://huggingface.co/spaces/trellis-community/TRELLIS) (Microsoft), démonstrations Hugging Face | MIT (la page du projet demande un usage non commercial) | Enveloppé (service en ligne gratuit) | P7 | `bf photo model` |
 | [Tripo](https://developers.tripo3d.ai) | conditions du service | Enveloppé (repli, avec clé) | P7 | optionnel |
 | Meshy | conditions du service | Écarté : pas d'offre gratuite trouvée pour son API | P7 | non utilisé |
-| [Tauri](https://github.com/tauri-apps/tauri) | MIT / Apache-2.0 | Tel quel | P8 | à venir |
+| [Tauri](https://github.com/tauri-apps/tauri) et son extension [dialog](https://github.com/tauri-apps/plugins-workspace) | MIT / Apache-2.0 | Tel quel | P8 | installé (`desktop/`), `bf app install` |
+| [Rust](https://www.rust-lang.org) (rustup) | MIT / Apache-2.0 | Enveloppé (construit l'app) | P8 | `bf app install` |
 
 ## Écartés
 

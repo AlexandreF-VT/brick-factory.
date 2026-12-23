@@ -23,6 +23,7 @@ Claude Code, copier la commande `claude mcp add …` affichée.
 | « Montre la version 1, éclatée » | `preview_open` |
 | « Importe le set 889 et montre-le-moi » | `set_import`, `preview_open` ([guide](sets-existants.md)) |
 | « Avec Brick Factory, fais la notice du set 889 » | `set_instructions` |
+| « Sauvegarde mes projets » | `backup_create` ([guide](app-mac.md)) |
 | « Est-ce que j'ai validé ? » | `approval_status` |
 
 Chaque changement crée une **nouvelle version** ; les anciennes restent

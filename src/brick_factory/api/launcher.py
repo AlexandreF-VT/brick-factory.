@@ -8,6 +8,7 @@ l'ancienne version que nous avons lancée est remplacée.
 from __future__ import annotations
 
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -18,7 +19,7 @@ from typing import Any
 
 import httpx
 
-from brick_factory import __version__
+from brick_factory import __version__, desktop
 from brick_factory.config import REPO_ROOT, Settings
 from brick_factory.errors import BrickFactoryError
 
@@ -50,6 +51,19 @@ def _pid_file(settings: Settings) -> Path:
     return settings.data_dir / "viewer.pid"
 
 
+def _is_older(version: object) -> bool:
+    """Version plus ancienne que ce programme.
+
+    Une plus récente reste en place : après une mise à jour, le serveur de Claude encore
+    ouvert est l'ancien, et il ne doit pas arrêter la nouvelle visionneuse.
+    """
+
+    def numbers(text: str) -> list[int]:
+        return [int(n) for n in re.findall(r"\d+", text)]
+
+    return numbers(str(version)) < numbers(__version__)
+
+
 def _stop_outdated(settings: Settings, running: dict[str, Any]) -> None:
     """Arrête l'ancienne visionneuse, seulement si c'est bien celle que nous avons lancée."""
     path = _pid_file(settings)
@@ -77,7 +91,7 @@ def ensure_running(settings: Settings) -> dict[str, Any]:
         )
     running = health(settings)
     if running is not None:
-        if running.get("version") == __version__:
+        if not _is_older(running.get("version")):
             return running
         _stop_outdated(settings, running)
 
@@ -119,10 +133,12 @@ def open_browser(url: str) -> bool:
 
 
 def show(settings: Settings) -> dict[str, Any]:
-    """Rend la visionneuse visible : la lance, et ouvre un onglet si aucun n'est ouvert."""
+    """Rend la visionneuse visible : la lance, puis ouvre l'app Mac, sinon un onglet."""
     running = ensure_running(settings)
     url = base_url(settings)
     if running.get("viewers", 0) > 0:
-        return {"url": url, "browser": "onglet déjà ouvert, mis à jour"}
+        return {"url": url, "browser": "déjà ouvert, mis à jour"}
+    if desktop.open_app():
+        return {"url": url, "browser": "ouvert dans l'app Brick Factory"}
     opened = open_browser(url)
     return {"url": url, "browser": "ouvert" if opened else "à ouvrir à la main"}

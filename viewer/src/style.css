@@ -262,7 +262,7 @@ a {
   width: 1rem;
   height: 1rem;
   border-radius: 3px;
-  border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
+  border: 1px solid var(--muted);
 }
 #panel #approval,
 #panel #print-approval {
