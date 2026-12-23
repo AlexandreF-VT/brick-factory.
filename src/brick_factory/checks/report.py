@@ -169,7 +169,8 @@ def check_version(
     if key not in _KEPT:
         model = store.load_model(version)
         inventory = load_check(store, version)
-        loose = inventory is not None and inventory.layout == "parts"
+        coupons = store.load_files(version, ["calibration.json"])  # éprouvettes posées à plat
+        loose = bool(coupons) or (inventory is not None and inventory.layout == "parts")
         if len(_KEPT) >= 32:
             _KEPT.pop(next(iter(_KEPT)))
         _KEPT[key] = loose_parts(model) if loose else check_model(model, library)

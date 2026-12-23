@@ -1,4 +1,4 @@
-"""Éprouvettes de calibration M1 à M3 (plan v3, sections 11 et 13).
+"""Éprouvettes de calibration M1 à M4 (plan v3, sections 11 et 13).
 
 Chaque éprouvette fait varier **une seule** cote de serrage autour de la valeur
 nominale ; toutes les autres restent au réglage de base. Elle porte un code
@@ -10,6 +10,7 @@ mesures.
 - **M2** — Technic : trous ronds, axes, trous en croix, pins.
 - **M3** — spéciales : barres, clips, longues plaques (retrait), formes de la
   vague 2 (tuile, pentes, SNOT, ronde) au réglage de base.
+- **M4** — répétabilité : vingt pièces identiques au réglage retenu, sans variable.
 
 Démarche en entonnoir : une grille large d'abord, puis une grille fine
 autour du meilleur résultat (``center`` / ``step`` / ``count``).
@@ -293,16 +294,38 @@ def m3_coupons(grid: GridSettings | None = None) -> list[Coupon]:
     return coupons
 
 
+def m4_coupons(grid: GridSettings | None = None) -> list[Coupon]:
+    """M4 : 10 briques 2×4 (Q) et 10 plaques 2×2 (K) au réglage retenu, sans variation."""
+    lots = (
+        ("Q", PartSpec(F.BRICK, 2, 4), 3.0),
+        ("K", PartSpec(F.PLATE, 2, 2, plates=1), 2.2),
+    )
+    coupons: list[Coupon] = []
+    for letter, spec, size in lots:
+        coupons += _series(
+            "M4",
+            letter,
+            "repeat",
+            [0.0] * 10,
+            lambda _i, spec=spec: ("part", spec),  # type: ignore[misc]
+            "Emboîter sur une vraie LEGO, sous une vraie LEGO, puis avec une autre imprimée.",
+            label_size=size,
+        )
+    return coupons
+
+
 MODELS: dict[str, Callable[..., list[Coupon]]] = {
     "M1": m1_coupons,
     "M2": m2_coupons,
     "M3": m3_coupons,
+    "M4": m4_coupons,
 }
 
 MODEL_TITLES = {
     "M1": "Plaque d'éprouvettes tenons / tubes / plots",
     "M2": "Plaque Technic : trous, axes, pins",
     "M3": "Plaque « spéciales » : barres, clips, longues plaques, formes",
+    "M4": "Lot de répétabilité au réglage retenu",
 }
 
 
@@ -310,7 +333,7 @@ def coupons_for(model: str, grid: GridSettings | None = None) -> list[Coupon]:
     try:
         factory = MODELS[model.upper()]
     except KeyError as error:
-        raise ValueError(f"modèle inconnu : {model} (M1, M2 ou M3)") from error
+        raise ValueError(f"modèle inconnu : {model} (M1, M2, M3 ou M4)") from error
     return factory(grid)
 
 

@@ -63,6 +63,9 @@ dans Bambu Studio, le même découpé (`.gcode.3mf`), et `liste-pieces.csv`.
 ensuite ne pas réimprimer ce que tu as déjà. Une vraie impression réussie met le stock à
 jour ; une impression simulée n'y touche pas.
 
+La page « Imprimante » de l'app montre la file, l'ABS manquant et ce qu'il reste pour finir
+chaque set : voir [calibration-et-imprimante.md](calibration-et-imprimante.md).
+
 ## Limites
 
 - Les réglages d'emboîtement sont des valeurs de départ. **Imprime d'abord la plaque M1**

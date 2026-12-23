@@ -15,6 +15,8 @@ docstrings et messages utilisateur en français.
 - **Ne jamais valider à la place d'Alexandre**, même pour un essai sur ses projets : ni
   `Store.approve`, ni `PrintDesk.approve`, ni les routes `/approval`, ni un clic automatisé. Les tests utilisent
   un dossier temporaire.
+- **Calibration** : ne jamais inventer ni compléter une note d'éprouvette, et ne mettre un profil
+  en service (`calibration_apply`) que si Alexandre dit avoir vraiment imprimé et essayé.
 - Pas d'extraction de clé Bambu ni de contournement de l'autorisation officielle :
   mode LAN + développeur ou Bambu Connect uniquement.
 - Les cotes nominales (`parts/nominal.py`) ne contiennent que la géométrie LEGO

@@ -29,6 +29,8 @@ projects/*
 *.gcode
 ldraw/
 renders/
+# Profils calibrés d'Alexandre : propres à son imprimante, gardés par bf backup
+profiles/calibrations/*.toml
 
 # Systèmes
 .DS_Store

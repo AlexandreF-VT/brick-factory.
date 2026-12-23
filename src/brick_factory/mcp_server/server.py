@@ -3,7 +3,8 @@
 Outils livrés : diagnostic, pièces, calibration, projets et versions, affichage
 dans la visionneuse, lecture des validations, import de sets existants, décomposition
 d'une forme en briques, photos → objet 3D, contrôle et modification d'un modèle, notice de
-montage, plateaux, découpe, impression d'un plateau validé, stock, sauvegarde.
+montage, plateaux, découpe, impression d'un plateau validé, file, stock, calibration notée,
+sauvegarde.
 
 Règles pour tous les outils :
 - renvoyer un résumé court (chiffres, avertissements, lien), jamais de gros fichiers ;
@@ -23,6 +24,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
 from brick_factory import __version__, doctor
+from brick_factory.calibration.assist import Rating
 from brick_factory.config import REPO_ROOT, get_settings
 from brick_factory.engine.sketch import Volume
 from brick_factory.errors import BrickFactoryError
@@ -94,6 +96,17 @@ montre le plateau. Alexandre valide chaque plateau avec son code, dans la vision
 seulement, demande-lui si le plateau de l'imprimante est vide, puis print_send. Suis avec
 printer_status. Si status vaut « running », rappelle fabrication_status. Tant que l'imprimante
 s'appelle « simulated », dis clairement que rien n'est réellement imprimé.
+
+File d'impression : print_queue(add="889-1-radar-truck") y met les plateaux qui restent à
+imprimer, et dit pour chacun ce qui manque, l'ABS à racheter et ce qu'il reste pour finir chaque
+set. La file ne lance rien : chaque plateau se valide, puis se lance un par un.
+
+Calibration (« les briques serrent trop ») : calibration_start("M1", color="rouge") prépare une
+plaque d'éprouvettes gravées, à valider et imprimer comme un plateau. Alexandre essaie chacune
+avec une vraie LEGO et te dicte ses notes : calibration_rate les enregistre et recalcule les
+réglages. Ne devine jamais une note. calibration_apply met les réglages en service, seulement
+s'il confirme avoir vraiment imprimé et essayé ces éprouvettes. Ordre conseillé : M1, M1 fine, M4,
+puis M2 (Technic) et M3 (clips, barres, retrait) selon ses besoins.
 
 Sauvegarde : backup_create met tous les projets dans un fichier zip.
 
@@ -247,7 +260,9 @@ def part_build(part: str, nominal: bool = False, filament: str = "abs_generic") 
 
 @tool
 def calibration_generate(model: str = "M1", filament: str = "abs_generic") -> dict[str, Any]:
-    """Génère une plaque d'éprouvettes de calibration (M1, M2 ou M3).
+    """Fichiers d'une plaque d'éprouvettes (M1 à M4), pour l'imprimer soi-même.
+
+    Pour la calibration notée, avec plateau découpé et réglages corrigés : calibration_start.
 
     Écrit STL, 3MF par plateau, manifeste et fiche de mesures dans
     ``projects/calibration/<modèle>/``. N'imprime rien.
@@ -1156,6 +1171,165 @@ def inventory_update(
             resolve_color(color, root).name: round(grams)
             for color, grams in sorted(filament_stock(store).items())
         },
+    }
+
+
+def _run_summary(report: dict[str, Any]) -> dict[str, Any]:
+    """Une plaque de calibration, sans le détail de chaque éprouvette."""
+    unrated = [
+        c["code"]
+        for s in report["series"]
+        for c in s["coupons"]
+        if c["feel"] is None and c["length_mm"] is None and c["width_mm"] is None
+    ]
+    return {
+        **{k: report[k] for k in ("project", "version", "model", "color", "fine", "work")},
+        "plates": report["plates"],
+        "printed": report["printed"],
+        "series": [
+            {
+                "series": s["label"],
+                "codes": f"{s['coupons'][0]['code']} à {s['coupons'][-1]['code']}",
+                "how_to_test": s["test"],
+                "rated": f"{s['rated']}/{s['total']}",
+                "result": s["told"],
+            }
+            for s in report["series"]
+        ],
+        "unrated": unrated,
+        "profile": report["profile"],
+        "next": report["next"],
+    }
+
+
+@tool
+def calibration_start(
+    model: Literal["M1", "M2", "M3", "M4"] = "M1",
+    color: str = "gris clair",
+    fine: bool = False,
+) -> dict[str, Any]:
+    """Prépare une plaque d'éprouvettes à noter, avec son plateau découpé. N'imprime rien.
+
+    M1 : tenons, tubes, plots. M2 : Technic. M3 : barres, clips, retrait. M4 : répétabilité.
+    ``color`` : couleur de l'ABS employé, car chaque ABS a son profil. ``fine`` : série au
+    centième de mm autour des réglages trouvés. work.status « running » : appeler
+    calibration_status. Ensuite Alexandre valide le plateau (preview_open, mode="plates").
+    """
+    from brick_factory.calibration import assist
+
+    store = _store()
+    version = assist.start(store, model, color, fine=fine)
+    return _run_summary(assist.describe(store, version))
+
+
+@tool
+def calibration_status(project: str | None = None, version: int | None = None) -> dict[str, Any]:
+    """Plaques de calibration et réglages en service ; avec ``project``, le détail d'une plaque.
+
+    ``project`` : calibration-m1 à calibration-m4 (dernière version par défaut).
+    """
+    from brick_factory.calibration import assist
+
+    store = _store()
+    if project is None:
+        return assist.summary(store)
+    return _run_summary(assist.describe(store, store.version(project, version)))
+
+
+@tool
+def calibration_rate(
+    project: str, ratings: list[Rating], version: int | None = None
+) -> dict[str, Any]:
+    """Enregistre les notes d'Alexandre et recalcule les réglages d'emboîtement.
+
+    [{"code": "S3", "feel": "un_peu_lache"}, {"code": "S5", "feel": "parfait"}]. Une nouvelle
+    note remplace l'ancienne ; une note vide l'efface. Pour les plaques L de M3 : length_mm et
+    width_mm, au pied à coulisse. Seulement ce qu'Alexandre a dit : ne jamais compléter ni
+    deviner. ``result`` dit le réglage trouvé et les éprouvettes à réessayer.
+    """
+    from brick_factory.calibration import assist
+
+    store = _store()
+    return _run_summary(assist.rate(store, store.version(project, version), ratings))
+
+
+@tool
+def calibration_apply(
+    project: str, really_printed: bool, version: int | None = None
+) -> dict[str, Any]:
+    """Met les réglages calculés en service pour les prochains plateaux.
+
+    ``really_printed`` : true seulement si Alexandre vient de confirmer que ces éprouvettes ont
+    été réellement imprimées (pas en simulation) et essayées avec de vraies LEGO. Les plateaux
+    déjà préparés gardent leurs anciens réglages : refaire fabrication_plan.
+    """
+    from brick_factory.calibration import assist
+
+    store = _store()
+    target = store.version(project, version)
+    return _run_summary(assist.apply(store, target, really_printed=really_printed))
+
+
+@tool
+def print_queue(
+    add: str | None = None,
+    version: int | None = None,
+    plates: list[int] | None = None,
+    remove: list[int] | None = None,
+    order: list[int] | None = None,
+    group_by_color: bool = False,
+) -> dict[str, Any]:
+    """File d'impression, ABS manquant et plateaux restants par set. Ne lance aucune impression.
+
+    ``add`` : projet dont ajouter les plateaux pas encore imprimés, ou seulement ``plates``.
+    ``remove`` et ``order`` : identifiants (id) de la file. ``group_by_color`` : moins de
+    changements de bobine. state d'un plateau : printing, ready (validé), to_approve (Alexandre
+    doit le valider), unsliced (slice_plates), changed (refait : le retirer puis le rajouter).
+    Un plateau prêt se lance avec print_send.
+    """
+    from brick_factory.fabrication.build import duration
+    from brick_factory.project.queue import PrintQueue, overview
+
+    store = _store()
+    queue = PrintQueue(store)
+    if add is not None:
+        queue.add(add, version, plates or ())
+    if remove:
+        queue.remove(remove)
+    if order:
+        queue.reorder(order)
+    if group_by_color:
+        queue.group_by_color()
+    state = overview(store)
+    shown = ("id", "project", "version", "plate", "color", "grams", "state", "failed")
+    return {
+        "printer": state["printer"]["state"],
+        "adapter": state["printer"]["adapter"],
+        "queue_count": len(state["queue"]),
+        "queue": [
+            {
+                **{key: line[key] for key in shown},
+                "duration": duration(line["seconds"]) if line["seconds"] else None,
+            }
+            for line in state["queue"][:40]
+        ],
+        "queue_duration": duration(state["queue_seconds"]) if state["queue"] else None,
+        "filament_missing_g": {
+            line["color"]: line["missing_queue"]
+            for line in state["filament"]
+            if line["missing_queue"]
+        },
+        "projects_unfinished": [
+            {
+                "project": one["project"],
+                "plates_done": f"{one['done']}/{one['plates']}",
+                "plates_left": [p["number"] for p in one["left"]][:40],
+                "grams_left": one["grams_left"],
+                "made_before_last_calibration": one["outdated"],
+            }
+            for one in state["projects"]
+            if one["left"]
+        ],
     }
 
 

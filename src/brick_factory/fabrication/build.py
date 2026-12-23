@@ -17,7 +17,7 @@ import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from brick_factory import __version__
 from brick_factory.config import REPO_ROOT
@@ -35,7 +35,13 @@ from brick_factory.project.hashing import file_sha256
 from brick_factory.project.store import Store, Version, slugify
 from brick_factory.sources.ldraw_geometry import LDrawLibrary
 
+if TYPE_CHECKING:
+    from brick_factory.geometry.fabrication import CalibrationProfile
+
 PLAN_FILE = "plan.json"
+COUPONS_FILE = "calibration.json"
+"""Présent dans la version d'une plaque de calibration."""
+NO_CALIBRATION = "aucun"
 PARTS_FILE = "liste-pieces.csv"
 PROGRESS_FILE = "progress.json"
 LOG_FILE = "fabrication.log"
@@ -95,13 +101,13 @@ def make(
     printer = load_printer(options.printer)
     if library is not None and model.embedded:
         library = OverlayLibrary(library, model.embedded)
-    calibration = None
-    if options.calibration is not None:
-        name = Path(options.calibration).name.removesuffix(".toml")
-        calibration = store.settings.profiles_dir / "calibrations" / f"{name}.toml"
-        if not calibration.is_file():
-            raise BrickFactoryError(f"profil calibré inconnu : {name}")
-    fab = resolve(filament=options.filament, calibration=calibration)
+    if is_coupons(store, version):
+        raise BrickFactoryError(
+            "plaque de calibration : ses plateaux se préparent avec calibration_start"
+        )
+    profile = calibration_for(store, options)
+    options = options.model_copy(update={"calibration": profile.id if profile else NO_CALIBRATION})
+    fab = profile.fabrication if profile else resolve(filament=options.filament)
     meshes = PartMeshes(store.settings, fab, library, model.embedded)
     bed = printer.build_volume_mm
     plates, skipped, taken = make_plates(
@@ -131,12 +137,13 @@ def make(
         options=options,
         plates=plates,
         skipped=skipped,
-        warnings=_advice(plates, fab.source),
+        warnings=_advice(plates, profile),
         from_stock=taken,
+        fabrication=fab,
         app=__version__,
     )
     _write_parts(plan, target / PARTS_FILE)
-    _save(store, version, plan)
+    save(store, version, plan)
     return plan
 
 
@@ -171,7 +178,7 @@ def slice_all(
             )  # fmt: skip
         except BrickFactoryError as error:
             plate.error = str(error)  # les autres plateaux continuent
-        _save(store, version, plan)
+        save(store, version, plan)
     if progress:
         progress("découpe", len(todo), len(todo))
     return plan
@@ -198,10 +205,36 @@ def _notice_order(store: Store, version: Version, count: int) -> list[int] | Non
     return ranks
 
 
-def _advice(plates: list[Plate], source: str) -> list[str]:
+def is_coupons(store: Store, version: Version) -> bool:
+    """Cette version est une plaque d'éprouvettes (voir ``calibration/assist.py``)."""
+    return bool(store.load_files(version, [COUPONS_FILE]))
+
+
+def calibration_for(store: Store, options: Options) -> CalibrationProfile | None:
+    """Profil calibré demandé, sinon celui en service. ``None`` : réglages de départ."""
+    from brick_factory.geometry.fabrication import load_calibration
+
+    if options.calibration == NO_CALIBRATION:
+        return None
+    asked = options.calibration or store.active_calibration()
+    if asked is None:
+        return None
+    name = Path(asked).name.removesuffix(".toml")
+    path = store.settings.profiles_dir / "calibrations" / f"{name}.toml"
+    if not path.is_file():
+        raise BrickFactoryError(f"profil calibré inconnu : {name}")
+    return load_calibration(path)
+
+
+def _advice(plates: list[Plate], profile: CalibrationProfile | None) -> list[str]:
     found = []
-    if source.startswith("filament:"):
+    if profile is None:
         found.append("réglages d'emboîtement de départ, pas encore calibrés : imprimer d'abord M1")
+    elif others := sorted({p.color_name for p in plates} - {profile.color}):
+        found.append(
+            f"emboîtement calibré avec l'ABS {profile.color} : essayer une pièce avant de "
+            f"tout imprimer en {', '.join(others)}"
+        )
     clear = sorted({p.color_name for p in plates if "transparent" in p.color_name.lower()})
     if clear:
         found.append(f"couleurs transparentes ({', '.join(clear)}) : prévoir un ABS translucide")
@@ -230,14 +263,14 @@ def _write_parts(plan: FabricationPlan, path: Path) -> None:
             writer.writerow([lost.part, lost.name, lost.color, 0, 0, f"écartée : {lost.reason}"])
 
 
-def _write(path: Path, text: str) -> None:
+def write_text(path: Path, text: str) -> None:
     draft = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     draft.write_text(text, encoding="utf-8")
     draft.replace(path)
 
 
-def _save(store: Store, version: Version, plan: FabricationPlan) -> None:
-    _write(folder(store, version) / PLAN_FILE, plan.model_dump_json(indent=1))
+def save(store: Store, version: Version, plan: FabricationPlan) -> None:
+    write_text(folder(store, version) / PLAN_FILE, plan.model_dump_json(indent=1))
 
 
 # --- Résumés -------------------------------------------------------------------------
@@ -333,7 +366,7 @@ def start(
 ) -> None:
     """Lance le calcul (``options``) ou la découpe (``slice_plates``, vide = tous)."""
     check_ready(store, version)
-    if (state := _state(store, version)) and state["status"] == "running":
+    if (state := work_state(store, version)) and state["status"] == "running":
         raise BrickFactoryError("un calcul est déjà en cours pour cette version")
     command = [
         sys.executable, "-m", "brick_factory", "plates", version.project_id,
@@ -365,10 +398,10 @@ def track(store: Store, version: Version, **state: Any) -> None:
     """Note l'avancement : ``pid``, puis ``stage``, ``done``, ``total``, ou ``error``."""
     path = folder(store, version) / PROGRESS_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    _write(path, json.dumps(state, ensure_ascii=False))
+    write_text(path, json.dumps(state, ensure_ascii=False))
 
 
-def _state(store: Store, version: Version) -> dict[str, Any] | None:
+def work_state(store: Store, version: Version) -> dict[str, Any] | None:
     try:
         text = (folder(store, version) / PROGRESS_FILE).read_text(encoding="utf-8")
         state: dict[str, Any] = json.loads(text)
@@ -388,7 +421,7 @@ def status(store: Store, version: Version, wait_s: float = 0.0) -> dict[str, Any
     """État du plan ; attend la fin du calcul au plus ``wait_s`` secondes."""
     deadline = time.monotonic() + wait_s
     while True:
-        state = _state(store, version)
+        state = work_state(store, version)
         if state is None or state["status"] != "running" or time.monotonic() >= deadline:
             break
         time.sleep(0.3)
