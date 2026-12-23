@@ -69,9 +69,29 @@ def _use(tool: str, **arguments: Any) -> dict[str, Any]:
     return json.loads(result.content[0].text)  # type: ignore[union-attr, no-any-return]
 
 
-def test_no_tool_can_approve_or_print() -> None:
-    tools = {tool.name for tool in asyncio.run(mcp.list_tools())}
-    assert not {t for t in tools if "approve" in t or "valid" in t or "print" in t}
+def test_no_tool_can_approve_nor_receive_the_code() -> None:
+    tools = asyncio.run(mcp.list_tools())
+    assert not {t.name for t in tools if "approve" in t.name or "valid" in t.name}
+    secrets = {"code", "secret", "token", "password", "jeton", "approval", "sha256"}
+    for tool in tools:
+        assert not secrets & set(tool.input_schema.get("properties", {})), tool.name
+    send = next(t for t in tools if t.name == "print_send")
+    assert set(send.input_schema["properties"]) == {"project", "plate", "bed_is_clear", "version"}
+
+
+def test_print_tools(settings: Settings) -> None:
+    _use("project_create", name="Tour")
+    _use("model_build", project="tour", bricks=[{"part": "brick_2x4", "color": "rouge"}])
+    assert _use("fabrication_status", project="tour")["status"] == "none"
+    with pytest.raises(ToolError, match="fabrication_plan"):
+        asyncio.run(
+            mcp.call_tool("print_send", {"project": "tour", "plate": 1, "bed_is_clear": True})
+        )
+    assert _use("printer_status")["state"] == "idle"
+    line = {"part": "brick_2x4", "color": "rouge", "quantity": 12}
+    stock = _use("inventory_update", parts=[line], filaments=[{"color": "rouge", "quantity": 850}])
+    assert stock["parts"] == [{"part": "3001", "color": "rouge", "quantity": 12}]
+    assert stock["filaments_g"] == {"rouge": 850}
 
 
 def test_project_workflow(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -66,6 +66,13 @@ class Settings(BaseSettings):
 
     printer_adapter: str = "simulated"
     """Adaptateur d'imprimante : ``simulated`` tant que la X2D n'est pas là."""
+    simulated_speed: float = Field(default=600.0, gt=0)
+    """Vitesse de l'imprimante simulée : 600 = dix heures en une minute."""
+
+    @property
+    def approval_key_file(self) -> Path:
+        """Clé des validations d'impression, enfermée par le code d'Alexandre."""
+        return self.data_dir / "approval_key.json"
 
     def ensure_dirs(self) -> None:
         for path in (self.data_dir, self.cache_dir, self.projects_dir):

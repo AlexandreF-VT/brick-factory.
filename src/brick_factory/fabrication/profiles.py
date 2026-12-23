@@ -5,7 +5,7 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from brick_factory.config import get_settings
 
@@ -16,6 +16,23 @@ class BuildVolume(BaseModel):
     z: float
 
 
+class PrinterSlicer(BaseModel):
+    """Profils du logiciel de découpe à employer pour cette machine."""
+
+    machine: str = ""
+    bed_type: str = ""
+    process: dict[str, str] = Field(default_factory=dict)
+    """Hauteur de couche (« 0.12 ») → nom du profil d'impression."""
+
+
+class FilamentSlicer(BaseModel):
+    """Profil du filament, et réglages à changer dans les profils du logiciel."""
+
+    preset: str = ""
+    process: dict[str, str | int | float] = Field(default_factory=dict)
+    filament: dict[str, str | int | float] = Field(default_factory=dict)
+
+
 class PrinterProfile(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -23,6 +40,7 @@ class PrinterProfile(BaseModel):
     name: str
     status: str
     build_volume_mm: BuildVolume
+    slicer: PrinterSlicer = Field(default_factory=PrinterSlicer)
 
 
 class FilamentTemperatures(BaseModel):
@@ -45,6 +63,8 @@ class FilamentProfile(BaseModel):
     status: str
     temperatures_c: FilamentTemperatures
     shrinkage: Shrinkage
+    density_g_cm3: float = 1.04
+    slicer: FilamentSlicer = Field(default_factory=FilamentSlicer)
 
 
 def _load(path: Path) -> dict[str, object]:

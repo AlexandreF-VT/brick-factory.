@@ -22,9 +22,9 @@ Tout tourne sur le Mac : les calculs lourds ne consomment pas de tokens.
 2. **LDraw comme format pivot** entre les sources, le moteur, la notice et la visionneuse.
 3. **Reprise de l'open source derrière de petites interfaces** (`THIRD_PARTY.md`) :
    bibliothèques Python importées, gros programmes appelés en ligne de commande.
-4. **Garde-fou d'impression** : un jeton de validation, créé seulement par une
-   action d'Alexandre, est lié à l'empreinte des fichiers (`project/hashing.py`).
-   L'imprimante (`printer/`) refuse de démarrer sans jeton.
+4. **Garde-fou d'impression** : une validation signée avec le code d'Alexandre
+   (`project/signing.py`), liée à l'empreinte du plateau découpé, à l'imprimante, à une
+   seule impression et à 24 h. L'imprimante (`printer/`) la contrôle elle-même.
 5. **Imprimante derrière des adaptateurs** : `simulated` maintenant, LAN X2D
    (MQTT 8883 + FTPS 990, mode développeur) en H1, Bambu Connect en repli.
 
@@ -60,13 +60,10 @@ Claude redémarre ; elle est remplacée quand le **numéro de version** du paque
 
 Une version est un dossier `projects/<projet>/versions/vNNN/` qu'on ne modifie
 jamais. Sa validation est liée à l'empreinte des fichiers, dure 24 h et ne vaut
-que pour son usage : `model` aujourd'hui, `print` en P6.
+que pour son usage. Celles des impressions sont à part (voir P6).
 
-**Limite du garde-fou.** Aucun outil MCP ne valide, et le jeton n'est jamais
-montré à Claude. Mais un programme lancé sur le Mac avec tes droits (par
-exemple Claude Code autorisé à exécuter des commandes) pourrait appeler l'API
-locale. La règle de `CLAUDE.md` l'interdit ; ce n'est pas un verrou technique.
-À traiter avant P6/H1, quand une validation pourra lancer une impression.
+La validation d'un modèle n'est qu'un accord noté : un programme lancé sur le Mac avec
+tes droits pourrait appeler la route locale. Elle ne permet donc pas d'imprimer.
 
 ## Ce qu'ajoute P3
 
@@ -128,15 +125,45 @@ Une notice vit dans `projects/<projet>/notices/vNNN/`, hors de la version : la r
 change pas l'empreinte, ni la validation. Le serveur MCP la calcule dans un programme à part
 (`bf notice`), qui note son avancement dans `progress.json`.
 
+## Ce qu'ajoute P6
+
+| Élément | Fichier |
+|---|---|
+| Sens d'impression et besoin de supports | `fabrication/orientation.py` |
+| Maillages imprimables, gardés en cache | `fabrication/meshes.py` |
+| Répartition par couleur, rechanges, stock | `fabrication/planning.py` |
+| Plateau 3MF, écrit et relu | `fabrication/plate_file.py` |
+| Profils de Bambu Studio mis à plat, plus nos réglages | `fabrication/presets.py`, `profiles/` |
+| Découpe et lecture du rapport | `fabrication/slicing.py` |
+| Fichiers, travail en arrière-plan, résumés | `fabrication/build.py`, `bf plates` |
+| Clé des validations, enfermée par le code | `project/signing.py` |
+| Validations, envois, historique, stock | `project/prints.py`, `bf printer` |
+| Interface commune, imprimante simulée, place de la X2D | `printer/` |
+
+Un plan vit dans `projects/<projet>/fabrication/vNNN/`, hors de la version. Le refaire
+efface la découpe : les validations données avant ne correspondent plus à rien.
+
+**Le verrou.** Valider une impression demande un code que seul Alexandre connaît. Il ouvre
+une clé privée Ed25519 (scrypt, puis AES-GCM) qui signe la validation ; la clé publique la
+contrôle. Un programme du Mac peut donc lire une validation, pas en fabriquer une, ni en
+appelant l'API ni en écrivant dans la base. Cinq codes faux bloquent les essais 5 minutes.
+Chaque refus est noté dans la table `events`.
+
+**Ce qu'il ne couvre pas.** Un programme lancé avec les droits d'Alexandre pourrait
+remplacer le fichier de clé par le sien, modifier Brick Factory, ou lire ce qui est tapé au
+clavier. Dans le premier cas, les anciennes validations deviennent invalides et la
+visionneuse affiche une autre date de choix du code. En H1, le code d'accès de la X2D
+pourra être enfermé par le même code : sans lui, aucun programme ne pourra parler à la
+vraie imprimante.
+
 ## Outils MCP
 
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
 `part_build`, `calibration_generate`, `project_create/open/list`, `model_build`,
 `preview_open`, `approval_status`, `set_search`, `set_import`, `model_generate`,
 `model_check`, `model_edit`, `set_instructions`, `instructions_build`,
-`instructions_status`.
+`instructions_status`, `fabrication_plan`, `slice_plates`, `fabrication_status`,
+`print_send`, `printer_status`, `inventory_update`.
 
-Prévus (plan v3, section 5.1) : `source_from_photos`,
-`bom_export`, `fabrication_plan`,
-`slice_plates`, `print_send`, `printer_status`,
-`calibration_record`, `inventory_update`.
+Prévus (plan v3, section 5.1) : `source_from_photos`, `calibration_record`.
+La liste de pièces (`bom_export`) est écrite avec les plateaux : `liste-pieces.csv`.

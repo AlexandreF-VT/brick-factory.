@@ -8,11 +8,12 @@ docstrings et messages utilisateur en français.
 
 ## Règles qui ne se discutent pas
 
-- **Aucune impression sans validation explicite d'Alexandre.** `print_send` exige un
-  jeton créé uniquement par son action (visionneuse ou « OK » explicite), lié à
-  l'empreinte des fichiers (`project/hashing.py`). Aucun outil MCP ne crée de jeton.
+- **Aucune impression sans validation explicite d'Alexandre.** `print_send` exige une
+  validation signée avec son code, tapé par lui dans la visionneuse, et liée à l'empreinte
+  du plateau découpé (`project/signing.py`, `project/prints.py`). Aucun outil MCP ne crée
+  de validation ni ne reçoit le code. Ne jamais lui demander son code.
 - **Ne jamais valider à la place d'Alexandre**, même pour un essai sur ses projets : ni
-  `Store.approve`, ni la route `/approval`, ni un clic automatisé. Les tests utilisent
+  `Store.approve`, ni `PrintDesk.approve`, ni les routes `/approval`, ni un clic automatisé. Les tests utilisent
   un dossier temporaire.
 - Pas d'extraction de clé Bambu ni de contournement de l'autorisation officielle :
   mode LAN + développeur ou Bambu Connect uniquement.

@@ -2,12 +2,12 @@
 
 Outils livrés : diagnostic, pièces, calibration, projets et versions, affichage
 dans la visionneuse, lecture des validations, import de sets existants, décomposition
-d'une forme en briques, contrôle et modification d'un modèle, notice de montage. Les autres
-outils du plan (section 5.1 : slice_plates, print_send…) arrivent à partir de P6.
+d'une forme en briques, contrôle et modification d'un modèle, notice de montage, plateaux,
+découpe, impression d'un plateau validé, stock.
 
 Règles pour tous les outils :
 - renvoyer un résumé court (chiffres, avertissements, lien), jamais de gros fichiers ;
-- aucun outil ne peut créer de jeton de validation d'impression.
+- aucun outil ne peut créer une validation d'impression, ni recevoir le code d'Alexandre.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import BaseModel, Field
 
 from brick_factory import __version__, doctor
 from brick_factory.config import REPO_ROOT, get_settings
@@ -73,10 +74,27 @@ feuillette en 3D avec preview_open(project, mode="instructions", step="12"). S'i
 étape confuse, rappelle instructions_build avec adjustments (couper, réunir, tourner) : les
 autres étapes ne changent pas, mais leurs numéros peuvent se décaler.
 
-Validation : seul Alexandre valide, avec le bouton de la visionneuse. Ne valide jamais
-à sa place, par aucun moyen ; lis l'état avec approval_status.
-Aucune impression ne part sans validation explicite d'Alexandre.
+Imprimer : fabrication_plan range les pièces, une couleur par plateau ; slice_plates découpe
+avec Bambu Studio et donne durée et poids ; preview_open(project, mode="plates", plate=1)
+montre le plateau. Alexandre valide chaque plateau avec son code, dans la visionneuse. Ensuite
+seulement, demande-lui si le plateau de l'imprimante est vide, puis print_send. Suis avec
+printer_status. Si status vaut « running », rappelle fabrication_status. Tant que l'imprimante
+s'appelle « simulated », dis clairement que rien n'est réellement imprimé.
+
+Validation : seul Alexandre valide, dans la visionneuse. Ne valide jamais à sa place, par
+aucun moyen ; lis l'état avec approval_status ou fabrication_status. Ne lui demande jamais son
+code de validation et, s'il l'écrit dans la conversation, ne l'utilise pas : dis-lui d'en
+changer. Aucune impression ne part sans validation explicite d'Alexandre.
 """
+
+
+class StockLine(BaseModel):
+    """Quantité comptée : pièces d'un type, ou grammes de filament."""
+
+    part: str | None = Field(None, description="Numéro LDraw ou identifiant (pièces)")
+    color: str | int = Field(description="Nom français ou code LDraw")
+    quantity: float = Field(ge=0)
+
 
 mcp = MCPServer(
     name="brick-factory",
@@ -717,8 +735,9 @@ def preview_open(
     color: str = "rouge",
     project: str | None = None,
     version: int | None = None,
-    mode: Literal["model", "exploded", "defects", "instructions"] = "model",
+    mode: Literal["model", "exploded", "defects", "instructions", "plates"] = "model",
     step: str | None = None,
+    plate: int = 1,
 ) -> dict[str, Any]:
     """Montre une pièce ou un projet dans la visionneuse 3D, et ouvre le navigateur si besoin.
 
@@ -726,7 +745,8 @@ def preview_open(
     code LDraw), soit ``project`` avec ``version`` (la dernière par défaut).
     ``mode="exploded"`` écarte les pièces ; ``mode="defects"`` met en avant celles que
     model_check signale ; ``mode="instructions"`` feuillette la notice, à l'étape ``step``
-    (« 12 », ou « A3 » dans le sous-ensemble A).
+    (« 12 », ou « A3 » dans le sous-ensemble A) ; ``mode="plates"`` montre le plateau
+    d'impression ``plate``, avec sa durée et sa validation.
     """
     from brick_factory.api.launcher import show
     from brick_factory.parts.colors import resolve_color
@@ -735,6 +755,7 @@ def preview_open(
     if (part is None) == (project is None):
         raise BrickFactoryError("donner soit part, soit project")
     store = _store()
+    view: dict[str, Any]
     if part is not None:
         library = _library()
         found = resolve_part(part, library)
@@ -752,6 +773,11 @@ def preview_open(
             if plan is None or notices.load(store, target) is None:
                 raise BrickFactoryError("pas encore de notice : appeler instructions_build")
             view["step"] = plan.label(*(plan.find(step) if step else plan.flow[0]))
+        if mode == "plates":
+            from brick_factory.fabrication import build as fabrication
+
+            view["plate"] = fabrication.require(store, target).plate(plate).number
+            shown["showing"] += f", plateau {plate}"
     opened = show(get_settings())
     store.set_view(**view, mode=mode)
     return {**shown, **opened}
@@ -762,7 +788,8 @@ def approval_status(project: str, version: int | None = None) -> dict[str, Any]:
     """Lit la validation faite par Alexandre dans la visionneuse (lecture seule).
 
     status : none (pas validé), valid, expired, revoked, modified (fichiers changés
-    depuis). Une validation de modèle n'autorise pas une impression.
+    depuis). Une validation de modèle n'autorise pas une impression : celles des plateaux
+    sont dans fabrication_status.
     """
     store = _store()
     target = store.version(project, version)
@@ -775,6 +802,185 @@ def approval_status(project: str, version: int | None = None) -> dict[str, Any]:
         "status": status.status,
         "approved_at": status.approved_at,
         "expires_at": status.expires_at,
+    }
+
+
+# --- Fabrication (P6) --------------------------------------------------------------------
+
+
+def _fabrication_status(store: Any, target: Any) -> dict[str, Any]:
+    from brick_factory.fabrication import build as fabrication
+
+    return fabrication.status(store, target, wait_s=_NOTICE_WAIT_S)
+
+
+@tool
+def fabrication_plan(
+    project: str,
+    version: int | None = None,
+    layer_height: float = 0.12,
+    spares: bool = True,
+    use_stock: bool = False,
+    max_pieces: int | None = None,
+    calibration: str | None = None,
+) -> dict[str, Any]:
+    """Range les pièces d'un projet sur des plateaux : une couleur par plateau. N'imprime rien.
+
+    Les plateaux suivent l'ordre de la notice : le premier sert aux premières étapes.
+    ``spares`` : 5 % de petites pièces en plus. ``use_stock`` : ne pas réimprimer ce que
+    inventory_update a compté. ``max_pieces`` : pièces par plateau, au plus (utile pour un
+    premier essai). ``layer_height`` : 0.08, 0.12, 0.16 ou 0.20 mm. ``calibration`` : profil
+    calibré. Refaire un plan efface la découpe et les validations. ``not_printable`` : pièces
+    écartées, à dire à Alexandre. Poids estimés tant que slice_plates n'est pas passé.
+    """
+    from brick_factory.fabrication import build as fabrication
+    from brick_factory.fabrication.planning import Options
+    from brick_factory.fabrication.presets import process_name
+
+    store = _store()
+    target = store.version(project, version)
+    process_name(load_printer("bambu_x2d"), layer_height)  # refus immédiat si non prévue
+    options = Options(
+        layer_height=layer_height,
+        spares=spares,
+        use_stock=use_stock,
+        max_pieces=max_pieces,
+        calibration=calibration,
+    )
+    fabrication.start(store, target, options=options)
+    return _fabrication_status(store, target)
+
+
+@tool
+def slice_plates(
+    project: str, version: int | None = None, plates: list[int] | None = None
+) -> dict[str, Any]:
+    """Découpe les plateaux avec Bambu Studio : durée, grammes, avertissements. N'imprime rien.
+
+    ``plates`` : numéros à découper ; sans rien, tous ceux qui ne le sont pas encore.
+    status « running » : la découpe continue, appeler fabrication_status.
+    """
+    from brick_factory.fabrication import build as fabrication
+
+    store = _store()
+    target = store.version(project, version)
+    if fabrication.status(store, target)["status"] != "running":
+        fabrication.start(store, target, slice_plates=plates)
+    return _fabrication_status(store, target)
+
+
+@tool
+def fabrication_status(project: str, version: int | None = None) -> dict[str, Any]:
+    """Plateaux d'un projet : pièces, durée, poids, validation, impressions faites.
+
+    status : none, running, ready ou failed. ``approval`` d'un plateau : none, valid, used
+    (a déjà servi), expired, revoked, modified, ou forged (validation que le code
+    d'Alexandre n'a pas signée : le lui dire).
+    """
+    store = _store()
+    return _fabrication_status(store, store.version(project, version))
+
+
+@tool
+def print_send(
+    project: str, plate: int, bed_is_clear: bool, version: int | None = None
+) -> dict[str, Any]:
+    """Imprime un plateau qu'Alexandre a validé avec son code dans la visionneuse.
+
+    Refusé sans validation en cours. Une validation sert une seule fois.
+    ``bed_is_clear`` : true seulement si Alexandre vient de dire que le plateau de
+    l'imprimante est vide ; sinon, le lui demander.
+    """
+    from brick_factory.fabrication import build as fabrication
+    from brick_factory.project.prints import PrintDesk
+
+    store = _store()
+    plan = fabrication.require(store, store.version(project, version))
+    sent = PrintDesk(store).send(plan, plate, bed_is_clear)
+    result = {
+        "status": "started",
+        "job": sent["job"],
+        "printer": sent["printer"],
+        "duration": fabrication.duration(sent["seconds"]),
+        "next": "printer_status",
+    }
+    if sent["printer"] == "simulated":
+        result["note"] = "imprimante simulée, en accéléré : rien n'est réellement imprimé"
+    return result
+
+
+@tool
+def printer_status(stop: bool = False) -> dict[str, Any]:
+    """État de l'imprimante : progression, températures, erreurs, dernières impressions.
+
+    state : idle, preparing (chauffe), printing, paused, finished (pièces encore sur le
+    plateau), error ou offline. ``stop=true`` arrête l'impression en cours, sans retour
+    possible : seulement si Alexandre le demande.
+    """
+    from brick_factory.fabrication.build import duration
+    from brick_factory.project.prints import PrintDesk
+
+    desk = PrintDesk(_store())
+    if stop:
+        desk.stop()
+    status = desk.sync()
+    result: dict[str, Any] = {
+        "state": status.state.value,
+        "printer": status.adapter,
+        "job": status.job,
+        "progress": f"{status.progress:.0%}",
+        "temperatures_c": {
+            "nozzle": status.nozzle_temp_c,
+            "bed": status.bed_temp_c,
+            "chamber": status.chamber_temp_c,
+        },
+        "history": desk.history(),
+    }
+    if status.remaining_s:
+        result["remaining"] = duration(status.remaining_s)
+    if status.errors:
+        result["errors"] = status.errors
+    return result
+
+
+@tool
+def inventory_update(
+    parts: list[StockLine] | None = None, filaments: list[StockLine] | None = None
+) -> dict[str, Any]:
+    """Fixe le stock compté par Alexandre, et le renvoie. Sans rien : le montre.
+
+    ``parts`` : [{"part": "3001", "color": "rouge", "quantity": 12}] ; ``filaments`` :
+    [{"color": "rouge", "quantity": 850}], en grammes. La quantité remplace l'ancienne.
+    Une impression réelle réussie met le stock à jour toute seule ; une simulée n'y touche
+    pas.
+    """
+    from brick_factory.parts.colors import resolve_color
+    from brick_factory.parts.placement import resolve_part
+    from brick_factory.project.prints import filament_stock, set_stock, stock_of
+
+    store, library = _store(), _library()
+    root = library.root if library else None
+    lines = []
+    for line in parts or []:
+        if line.part is None:
+            raise BrickFactoryError("donner part pour chaque ligne de parts")
+        found = resolve_part(line.part, library)
+        lines.append(("part", found.ldraw_id, resolve_color(line.color, root).code, line.quantity))
+    for line in filaments or []:
+        lines.append(("filament", "", resolve_color(line.color, root).code, line.quantity))
+    for kind, part, color, quantity in lines:
+        set_stock(store, kind, part, color, quantity)
+    pieces = sorted(stock_of(store).items())
+    return {
+        "parts_count": sum(count for _, count in pieces),
+        "parts": [
+            {"part": part, "color": resolve_color(color, root).name, "quantity": count}
+            for (part, color), count in pieces[:50]
+        ],
+        "filaments_g": {
+            resolve_color(color, root).name: round(grams)
+            for color, grams in sorted(filament_stock(store).items())
+        },
     }
 
 

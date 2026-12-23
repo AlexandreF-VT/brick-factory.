@@ -41,6 +41,27 @@ function changeApproval(model, method, body) {
 export const approve = (model) => changeApproval(model, "POST", { digest: model.digest });
 export const revoke = (model) => changeApproval(model, "DELETE");
 
+// Plateaux d'impression. Le code part vers le moteur local, et n'est gardé nulle part.
+const plateUrl = (model, plate) =>
+  `/api/projects/${encodeURIComponent(model.project)}/versions/${model.version}/plates` +
+  (plate ? `/${plate}` : "");
+
+const send = (url, method, body) =>
+  request(url, {
+    method,
+    headers: { "Content-Type": "application/json", "X-Brick-Factory": "viewer" },
+    body: body && JSON.stringify(body),
+  });
+
+export const loadPlates = (model) => request(plateUrl(model));
+export const loadPlate = (model, plate) => request(plateUrl(model, plate));
+export const loadPrinter = () => request("/api/printer");
+export const createCode = (code) => send("/api/approval-code", "POST", { code });
+export const approvePlate = (model, plate, code) =>
+  send(`${plateUrl(model, plate.number)}/approval`, "POST", { sha256: plate.sha256, code });
+export const revokePlate = (model, plate) =>
+  send(`${plateUrl(model, plate.number)}/approval`, "DELETE");
+
 // Suit la vue choisie par Claude. EventSource se reconnecte tout seul.
 export function followView(onView, onConnection) {
   const source = new EventSource("/api/events");
