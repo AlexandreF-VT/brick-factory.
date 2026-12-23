@@ -1,7 +1,7 @@
 {
   "name": "brick-factory-desktop",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "App Mac de Brick Factory (Tauri).",
   "scripts": {
     "build": "tauri build --bundles app",
