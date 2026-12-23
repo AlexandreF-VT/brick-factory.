@@ -369,7 +369,7 @@ class Store:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT value FROM state WHERE key = 'view'").fetchone()
             rev = (json.loads(row["value"])["rev"] if row else 0) + 1
-            view = {"rev": rev, "kind": kind, **fields}
+            view = {"rev": rev, "at": _iso(_now()), "kind": kind, **fields}
             db.execute(
                 "INSERT INTO state VALUES ('view', ?) "
                 "ON CONFLICT (key) DO UPDATE SET value = excluded.value",

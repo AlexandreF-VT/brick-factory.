@@ -1,0 +1,88 @@
+.journey {
+  max-width: 52rem;
+  gap: 1.5rem;
+}
+.title {
+  justify-content: space-between;
+}
+.steps-list {
+  display: grid;
+  gap: 0.75rem;
+}
+/* Comme sur le papier : le gros numéro à gauche, le travail à droite. */
+.step {
+  display: grid;
+  grid-template-columns: 3.25rem minmax(0, 1fr);
+  padding: 1rem 1.25rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+.rank {
+  font-size: 2.4rem;
+  line-height: 1;
+  font-weight: 700;
+}
+.step[data-state="todo"] {
+  color: var(--soft);
+}
+.step[data-state="running"],
+.step[data-state="failed"] {
+  background: var(--box);
+  border-color: var(--edge);
+}
+.step[data-state="running"] .rank {
+  color: var(--new);
+}
+.step[data-state="waiting"] {
+  background: var(--panel);
+  border-color: var(--panel-edge);
+}
+.step[data-state="done"] .rank {
+  color: var(--ok);
+}
+.step-body {
+  display: grid;
+  gap: 0.6rem;
+  align-content: start;
+  padding-top: 0.35rem;
+}
+.shot {
+  display: block;
+  max-width: min(100%, 24rem);
+  height: auto;
+}
+.shot.object {
+  background: #fff;
+  border-radius: 6px;
+}
+blockquote {
+  margin: 0;
+  padding: 0.8rem 1rem;
+  white-space: pre-wrap;
+  background: var(--box);
+  border: 1px solid var(--panel-edge);
+  border-radius: 6px;
+  user-select: text;
+}
+.step summary {
+  cursor: pointer;
+}
+.step details[open] {
+  display: grid;
+  gap: 0.75rem;
+}
+.step details .sizes {
+  margin: 0.75rem 0;
+}
+.ending {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1.25rem 1.5rem;
+}
+@media (max-width: 760px) {
+  .ending {
+    grid-template-columns: 1fr;
+  }
+}

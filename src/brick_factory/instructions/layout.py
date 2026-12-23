@@ -1,8 +1,9 @@
 """Mise en page de la notice : quelles étapes sur quelle page, à quelle échelle, et le PDF.
 
-L'échelle est la même du début à la fin d'une section : le modèle grandit parce qu'on y
-ajoute des pièces, jamais parce que l'image change de taille. Les mesures se font avant de
-dessiner ; les images sont ensuite produites page par page.
+L'échelle est la même du début à la fin d'un lot (ou de la notice, quand elle n'en a pas) : le
+modèle grandit parce qu'on y ajoute des pièces, pas parce que l'image change de taille. Elle
+diminue au lot suivant si le modèle l'exige, comme d'un sachet à l'autre chez LEGO. Les mesures
+se font avant de dessiner ; les images sont ensuite produites page par page.
 """
 
 from __future__ import annotations
@@ -148,7 +149,8 @@ class _Writer:
         self._everything: dict[int, list[Item]] = {}
         self._boxes: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
         self._grown: dict[tuple[int, View], tuple[np.ndarray, np.ndarray]] = {}
-        self._scales: dict[int, float] = {}
+        self._scales: dict[tuple[int, int], float] = {}
+        self._lot_of: dict[tuple[int, int], int] = {}
         self.pdf: Any = None
 
     # --- Déroulé ---------------------------------------------------------------
@@ -193,6 +195,7 @@ class _Writer:
 
     def pages(self) -> list[Page]:
         lots = self._lots()
+        self._lot_of = {ref: n for n, flow in enumerate(lots) for ref in flow}
         pages = [Page("cover")]
         for number, flow in enumerate(lots, start=1):
             if len(lots) > 1:
@@ -242,10 +245,11 @@ class _Writer:
         """Place utile d'une page."""
         return self.width - 2 * self.margin, self.height - 2 * self.margin - 12 * self.unit
 
-    def scale(self, section: int) -> float:
-        """Points par LDU, les mêmes pour toute la section."""
-        if section not in self._scales:
-            size = self._largest(section)
+    def scale(self, section: int, step: int) -> float:
+        """Points par LDU, les mêmes pour toutes les étapes d'une section dans un lot."""
+        lot = self._lot_of.get((section, step), 0)
+        if (section, lot) not in self._scales:
+            size = self._largest(section, lot)
             width, height = self._body()
             header, side = 92 * self.unit, 46 * self.unit
             page = min((width - side) / size[0], (height - header) / size[1])
@@ -253,18 +257,23 @@ class _Writer:
             if self.plan.sections[section].letter:
                 quarter = min(((width - self.gap) / 2 - side - 20 * self.unit) / size[0],
                               ((height - self.gap) / 2 - 60 * self.unit) / size[1])  # fmt: skip
-                usual = min((self.scale(s) for s, part in enumerate(self.plan.sections)
-                             if not part.letter), default=_MIN_SCALE)  # fmt: skip
+                usual = min((self.scale(s, k) for s, part in enumerate(self.plan.sections)
+                             if not part.letter for k in self._steps_in(s, lot)),
+                            default=_MIN_SCALE)  # fmt: skip
                 found = min(_MAX_SCALE, max(quarter, min(half, _MIN_SCALE)), usual * 1.6)
             else:
                 found = min(_MAX_SCALE, max(half, min(page, _MIN_SCALE)))
-            self._scales[section] = _step_down(min(found, page))
-        return self._scales[section]
+            self._scales[section, lot] = _step_down(min(found, page))
+        return self._scales[section, lot]
 
-    def _largest(self, section: int) -> tuple[float, float]:
-        """Plus grande image de la section, en LDU."""
-        steps = self.plan.sections[section].steps
-        sizes = [self._box(section, k) for k in range(len(steps))]
+    def _steps_in(self, section: int, lot: int) -> list[int]:
+        """Étapes de cette section qui tombent dans ce lot."""
+        steps = range(len(self.plan.sections[section].steps))
+        return [k for k in steps if self._lot_of.get((section, k), 0) == lot]
+
+    def _largest(self, section: int, lot: int) -> tuple[float, float]:
+        """Plus grande image de la section dans ce lot, en LDU."""
+        sizes = [self._box(section, k) for k in self._steps_in(section, lot)]
         return (
             max(float((high - low)[0]) for low, high in sizes) + 8,
             max(float((high - low)[1]) for low, high in sizes) + 8,
@@ -456,7 +465,7 @@ class _Writer:
         inset = 10 * u if section.letter else 0.0
         width, height = width - 2 * inset, height - 2 * inset
         low, high = self._box(s, k)
-        size = (high - low) * self.scale(s) + 6 * u
+        size = (high - low) * self.scale(s, k) + 6 * u
         entries = self._entries(section, section.steps[k])
         _, box_width, box_height = self._box_layout(entries, width * 0.92)
         number = 46 * u
@@ -529,7 +538,7 @@ class _Writer:
         section = self.plan.sections[s]
         step = section.steps[k]
         # Peu d'échelles différentes : les pièces déjà dessinées resservent.
-        scale = _step_down(self.scale(s) * min(1.0, shrink))
+        scale = _step_down(self.scale(s, k) * min(1.0, shrink))
         dots = scale * DENSITY * SS
         key = (s, step.view, dots)
         items = self.items(s)
@@ -697,7 +706,7 @@ class _Writer:
             self._image(picture, left + (width - 12 * u - w) / 2, bottom - 28 * u - h, PAGE)
             self._text(left + 4 * u, bottom - 14 * u, f"{line.count}×", 12 * u, bold=True)
             if reference:
-                self._text(left + width - 14 * u, bottom - 14 * u, line.ldraw_id[:12], 7 * u,
+                self._text(left + width - 14 * u, bottom - 14 * u, line.ldraw_id[:12], 8 * u,
                            color=SOFT, align="right")  # fmt: skip
 
     def _fitted(self, line: PartLine, width: float, height: float) -> Picture:

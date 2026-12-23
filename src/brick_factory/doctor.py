@@ -49,14 +49,14 @@ PYTHON_LIBS: tuple[tuple[str, str, str], ...] = (
     ("gradio_client", "photo", "P7 photos → 3D"),
 )
 
-#: Programmes externes : (clé de réglage, nom affiché, usage, obligatoire avant la phase).
+#: Programmes externes : (clé de réglage, nom affiché, usage).
 EXTERNAL_TOOLS: tuple[tuple[str, str, str], ...] = (
     ("bambu_studio", "Bambu Studio", "P6 slicing (CLI)"),
     ("orcaslicer", "OrcaSlicer", "P6 slicer de secours"),
-    ("lpub3d", "LPub3D", "P5 mise en page de la notice"),
-    ("leocad", "LeoCAD", "P5 rendus des étapes"),
+    ("lpub3d", "LPub3D", "ouvrir nos fichiers LDraw à étapes"),
+    ("leocad", "LeoCAD", "ouvrir nos fichiers LDraw"),
     ("ldview", "LDView", "P1 conversion LDraw → STL de secours"),
-    ("blender", "Blender", "P5 rendus haute qualité"),
+    ("blender", "Blender", "retoucher un objet 3D à la main"),
 )
 
 
@@ -163,7 +163,8 @@ def _check_tool(key: str, label: str, needed_for: str, settings: Settings) -> Ch
     path = find_tool(key, settings)
     if path is not None:
         return Check(label, "programme", Status.OK, str(path), needed_for)
-    status = Status.OPTIONAL if key in {"orcaslicer", "ldview"} else Status.MISSING
+    # La notice a son propre dessin : seule la découpe a besoin d'un autre programme.
+    status = Status.MISSING if key == "bambu_studio" else Status.OPTIONAL
     return Check(label, "programme", status, "non trouvé", needed_for)
 
 

@@ -303,7 +303,7 @@ wheels = [
 
 [[package]]
 name = "brick-factory"
-version = "1.0.0"
+version = "1.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography", version = "48.0.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
@@ -314,6 +314,7 @@ dependencies = [
     { name = "platformdirs" },
     { name = "pydantic" },
     { name = "pydantic-settings" },
+    { name = "python-multipart" },
     { name = "typer" },
     { name = "uvicorn" },
 ]
@@ -382,6 +383,7 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.11" },
     { name = "pydantic-settings", specifier = ">=2.10" },
     { name = "pyldraw3", marker = "extra == 'ldraw'", specifier = ">=1.7" },
+    { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "rebrickable", marker = "extra == 'ldraw'", specifier = ">=1.1" },
     { name = "reportlab", marker = "extra == 'cad'", specifier = ">=4.4" },
     { name = "scipy", marker = "extra == 'cad'", specifier = ">=1.14" },

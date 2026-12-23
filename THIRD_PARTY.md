@@ -28,6 +28,7 @@ ou dans `scripts/setup_mac.sh`.
 |---|---|---|---|---|
 | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (`mcp` 2.x) | MIT | Tel quel | P2 | installé |
 | [FastAPI](https://github.com/fastapi/fastapi), [Uvicorn](https://github.com/encode/uvicorn) | MIT / BSD-3 | Tel quel | P2 | installé |
+| [python-multipart](https://github.com/Kludex/python-multipart) | Apache-2.0 | Tel quel (envoi des photos et fichiers depuis l'app) | P9 | installé |
 | [Typer](https://github.com/fastapi/typer), [Pydantic](https://github.com/pydantic/pydantic), [platformdirs](https://github.com/tox-dev/platformdirs) | MIT | Tel quel | P0 | installé |
 | [cryptography](https://github.com/pyca/cryptography) | Apache-2.0 / BSD-3 | Tel quel (signature des validations d'impression) | P6 | installé |
 | [CadQuery](https://github.com/CadQuery/cadquery) | Apache-2.0 | Tel quel | P1 | installé (extra `cad`) |
@@ -41,6 +42,7 @@ ou dans `scripts/setup_mac.sh`.
 | [pyldraw3](https://pypi.org/project/pyldraw3/) | GPL-3.0 | Tel quel | P3/P5 | installé (extra `ldraw`) |
 | [rebrickable](https://pypi.org/project/rebrickable/) (hbmartin) | GPL-3.0 | Tel quel (à l'import, on écarte les liens vers des pièces supprimées, qu'elle refuse) | P3 | installé (extra `ldraw`) |
 | [three.js](https://github.com/mrdoob/three.js) + LDrawLoader | MIT | Tel quel | P2 | installé (`viewer/`) |
+| [Rubik](https://fontsource.org/fonts/rubik) (police, Fontsource) | OFL-1.1 | Tel quel | P9 | installé (`viewer/`) |
 | [Vite](https://github.com/vitejs/vite) | MIT | Tel quel | P2 | installé (`viewer/`) |
 | Bibliothèque de pièces [LDraw](https://library.ldraw.org) | CCAL 2.0 / CC BY 2.0 | Tel quel (téléchargée, hors Git) | P1/P3 | `bf setup ldraw` |
 | Modèles de sets de l'[OMR LDraw](https://library.ldraw.org/omr/sets) | CCAL 2.0 / CC BY (selon le fichier) | Tel quel (téléchargés un par un, hors Git, auteur cité dans le projet) | P3 | `bf set import` |

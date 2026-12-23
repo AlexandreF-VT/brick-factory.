@@ -25,6 +25,7 @@ from pydantic import BaseModel, SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from brick_factory import __version__, doctor
+from brick_factory.api.guide import guide_router
 from brick_factory.checks.report import check_version
 from brick_factory.config import Settings, get_settings
 from brick_factory.errors import ApprovalError, BrickFactoryError, NotFoundError
@@ -289,6 +290,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/printer")
     def printer() -> dict[str, Any]:
         return asdict(desk().sync())
+
+    app.include_router(guide_router(settings, store, library, _require_viewer))
 
     if settings.viewer_dist.is_dir():
         app.mount("/", StaticFiles(directory=settings.viewer_dist, html=True), name="viewer")

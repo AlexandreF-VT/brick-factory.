@@ -69,3 +69,30 @@ export function followView(onView, onConnection) {
   source.onerror = () => onConnection(false);
   source.onmessage = (event) => onView(JSON.parse(event.data));
 }
+
+// Usage guidé : parcours, bibliothèque, dépannage.
+export const listJourneys = () => request("/api/journeys");
+export const loadJourney = (id) => request(`/api/journeys/${encodeURIComponent(id)}`);
+export const answerJourney = (id, action, options) =>
+  send(`/api/journeys/${encodeURIComponent(id)}`, "POST", { action, ...options });
+export const forgetJourney = (id) => send(`/api/journeys/${encodeURIComponent(id)}`, "DELETE");
+
+export function createJourney({ files = [], ...fields }) {
+  const body = new FormData();
+  for (const [name, value] of Object.entries(fields)) body.append(name, value);
+  for (const file of files) body.append("files", file);
+  return request("/api/journeys", {
+    method: "POST",
+    headers: { "X-Brick-Factory": "viewer" },
+    body,
+  });
+}
+
+export const searchSets = (query) => request(`/api/sets?q=${encodeURIComponent(query)}`);
+export const loadLibrary = () => request("/api/library");
+export const markBuilt = (project, built) =>
+  send(`/api/projects/${encodeURIComponent(project)}/built`, "POST", { built });
+export const pictureUrl = (project, version) =>
+  `/api/projects/${encodeURIComponent(project)}/versions/${version}/picture.png`;
+export const loadHelp = () => request("/api/help");
+export const startRepair = (name) => send(`/api/help/${name}`, "POST");

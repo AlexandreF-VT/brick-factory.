@@ -33,6 +33,8 @@ photo_app = typer.Typer(help="Photos : contrôle, et objet 3D par un service en 
 printer_app = typer.Typer(help="Imprimante : état, envoi d'un plateau validé, arrêt.")
 backup_app = typer.Typer(help="Sauvegardes : créer, lister, restaurer.")
 mac_app = typer.Typer(help="App Mac : installer, ouvrir.")
+guide_app = typer.Typer(help="Parcours « Nouveau projet » de l'app.")
+app.add_typer(guide_app, name="guide", hidden=True)
 app.add_typer(backup_app, name="backup")
 app.add_typer(mac_app, name="app")
 app.add_typer(printer_app, name="printer")
@@ -87,8 +89,37 @@ def doctor_cmd(
             )
         missing = sum(c.status is doctor.Status.MISSING for c in checks)
         typer.echo(f"\n{len(checks) - missing}/{len(checks)} éléments prêts.")
+        _show_advice(checks)
     if strict and any(c.status is doctor.Status.MISSING for c in checks):
         raise typer.Exit(1)
+
+
+def _show_advice(checks: list[doctor.Check]) -> None:
+    """Ce qu'il y a à faire, en clair : le même texte que la page Dépannage de l'app."""
+    from brick_factory.guide.help import State, topics
+
+    todo = [t for t in topics(get_settings(), checks) if t.state in (State.BLOCKED, State.ADVISED)]
+    if not todo:
+        typer.echo("Tout est en ordre.")
+        return
+    typer.echo("\nÀ FAIRE")
+    for topic in todo:
+        typer.echo(f"  {topic.title}\n    {topic.effect}\n    {topic.fix}")
+        if topic.command:
+            typer.echo(f"    {topic.command}")
+
+
+@guide_app.command("run")
+def guide_run(journey: Annotated[str, typer.Argument(help="Identifiant du parcours.")]) -> None:
+    """Déroule un parcours créé dans l'app (lancé par l'app, pas à la main)."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.guide.journey import run
+
+    try:
+        run(get_settings(), journey)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
 
 
 @app.command()

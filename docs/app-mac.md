@@ -11,7 +11,7 @@ compte (`~/Applications`). La première fois, elle installe Rust si besoin (inst
 officiel, sans mot de passe administrateur) et prend plusieurs minutes. Ensuite, l'app n'est
 reconstruite que si son propre code change. Ouvrir : Cmd+Espace, puis « Brick Factory ».
 
-La fenêtre montre la même visionneuse que le navigateur :
+La fenêtre montre les mêmes pages que le navigateur ([mode d'emploi](app-guidee.md)) :
 
 - elle démarre le moteur toute seule, et le relance s'il s'arrête ;
 - quand Claude affiche un modèle, il s'affiche dans l'app, qui s'ouvre si elle était fermée ;
