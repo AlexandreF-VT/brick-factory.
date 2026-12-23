@@ -297,7 +297,7 @@ def part_verify(
         typer.echo(
             f"\n{sum(r.ok for r in results)}/{len(results)} pièces conformes, "
             f"{compared} comparées à LDraw"
-            + ("" if library else " (bibliothèque LDraw introuvable : bf setup ldraw)")
+            + ("" if library else " (bibliothèque LDraw introuvable : uv run bf setup ldraw)")
             + "."
         )
     if not all(r.ok for r in results):
@@ -343,7 +343,7 @@ def set_import(
 
     root = doctor.ldraw_root()
     if root is None:
-        typer.echo("bibliothèque LDraw absente : lancer bf setup ldraw", err=True)
+        typer.echo("bibliothèque LDraw absente : lancer uv run bf setup ldraw", err=True)
         raise typer.Exit(1)
     store = Store(get_settings())
     try:
@@ -422,7 +422,7 @@ def _import_found(number: str, data: bytes) -> None:
 
     library = _ldraw_library()
     if library is None:
-        raise BrickFactoryError("bibliothèque LDraw absente : lancer bf setup ldraw")
+        raise BrickFactoryError("bibliothèque LDraw absente : lancer uv run bf setup ldraw")
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder) / "modele-du-web"
         path.write_bytes(data)

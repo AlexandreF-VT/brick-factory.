@@ -105,7 +105,7 @@ def _check_ldraw_library(settings: Settings) -> Check:
         "Bibliothèque LDraw",
         "données",
         Status.MISSING,
-        "à télécharger : bf setup ldraw",
+        "à télécharger : uv run bf setup ldraw",
         needed,
     )
 
@@ -132,7 +132,7 @@ def _check_catalog() -> Check:
         paths = CatalogPaths.from_config(Config.load())
         if paths.active_pointer.is_file():
             return Check(name, "données", Status.OK, str(paths.snapshots_dir.parent), needed)
-    return Check(name, "données", Status.MISSING, "à télécharger : bf setup catalog", needed)
+    return Check(name, "données", Status.MISSING, "à télécharger : uv run bf setup catalog", needed)
 
 
 def _check_viewer(settings: Settings) -> Check:

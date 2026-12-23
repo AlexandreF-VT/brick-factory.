@@ -126,7 +126,9 @@ def _file_text(name: str, library: LDrawLibrary | None, is_part: bool, warnings:
         try:
             return parametric_dat(name.removesuffix(".dat"))
         except ImportError:
-            warnings.append(f"{name} non dessinée : installer LDraw (bf setup ldraw) ou CadQuery")
+            warnings.append(
+                f"{name} non dessinée : installer LDraw (uv run bf setup ldraw) ou CadQuery"
+            )
         except Exception as error:
             warnings.append(f"{name} non dessinée : {error}")
     else:

@@ -1,5 +1,6 @@
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
@@ -67,19 +68,45 @@ def test_missing_catalog_says_what_to_do(tmp_path: Path) -> None:
         Catalog(config).get_set("9001")
 
 
-def test_broken_links_do_not_block_the_catalog(tmp_path: Path) -> None:
-    # Le 22/12/2026, un seul lien vers une pièce supprimée faisait échouer tout l'import.
+@pytest.mark.parametrize(
+    "extra",
+    [
+        # Pannes réelles des 22 et 23/12/2026 : pièce supprimée, set neuf sans sa fiche.
+        {"part_relationships": [("B", "disparue", "3001"), ("B", "3001", "disparue")]},
+        {"inventories": [(9, 1, "67003-1")], "inventory_parts": [(9, "3001", 4, 1, "False", "")]},
+        {
+            "themes": [(8, "Orphelin", 99)],
+            "parts": [("x", "Sans catégorie", 99, "Plastic")],
+            "sets": [("9009-1", "Sans thème", 2026, 99, 1, "")],
+            "elements": [("1", "x", 4, ""), ("2", "3001", 999, "")],
+            "inventories": [(9, 1, "9009-1")],
+            "inventory_parts": [(1, "x", 4, 1, "False", ""), (1, "3001", 999, 1, "False", "")],
+            "inventory_sets": [(9, "9001-1", 1), (1, "9009-1", 1)],
+            "inventory_minifigs": [(9, "fig-1", 1), (1, "fig-9", 1)],
+        },
+    ],
+)
+def test_broken_links_do_not_block_the_catalog(
+    tmp_path: Path, extra: dict[str, list[tuple[Any, ...]]]
+) -> None:
     from rebrickable.errors import DatasetIntegrityError
 
-    links = [("B", "disparue", "3001"), ("B", "3001", "disparue")]
     with pytest.raises(DatasetIntegrityError):
-        build_catalog(tmp_path / "strict", links)
+        build_catalog(tmp_path / "strict", extra)
     with tolerate_broken_links():
-        catalog = build_catalog(tmp_path / "tolerant", links)
+        catalog = build_catalog(tmp_path / "tolerant", extra)
     assert catalog.get_set("9001").name == "Camion d'essai"
     assert "9301" in catalog.alternates(["9300"])["9300"]  # les bons liens restent
     with pytest.raises(DatasetIntegrityError):
-        build_catalog(tmp_path / "apres", links)
+        build_catalog(tmp_path / "apres", extra)
+
+
+def test_a_damaged_catalog_is_still_refused(tmp_path: Path) -> None:
+    from rebrickable.errors import DatasetIntegrityError
+
+    lost = [(100 + n, 1, f"{n}-1") for n in range(11)]
+    with tolerate_broken_links(), pytest.raises(DatasetIntegrityError):
+        build_catalog(tmp_path, {"inventories": lost})
 
 
 def _fake_api(monkeypatch: pytest.MonkeyPatch, response: httpx2.Response) -> list[httpx2.Request]:

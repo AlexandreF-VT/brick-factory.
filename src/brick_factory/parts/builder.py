@@ -52,7 +52,7 @@ def build_part(
         return BuiltPart(spec.part_id, spec.display_name, mesh, "parametric")
     if library is None:
         raise PartNotFoundError(
-            f"pièce inconnue du catalogue : {part} (installer LDraw : bf setup ldraw)"
+            f"pièce inconnue du catalogue : {part} (installer LDraw : uv run bf setup ldraw)"
         )
     from brick_factory.sources.ldraw_convert import convert
     from brick_factory.sources.ldraw_geometry import LDrawFileNotFoundError
