@@ -7,7 +7,8 @@ uv run bf app install
 ```
 
 La commande construit « Brick Factory » et la range dans le dossier Applications de ton
-compte (`~/Applications`). La première fois, elle installe Rust si besoin (installateur
+compte (`~/Applications`), ou dans celui du Mac (`/Applications`) si le premier est
+verrouillé. La première fois, elle installe Rust si besoin (installateur
 officiel, sans mot de passe administrateur) et prend plusieurs minutes. Ensuite, l'app n'est
 reconstruite que si son propre code change. Ouvrir : Cmd+Espace, puis « Brick Factory ».
 

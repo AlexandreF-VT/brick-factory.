@@ -253,7 +253,7 @@ def update() -> None:
 def app_install(
     force: Annotated[bool, typer.Option(help="Reconstruire même si rien n'a changé.")] = False,
 ) -> None:
-    """Construit « Brick Factory » et la range dans ton dossier Applications personnel."""
+    """Construit « Brick Factory » et la range dans le dossier Applications."""
     from brick_factory import desktop
     from brick_factory.errors import BrickFactoryError
 
