@@ -209,7 +209,7 @@ def find_version(
         if number is not None or not re.fullmatch(r"\d{3,7}(-\d+)?", query.strip()):
             raise
     if library is None:
-        raise BrickFactoryError("bibliothèque LDraw absente : lancer bf setup ldraw")
+        raise BrickFactoryError("bibliothèque LDraw absente : lancer uv run bf setup ldraw")
     return set_version(query, store, library)
 
 
@@ -222,7 +222,7 @@ def check_ready(store: Store, version: Version, library: LDrawLibrary | None) ->
             "notice impossible : bibliothèques manquantes (uv sync --all-extras)"
         )
     if library is None:
-        raise BrickFactoryError("bibliothèque LDraw absente : lancer bf setup ldraw")
+        raise BrickFactoryError("bibliothèque LDraw absente : lancer uv run bf setup ldraw")
     inventory = load_check(store, version)
     if inventory is not None and inventory.layout == "parts":
         raise NoModelError(

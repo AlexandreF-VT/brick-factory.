@@ -113,7 +113,7 @@ def resolve_part(query: str, library: LDrawLibrary | None = None) -> ResolvedPar
     close = difflib.get_close_matches(text, by_id(), n=3)
     hint = f" (proches : {', '.join(close)})" if close else ""
     if library is None:
-        hint += " ; pour les autres pièces LDraw, installer la bibliothèque : bf setup ldraw"
+        hint += " ; pour les autres pièces LDraw, installer la bibliothèque : uv run bf setup ldraw"
     raise NotFoundError(f"pièce inconnue : {query}{hint}")
 
 

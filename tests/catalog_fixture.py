@@ -64,8 +64,8 @@ TABLES: dict[str, tuple[str, list[tuple[Any, ...]]]] = {
 }
 
 
-def build_catalog(folder: Path, relationships: list[tuple[Any, ...]] | None = None) -> Catalog:
-    """``relationships`` : liens entre pièces à ajouter, par exemple des liens cassés."""
+def build_catalog(folder: Path, extra: dict[str, list[tuple[Any, ...]]] | None = None) -> Catalog:
+    """``extra`` : lignes à ajouter par table, par exemple des liens cassés."""
     from rebrickable.catalog.importers import import_catalog
     from rebrickable.config import Config
 
@@ -73,8 +73,7 @@ def build_catalog(folder: Path, relationships: list[tuple[Any, ...]] | None = No
     snapshot.mkdir(parents=True)
     files = {}
     for name, (header, rows) in TABLES.items():
-        if name == "part_relationships":
-            rows = rows + (relationships or [])
+        rows = rows + (extra or {}).get(name, [])
         files[name] = folder / f"{name}.csv.gz"
         with gzip.open(files[name], "wt", encoding="utf-8", newline="") as handle:
             writer = csv.writer(handle)

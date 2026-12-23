@@ -70,12 +70,54 @@ def _run[T](work: Callable[[], Awaitable[T]]) -> T:
         return pool.submit(lambda: asyncio.run(main())).result()
 
 
+#: Lignes dont la référence n'existe pas, par table, dans l'ordre où les écarter :
+#: retirer un set retire ensuite son inventaire, puis les pièces de cet inventaire.
+_BROKEN: tuple[tuple[str, str], ...] = (
+    ("parts", "part_cat_id NOT IN (SELECT id FROM part_categories)"),
+    ("sets", "theme_id NOT IN (SELECT id FROM themes)"),
+    (
+        "part_relationships",
+        "child_part_num NOT IN (SELECT part_num FROM parts)"
+        " OR parent_part_num NOT IN (SELECT part_num FROM parts)",
+    ),
+    (
+        "elements",
+        "part_num NOT IN (SELECT part_num FROM parts)"
+        " OR (color_id >= 0 AND color_id NOT IN (SELECT id FROM colors))",
+    ),
+    (
+        "inventories",
+        "owner_num NOT IN (SELECT set_num FROM sets)"
+        " AND owner_num NOT IN (SELECT fig_num FROM minifigs)",
+    ),
+    (
+        "inventory_parts",
+        "inventory_id NOT IN (SELECT id FROM inventories)"
+        " OR part_num NOT IN (SELECT part_num FROM parts)"
+        " OR (color_id >= 0 AND color_id NOT IN (SELECT id FROM colors))",
+    ),
+    (
+        "inventory_sets",
+        "inventory_id NOT IN (SELECT id FROM inventories)"
+        " OR set_num NOT IN (SELECT set_num FROM sets)",
+    ),
+    (
+        "inventory_minifigs",
+        "inventory_id NOT IN (SELECT id FROM inventories)"
+        " OR fig_num NOT IN (SELECT fig_num FROM minifigs)",
+    ),
+)
+#: Au-delà de cette part d'une table (et de 10 lignes), le fichier est abîmé, pas décalé.
+_BROKEN_SHARE = 0.01
+
+
 @contextmanager
 def tolerate_broken_links() -> Iterator[None]:
-    """Écarte, pendant l'import du catalogue, les liens vers des pièces supprimées.
+    """Écarte, pendant l'import du catalogue, les lignes qui citent une fiche absente.
 
-    ``rebrickable`` 1.1 refuse tout le catalogue au premier lien cassé, et les fichiers
-    publiés par Rebrickable en contiennent parfois un. Les autres contrôles restent.
+    Les fichiers de Rebrickable ne sont pas tous publiés au même instant : un set tout
+    neuf peut avoir son inventaire avant sa fiche. ``rebrickable`` 1.1 refuse alors tout
+    le catalogue. Un fichier où trop de lignes sont en cause reste refusé.
     """
     from rebrickable.catalog import importers
 
@@ -83,10 +125,14 @@ def tolerate_broken_links() -> Iterator[None]:
 
     def clean_then_validate(connection: sqlite3.Connection) -> None:
         connection.execute(
-            "DELETE FROM part_relationships"
-            " WHERE child_part_num NOT IN (SELECT part_num FROM parts)"
-            " OR parent_part_num NOT IN (SELECT part_num FROM parts)"
+            "UPDATE themes SET parent_id = NULL"
+            " WHERE parent_id IS NOT NULL AND parent_id NOT IN (SELECT id FROM themes)"
         )
+        for table, broken in _BROKEN:
+            total = connection.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+            count = connection.execute(f"SELECT count(*) FROM {table} WHERE {broken}").fetchone()[0]
+            if 0 < count <= max(10, total * _BROKEN_SHARE):
+                connection.execute(f"DELETE FROM {table} WHERE {broken}")
         validate(connection)
 
     importers.validate_references = clean_then_validate
@@ -130,7 +176,7 @@ class Catalog:
             return _run(session_work)
         except CatalogUnavailableError as error:
             raise BrickFactoryError(
-                f"catalogue Rebrickable indisponible ({error}) : lancer bf setup catalog"
+                f"catalogue Rebrickable indisponible ({error}) : lancer uv run bf setup catalog"
             ) from error
 
     # --- Sets --------------------------------------------------------------

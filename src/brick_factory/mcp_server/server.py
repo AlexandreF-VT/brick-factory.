@@ -38,9 +38,11 @@ et produit leurs notices de montage. Usage strictement personnel.
 Commence par system_status pour savoir ce qui est installé.
 
 Notice d'un set LEGO (« fais la notice du set 889 ») : appelle tout de suite
-set_instructions(set_number="889"), avant toute recherche web. Avec un modèle 3D publié par la
-communauté LDraw, les étapes sont calculées ici : ce n'est pas une copie du livret LEGO. Sans
-modèle, l'outil cherche la notice d'origine chez LEGO et sur Internet Archive. S'il répond
+set_instructions(set_number="889"), sans set_search ni recherche web avant : le numéro suffit,
+même sans catalogue. L'outil ne refait pas le livret LEGO. Pour la plupart des sets, il
+télécharge sur le Mac le PDF que LEGO offre sur son site, ou un scan d'Internet Archive. Si la
+communauté LDraw a publié un modèle 3D du set, il calcule des étapes à partir de ce modèle.
+Alexandre veut les fichiers sur son Mac, pas seulement un lien vers LEGO. S'il répond
 « not_found », ne t'arrête pas là : poursuis la recherche sur le web comme il l'indique.
 Ne dessine jamais les étapes toi-même.
 
@@ -464,11 +466,12 @@ def set_instructions(
     page_format: Literal["A4", "A5", "screen"] | None = None,
     max_pieces: int | None = None,
 ) -> dict[str, Any]:
-    """Donne la notice de montage d'un set LEGO existant, pour tout numéro de set.
+    """Télécharge sur le Mac la notice d'un set LEGO, à partir de son seul numéro.
 
-    À utiliser dès qu'Alexandre demande la notice, le plan ou les étapes d'un set, avant toute
-    recherche web. Avec un modèle 3D LDraw : importe le set et calcule un PDF illustré.
-    Sinon : cherche la notice d'origine chez LEGO puis sur Internet Archive, et la télécharge.
+    À utiliser dès qu'Alexandre demande la notice, le plan ou les étapes d'un set, sans
+    set_search ni recherche web avant. L'outil prend le PDF officiel que LEGO met en
+    téléchargement gratuit, sinon un scan d'Internet Archive. Si la communauté LDraw a publié
+    un modèle 3D du set, il calcule plutôt un PDF illustré à partir de ce modèle.
 
     status :
     - « ready » : notice calculée. Retouches : instructions_build(project, adjustments=…).
@@ -500,7 +503,7 @@ def set_instructions(
             raise BrickFactoryError(manuals.last_words(settings, number) or "échec inconnu")
     library = _library()
     if library is None:
-        raise BrickFactoryError("bibliothèque LDraw absente : lancer bf setup ldraw")
+        raise BrickFactoryError("bibliothèque LDraw absente : lancer uv run bf setup ldraw")
     store = _store()
     try:
         target = set_version(number, store, library, Path(file) if file else None)
@@ -646,6 +649,8 @@ def set_search(
 ) -> dict[str, Any]:
     """Cherche un set LEGO existant par numéro ou par nom (anglais), hors ligne.
 
+    Inutile pour une notice quand le numéro est connu : appeler set_instructions.
+
     ``min_parts`` et ``max_parts`` limitent la taille. Le résultat ne dit pas si un
     modèle LDraw existe : set_import le vérifie.
     """
@@ -687,7 +692,7 @@ def set_import(
 
     library = _library()
     if library is None:
-        raise BrickFactoryError("bibliothèque LDraw absente : lancer bf setup ldraw")
+        raise BrickFactoryError("bibliothèque LDraw absente : lancer uv run bf setup ldraw")
     path = Path(file) if file else None
     done = import_set(set_number, _store(), library, file=path, model_name=model)
     result: dict[str, Any] = {
