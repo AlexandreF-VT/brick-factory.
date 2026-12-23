@@ -51,3 +51,13 @@ def test_lowercase_ldconfig_is_found(tmp_path: Path) -> None:
     """La bibliothèque LDraw officielle le nomme en minuscules depuis 2026."""
     (tmp_path / "ldconfig.ldr").write_text("0 !COLOUR Essai CODE 9999 VALUE #123456 EDGE #000000\n")
     assert palette(tmp_path)[9999].value == "#123456"
+
+
+def test_usual_ldraw_colors_have_french_names(tmp_path: Path) -> None:
+    (tmp_path / "LDConfig.ldr").write_text(
+        "0 !COLOUR Light_Grey CODE 7 VALUE #8A928D EDGE #333333\n"
+        "0 !COLOUR Rare_Shade CODE 999 VALUE #8A928D EDGE #333333\n"
+    )
+    colors = palette(tmp_path)
+    assert (colors[7].name, colors[999].name) == ("gris clair ancien", "Rare Shade")
+    assert resolve_color("Light_Grey", tmp_path).code == 7

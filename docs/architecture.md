@@ -195,6 +195,21 @@ validations : sinon, une validation déjà utilisée pourrait servir une seconde
 Une visionneuse plus récente que le programme qui la cherche reste en place : après une mise
 à jour, un Claude pas encore relancé n'arrête donc pas la nouvelle.
 
+## Ce qu'ajoute P9
+
+| Élément | Fichier |
+|---|---|
+| Parcours « Nouveau projet », dans un programme à part (`bf guide run`) | `guide/journey.py` |
+| Travaux suivis par un fichier verrouillé | `jobs.py` (`launch`, `is_locked`) |
+| État de chaque projet, « monté » | `guide/library.py` |
+| Vignettes | `guide/pictures.py` |
+| Diagnostic expliqué et réparations | `guide/help.py` |
+| Routes | `api/guide.py` |
+| Pages de l'app, une par fichier | `viewer/src/pages/`, `viewer/src/router.js` |
+
+Un parcours est écrit dans `projects/_parcours/<id>/parcours.json`. Il enchaîne les fonctions
+déjà utilisées par Claude, s'arrête pour poser une question, et ne valide jamais rien.
+
 ## Outils MCP
 
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,

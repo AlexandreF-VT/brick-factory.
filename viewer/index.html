@@ -22,6 +22,15 @@
       <section id="page-modele" hidden>
       <div id="scene">
         <p id="message">Aucun modèle ouvert. Choisis-en un dans <a href="#projets">Mes projets</a>.</p>
+        <div id="sheet" hidden>
+          <div class="given">
+            <ul id="booklet-parts" class="parts"></ul>
+            <p id="booklet-doubt">
+              Pièce peu visible à cette étape. Demande à Claude de la couper ou de la tourner.
+            </p>
+          </div>
+          <p id="booklet-label" aria-live="polite"></p>
+        </div>
         <div id="controls" hidden>
           <span id="explode-field" class="steps">
             <label for="explode">Écarter les pièces</label>
@@ -39,7 +48,13 @@
             <output id="booklet-value" for="booklet-range"></output>
             <button id="booklet-next" type="button">Suivante</button>
           </span>
+          <span id="plate-moves" class="steps" hidden>
+            <button id="plate-previous" type="button">Précédent</button>
+            <output id="plate-value"></output>
+            <button id="plate-next" type="button">Suivant</button>
+          </span>
           <button id="recenter" type="button">Recentrer</button>
+          <button id="booklet-close" type="button" hidden>Fermer la notice</button>
         </div>
       </div>
 
@@ -51,7 +66,10 @@
             Version
             <select id="version"></select>
           </label>
-          <ul id="warnings"></ul>
+          <details id="warnings" class="notes">
+            <summary></summary>
+            <ul></ul>
+          </details>
         </section>
 
         <section id="booklet" hidden>
@@ -60,13 +78,6 @@
           <div class="row">
             <button id="booklet-open" type="button">Feuilleter en 3D</button>
             <a id="booklet-pdf" target="_blank" rel="noopener">Ouvrir le PDF</a>
-          </div>
-          <div id="booklet-step" hidden>
-            <p id="booklet-label" aria-live="polite"></p>
-            <ul id="booklet-parts" class="parts"></ul>
-            <p id="booklet-doubt">
-              Pièce peu visible à cette étape. Demande à Claude de la couper ou de la tourner.
-            </p>
           </div>
         </section>
 
@@ -81,11 +92,36 @@
             </label>
           </div>
           <div id="plate-detail" hidden>
-            <p id="plate-facts"></p>
+            <ul id="plate-facts"></ul>
             <ul id="plate-warnings" class="notes"></ul>
           </div>
           <p id="printer" role="status" hidden></p>
-          <ul id="plates-notes" class="notes"></ul>
+          <details id="plates-notes" class="notes">
+            <summary></summary>
+            <ul></ul>
+          </details>
+        </section>
+
+        <section id="print-approval" hidden>
+          <p id="print-status" role="status"></p>
+          <form id="print-form">
+            <p id="code-intro" class="note" hidden>
+              Choisis un code de validation, 6 caractères au moins. Il ne sera enregistré nulle
+              part : ne le donne à personne, pas même à Claude.
+            </p>
+            <label>
+              <span id="code-label">Ton code</span>
+              <input id="code" type="password" autocomplete="off" minlength="6" required />
+            </label>
+            <label id="code-again-field" hidden>
+              Le même code, encore une fois
+              <input id="code-again" type="password" autocomplete="off" minlength="6" />
+            </label>
+            <button id="print-approve" type="submit"></button>
+          </form>
+          <p id="print-error" role="alert" hidden></p>
+          <button id="print-revoke" type="button">Retirer la validation</button>
+          <p id="print-note" class="note"></p>
         </section>
 
         <section id="selection" aria-live="polite">
@@ -127,28 +163,6 @@
           <p class="note">
             Valide ce modèle pendant 24 h. Chaque plateau à imprimer a sa propre validation.
           </p>
-        </section>
-
-        <section id="print-approval" hidden>
-          <p id="print-status" role="status"></p>
-          <form id="print-form">
-            <p id="code-intro" class="note" hidden>
-              Choisis un code de validation, 6 caractères au moins. Il ne sera enregistré nulle
-              part : ne le donne à personne, pas même à Claude.
-            </p>
-            <label>
-              <span id="code-label">Ton code</span>
-              <input id="code" type="password" autocomplete="off" minlength="6" required />
-            </label>
-            <label id="code-again-field" hidden>
-              Le même code, encore une fois
-              <input id="code-again" type="password" autocomplete="off" minlength="6" />
-            </label>
-            <button id="print-approve" type="submit"></button>
-          </form>
-          <p id="print-error" role="alert" hidden></p>
-          <button id="print-revoke" type="button">Retirer la validation</button>
-          <p id="print-note" class="note"></p>
         </section>
       </aside>
       </section>

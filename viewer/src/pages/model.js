@@ -85,7 +85,7 @@ function showPanel(model) {
   step.value = model.steps;
   showStep();
 
-  $("warnings").replaceChildren(...model.warnings.map((text) => item(text)));
+  showNotes("warnings", model.warnings);
   $("bom").replaceChildren(...model.bom.map(bomRow));
 
   const isProject = model.project !== undefined;
@@ -97,6 +97,15 @@ function showPanel(model) {
     showApproval();
   }
   showInventory(model.inventory);
+}
+
+// Remarques repliées : leur nombre se voit, leur texte se lit au besoin.
+function showNotes(id, texts) {
+  const box = $(id);
+  box.hidden = !texts.length;
+  box.open = false;
+  box.querySelector("summary").textContent = plural(texts.length, "remarque");
+  box.querySelector("ul").replaceChildren(...texts.map((text) => item(sentence(text))));
 }
 
 // Notice : les mêmes étapes que le PDF, à feuilleter en 3D.
@@ -135,14 +144,19 @@ function turnTo(index) {
   if (entering) focusPieces(null);
   stage.showBooklet(step);
   $("booklet-range").value = index;
-  $("booklet-value").textContent = `${step.label} (${index + 1} sur ${booklet.steps.length})`;
+  $("booklet-value").textContent = `${index + 1} sur ${booklet.steps.length}`;
   $("booklet-previous").disabled = index === 0;
   $("booklet-next").disabled = index === booklet.steps.length - 1;
-  const place = step.letter
-    ? `Sous-ensemble ${step.letter}${step.count > 1 ? `, à monter ${step.count} fois` : ""}. `
-    : "";
-  $("booklet-label").textContent =
-    `${place}Étape ${step.label}` + (step.page ? `, page ${step.page}` : "");
+  // Comme sur le papier : grand numéro, et panneau jaune pour un sous-ensemble.
+  $("sheet").classList.toggle("apart", Boolean(step.letter));
+  const numeral = document.createElement("strong");
+  numeral.textContent = step.label;
+  const place = [
+    step.letter && `Sous-ensemble ${step.letter}`,
+    step.letter && step.count > 1 && `à monter ${step.count} fois`,
+    step.page && `page ${step.page} du PDF`,
+  ].filter(Boolean);
+  $("booklet-label").replaceChildren(numeral, " ", sentence(place.join(", ")));
   const rows = step.parts.map(bomRow);
   if (step.subassembly) {
     const { letter, count } = step.subassembly;
@@ -164,8 +178,10 @@ function showMode() {
   const reading = page !== null;
   $("explode-field").hidden = reading || plate !== null;
   $("step-field").hidden = reading || plate !== null || !current || current.steps < 2;
-  $("booklet-moves").hidden = $("booklet-step").hidden = !reading;
-  $("booklet-open").textContent = reading ? "Fermer la notice" : "Feuilleter en 3D";
+  $("booklet-moves").hidden = $("booklet-close").hidden = $("sheet").hidden = !reading;
+  $("plate-moves").hidden = plate === null;
+  // Pendant le montage, toute la place va à l'étape.
+  $("panel").hidden = reading || !current;
 }
 
 // Plateaux d'impression : une couleur chacun, validés un par un avec le code d'Alexandre.
@@ -196,10 +212,10 @@ async function showPlates(model, wanted) {
     `${plural(found.plates.length, "plateau", "plateaux")}, ` +
     `${number.format(Math.round(grams))} g d'ABS` +
     (cut === found.plates.length ? `, ${duration(seconds)} d'impression.` : `, ${cut} découpés.`);
-  $("plates-notes").replaceChildren(
-    ...found.warnings.map((text) => item(sentence(text))),
-    ...found.skipped.map((s) => item(`Non imprimable : ${s.count}× ${s.name}, ${s.color} (${s.reason})`)),
-  );
+  showNotes("plates-notes", [
+    ...found.warnings,
+    ...found.skipped.map((s) => `Non imprimable : ${s.count}× ${s.name}, ${s.color} (${s.reason})`),
+  ]);
   $("plate").replaceChildren(
     ...found.plates.map((p) => new Option(`${p.number}, ${p.color}`, p.number)),
   );
@@ -256,6 +272,10 @@ function showPlateMode() {
   $("printer").hidden = !open;
   if (!open) return;
   $("plate").value = plate.number;
+  const rank = tray.plates.indexOf(plate);
+  $("plate-value").textContent = `Plateau ${rank + 1} sur ${tray.plates.length}, ${plate.color}`;
+  $("plate-previous").disabled = rank === 0;
+  $("plate-next").disabled = rank === tray.plates.length - 1;
   showPlateFacts();
   $("plate-warnings").replaceChildren(
     ...[...plate.warnings, plate.error].filter(Boolean).map((text) => item(sentence(text))),
@@ -268,13 +288,13 @@ function showPlateMode() {
 function showPlateFacts() {
   const facts = [
     plural(plate.pieces, "pièce") + (plate.spares ? `, dont ${plate.spares} de rechange` : ""),
-    `couche de ${number.format(tray.layer_height)} mm`,
-    plate.supports ? "avec supports" : "sans supports",
-    `${number.format(plate.grams)} g`,
-    plate.seconds === null ? "durée inconnue : pas encore découpé" : duration(plate.seconds),
+    `Couche de ${number.format(tray.layer_height)} mm`,
+    plate.supports ? "Avec supports" : "Sans supports",
+    `${number.format(plate.grams)} g d'ABS`,
+    plate.seconds === null ? "Durée inconnue : pas encore découpé" : `${duration(plate.seconds)} d'impression`,
   ];
-  if (plate.done) facts.push(`déjà imprimé ${plate.done} fois`);
-  $("plate-facts").textContent = `${facts.join(" · ")}.`;
+  if (plate.done) facts.push(`Déjà imprimé ${plate.done} fois`);
+  $("plate-facts").replaceChildren(...facts.map((text) => item(text)));
 }
 
 async function watchPrinter() {
@@ -532,7 +552,8 @@ $("step").addEventListener("input", ({ target }) => {
   showStep();
   stage.setStep(Number(target.value));
 });
-$("booklet-open").addEventListener("click", () => (page === null ? turnTo(0) : closeBooklet()));
+$("booklet-open").addEventListener("click", () => turnTo(0));
+$("booklet-close").addEventListener("click", closeBooklet);
 $("booklet-previous").addEventListener("click", () => turnTo(page - 1));
 $("booklet-next").addEventListener("click", () => turnTo(page + 1));
 $("booklet-range").addEventListener("input", ({ target }) => turnTo(Number(target.value)));
@@ -542,6 +563,9 @@ document.addEventListener("keydown", (event) => {
   if (move) turnTo(page + move);
 });
 $("plates-open").addEventListener("click", () => (plate === null ? openPlate(1) : closePlate()));
+const movePlate = (move) => openPlate(tray.plates[tray.plates.indexOf(plate) + move]?.number);
+$("plate-previous").addEventListener("click", () => movePlate(-1));
+$("plate-next").addEventListener("click", () => movePlate(1));
 $("plate").addEventListener("change", ({ target }) => openPlate(target.value));
 $("print-form").addEventListener("submit", (event) => {
   event.preventDefault();

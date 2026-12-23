@@ -42,6 +42,8 @@ docstrings et messages utilisateur en français.
 - `desktop/` (app Tauri) : tout changement y fait reconstruire l'app sur le Mac, plusieurs
   minutes ; n'y toucher que pour l'app elle-même. Garder la page sans accès à l'app (aucune
   « capability »).
+- Pages de l'app : une par fichier dans `viewer/src/pages/`, sans clic ni étape qui valide à la
+  place d'Alexandre. Cible : le WebKit de macOS 12 (ni `@container`, ni CSS imbriqué).
 - Restaurer une sauvegarde remplace tous les projets : seulement à la demande d'Alexandre.
 - Programmes externes (Bambu Studio, LeoCAD, LPub3D, Blender, LDView) : trouvés par
   `config.find_tool`, signalés par `bf doctor`.

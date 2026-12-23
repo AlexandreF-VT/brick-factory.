@@ -72,6 +72,8 @@ function setForm(submit) {
     const query = input.value.trim();
     if (query.length < 2) return results.replaceChildren();
     let rows;
+    // La première recherche ouvre le catalogue : elle peut prendre quelques secondes.
+    if (!results.children.length) results.append(el("li", { class: "note" }, "Recherche…"));
     try {
       const found = await searchSets(query);
       rows = found.sets.map((set) =>

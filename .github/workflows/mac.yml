@@ -1,7 +1,7 @@
 name: App Mac
 
 # Construit l'app sur un Mac Intel et un Mac Apple Silicon, et vérifie qu'elle affiche la
-# visionneuse. Les Mac Intel de GitHub sont rares : parfois, aucun n'est libre.
+# visionneuse. GitHub manque de Mac : parfois, aucun n'est libre et le job est annulé avant de commencer.
 # Seulement quand l'app, l'installation ou le démarrage du moteur changent.
 on:
   pull_request:
@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15-intel, macos-15]
+        os: [macos-26-intel, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
