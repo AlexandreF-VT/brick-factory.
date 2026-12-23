@@ -29,10 +29,12 @@ part_app = typer.Typer(help="Pièces paramétriques : catalogue, génération, v
 calibration_app = typer.Typer(help="Calibration : éprouvettes M1 à M3.")
 set_app = typer.Typer(help="Sets LEGO existants : recherche et import (usage personnel).")
 model_app = typer.Typer(help="Modèles : décomposer une forme 3D en briques, contrôler.")
+photo_app = typer.Typer(help="Photos : contrôle, et objet 3D par un service en ligne.")
 printer_app = typer.Typer(help="Imprimante : état, envoi d'un plateau validé, arrêt.")
 app.add_typer(printer_app, name="printer")
 app.add_typer(set_app, name="set")
 app.add_typer(model_app, name="model")
+app.add_typer(photo_app, name="photo")
 app.add_typer(setup_app, name="setup")
 app.add_typer(serve_app, name="serve")
 app.add_typer(part_app, name="part")
@@ -441,6 +443,9 @@ def model_generate(
     example: Annotated[
         str | None, typer.Option(help="Forme d'exemple : maison, voiture, arbre, boule…")
     ] = None,
+    photos: Annotated[
+        str | None, typer.Option(help="Nom d'un objet reconstruit par « bf photo model ».")
+    ] = None,
     size: Annotated[int, typer.Option(help="Plus grande dimension, en tenons.")] = 24,
     color: Annotated[str | None, typer.Option(help="Une seule couleur.")] = None,
     max_colors: Annotated[int, typer.Option(help="Nombre maximal de teintes.")] = 6,
@@ -448,6 +453,13 @@ def model_generate(
     smooth: Annotated[bool, typer.Option("--smooth", help="Dessus couvert de tuiles.")] = False,
     hollow: Annotated[bool, typer.Option(help="Intérieur creux.")] = True,
     up: Annotated[str, typer.Option(help="Axe vertical du fichier : auto, y ou z.")] = "auto",
+    turn: Annotated[
+        str | None, typer.Option(help="Rotation sur place, en degrés, ou « auto ».")
+    ] = None,
+    stretch: Annotated[
+        str, typer.Option(help="Proportions : largeur profondeur hauteur, « 1 1 1.2 ».")
+    ] = "1 1 1",
+    trim: Annotated[float, typer.Option(help="Part de la hauteur retirée en bas, 0 à 0.8.")] = 0,
 ) -> None:
     """Transforme une forme 3D en briques (nouvelle version du projet)."""
     from pydantic import ValidationError
@@ -460,6 +472,14 @@ def model_generate(
     library = _ldraw_library()
     store = Store(get_settings())
     try:
+        label = None
+        if photos is not None:
+            from brick_factory.sources import photo3d
+
+            if file is not None or example is not None:
+                raise BrickFactoryError("donner une seule source : --file, --example ou --photos")
+            found, root = photo3d.load(get_settings(), photos)
+            file, label = root / photo3d.MODEL, f"photos « {found.name} », essai {found.attempt}"
         options = Options.model_validate(
             {
                 "size": size,
@@ -469,10 +489,14 @@ def model_generate(
                 "finish": "smooth" if smooth else "studs",
                 "hollow": hollow,
                 "up": up,
+                "turn": turn or ("auto" if photos else 0),
+                "stretch": stretch.replace(",", " ").split(),
+                "trim": trim,
+                "seal": photos is not None,
             }
         )
         version, made = generate_version(
-            store, project, options, file=file, example=example, library=library
+            store, project, options, file=file, example=example, label=label, library=library
         )
         check = check_version(store, version, library)
     except ValidationError as error:
@@ -489,6 +513,71 @@ def model_generate(
     for warning in made.warnings:
         typer.echo(f"  ~ {warning}")
     _show_check(check)
+
+
+@photo_app.command("check")
+def photo_check(
+    photos: Annotated[list[Path], typer.Argument(help="Photos (JPEG, PNG, HEIC…).")],
+) -> None:
+    """Contrôle des photos avant l'envoi : netteté, taille, lumière, fond. N'envoie rien."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.sources.photos import best_photo, check_photos
+
+    try:
+        checks, _ = check_photos(photos)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    for check in checks:
+        notes = ", ".join(check.notes) or "rien à signaler"
+        typer.echo(f"{check.number}. {check.name} : {check.score:.0%}, {notes}")
+    typer.echo(f"La plus nette : {best_photo(checks).number}")
+
+
+@photo_app.command("model")
+def photo_model(
+    name: Annotated[str, typer.Argument(help="Nom de l'objet.")],
+    photos: Annotated[list[Path], typer.Argument(help="Photos de l'objet.")],
+    service: Annotated[str, typer.Option(help="auto, trellis2, trellis ou tripo.")] = "auto",
+    main: Annotated[
+        int | None, typer.Option(help="Numéro de la photo principale (sinon la plus nette).")
+    ] = None,
+    crop: Annotated[
+        str | None, typer.Option(help="Zone de la photo principale : « 0.2 0.1 0.8 0.9 ».")
+    ] = None,
+    seed: Annotated[int, typer.Option(help="Autre nombre = autre variante.")] = 0,
+) -> None:
+    """Envoie des photos à un service en ligne et récupère l'objet en 3D."""
+    from pydantic import ValidationError
+
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.sources import photo3d
+
+    try:
+        request = photo3d.Request.model_validate(
+            {
+                "photos": photos,
+                "service": service,
+                "main": main,
+                "crop": crop.replace(",", " ").split() if crop else None,
+                "seed": seed,
+            }
+        )
+        done, root = photo3d.reconstruct(
+            get_settings(), name, request, lambda text: typer.echo(f"  {text}")
+        )
+    except ValidationError as error:
+        first = error.errors()[0]
+        typer.echo(f"réglage {first['loc'][0]} invalide : {first['msg']}", err=True)
+        raise typer.Exit(2) from error
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    for warning in done.warnings:
+        typer.echo(f"  ~ {warning}")
+    typer.echo(f"Objet « {done.name} », essai {done.attempt}, par {done.service}")
+    typer.echo(f"  aperçu : {root / photo3d.PREVIEW}")
+    typer.echo(f"→ {root / photo3d.MODEL}")
 
 
 @model_app.command("check")

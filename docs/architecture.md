@@ -156,6 +156,25 @@ visionneuse affiche une autre date de choix du code. En H1, le code d'accès de 
 pourra être enfermé par le même code : sans lui, aucun programme ne pourra parler à la
 vraie imprimante.
 
+## Ce qu'ajoute P7
+
+| Élément | Fichier |
+|---|---|
+| Lecture, contrôle et copie des photos | `sources/photos.py`, `bf photo check` |
+| Services photos → 3D derrière une seule interface | `sources/reconstruct.py` |
+| Choix du service, essais gardés, aperçu, travail en arrière-plan | `sources/photo3d.py`, `bf photo model` |
+| Poussière, rotation, proportions, socle | `engine/adjust.py` |
+| Remplissage d'une surface trouée ou en coquille (`seal`) | `engine/form.py` |
+| Objet décrit par des volumes simples | `engine/sketch.py` |
+
+Un service local (TRELLIS.2 sur Apple Silicon) demandera une classe de plus dans
+`reconstruct.py` (`missing`, `run`) et une ligne dans `services` : le reste ne change pas.
+
+Les démonstrations de Hugging Face changent sans prévenir : le programme lit d'abord la
+liste de leurs fonctions et de leurs réglages, et explique ce qui a changé s'il ne peut plus
+les appeler. L'objet reçu n'est jamais modifié ; les corrections sont refaites à chaque mise
+en briques et notées dans `generation.json`.
+
 ## Outils MCP
 
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
@@ -163,7 +182,8 @@ En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalo
 `preview_open`, `approval_status`, `set_search`, `set_import`, `model_generate`,
 `model_check`, `model_edit`, `set_instructions`, `instructions_build`,
 `instructions_status`, `fabrication_plan`, `slice_plates`, `fabrication_status`,
-`print_send`, `printer_status`, `inventory_update`.
+`print_send`, `printer_status`, `inventory_update`, `photos_check`, `source_from_photos`,
+`photos_status`.
 
-Prévus (plan v3, section 5.1) : `source_from_photos`, `calibration_record`.
+Prévu (plan v3, section 5.1) : `calibration_record`.
 La liste de pièces (`bom_export`) est écrite avec les plateaux : `liste-pieces.csv`.

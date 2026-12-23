@@ -167,5 +167,5 @@ def test_generate_check_edit_workflow(
     assert _use("model_check", project="cube", version=1)["status"] == "ok"
     _use("preview_open", project="cube", mode="defects")
     assert store.view()["mode"] == "defects"
-    with pytest.raises(ToolError, match="soit file, soit example"):
+    with pytest.raises(ToolError, match="une seule source"):
         _use("model_generate", project="Cube")

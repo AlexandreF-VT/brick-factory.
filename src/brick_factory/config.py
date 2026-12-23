@@ -50,6 +50,17 @@ class Settings(BaseSettings):
     )
     """Clé API Rebrickable (gratuite). Aussi lue depuis ``REBRICKABLE_API_KEY``."""
 
+    # P7 : services photos → 3D, tous facultatifs.
+    hf_token: SecretStr | None = Field(
+        default=None, validation_alias=AliasChoices("BRICK_FACTORY_HF_TOKEN", "HF_TOKEN")
+    )
+    """Jeton Hugging Face gratuit : plus de temps de calcul par jour pour TRELLIS."""
+    tripo_api_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("BRICK_FACTORY_TRIPO_API_KEY", "TRIPO_API_KEY"),
+    )
+    """Clé du service de secours Tripo."""
+
     # Programmes externes (P1–P6). Vide = recherche dans le PATH et /Applications.
     bambu_studio: Path | None = None
     orcaslicer: Path | None = None

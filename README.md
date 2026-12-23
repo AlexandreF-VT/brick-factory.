@@ -22,8 +22,8 @@ visionneuse 3D dans le navigateur pour voir et valider.
 | P3 | Sets existants (Rebrickable, LDraw OMR) | terminée : recherche, import, contrôle de l'inventaire, planche de pièces pour les sets sans modèle 3D |
 | P4 | Contrôles et moteur de décomposition | terminée : forme 3D → briques, contrôle des liaisons, collisions et stabilité, modifications ciblées |
 | P5 | Notice de montage | terminée : ordre de montage, sous-ensembles, PDF, étapes en 3D, retouches |
-| **P6** | Fabrication, découpe, imprimante simulée | **prête** : plateaux d'une couleur, découpe par Bambu Studio, validation par code, impression simulée |
-| P7 | Photos → 3D (TRELLIS.2 en ligne) | à venir |
+| P6 | Fabrication, découpe, imprimante simulée | terminée : plateaux d'une couleur, découpe par Bambu Studio, validation par code, impression simulée |
+| **P7** | Photos → 3D (TRELLIS.2 en ligne) | **prête** : photos ou description → objet 3D → briques |
 | P8 | Finitions, app Mac (Tauri) | à venir |
 
 Le plan complet (v3) est dans le dossier du projet Claude.
@@ -70,6 +70,8 @@ uv run bf preview 3001 --color bleu   # montre une pièce dans la visionneuse
 uv run bf set search "fire truck" --max-parts 300   # cherche un set (nom anglais ou numéro)
 uv run bf set import 889     # importe un set et contrôle son inventaire
 uv run bf model generate maison --example maison   # forme 3D → briques (ou --file objet.stl)
+uv run bf photo model tasse ~/Pictures/tasse/*.jpg   # photos → objet 3D (service en ligne)
+uv run bf model generate tasse --photos tasse       # objet 3D → briques
 uv run bf model check maison # emboîtement, collisions, stabilité
 uv run bf notice 889 --open  # notice d'un set : calculée, sinon celle d'origine
 uv run bf notice maison      # notice de montage en PDF (A4 paysage)
@@ -95,6 +97,7 @@ gardé à côté. Ensuite, demander par exemple :
 - « Crée un projet "petite maison" et construis-la avec une trentaine de briques »
 - « Importe le set 889 et montre-le-moi » (guide : [docs/sets-existants.md](docs/sets-existants.md))
 - « Transforme l'exemple maison en briques » ou « Transforme ~/Downloads/objet.stl en briques, 30 tenons de long » (guide : [docs/formes-en-briques.md](docs/formes-en-briques.md))
+- « Transforme mes photos ~/Pictures/tasse en briques » ou « Construis un phare rouge et blanc » (guide : [docs/photos-en-briques.md](docs/photos-en-briques.md))
 - « Fais la notice de la petite maison » (guide : [docs/notice.md](docs/notice.md))
 - « Prépare les plateaux du set 889 et montre-les-moi » (guide : [docs/fabrication.md](docs/fabrication.md))
 
@@ -121,7 +124,7 @@ uv run mypy
 ```
 
 - Python 3.12+, dépendances figées dans `uv.lock`.
-- Extras : `cad` (CadQuery, trimesh, manifold3d, SciPy, ReportLab), `ldraw` (pyldraw3, rebrickable), `all`.
+- Extras : `cad` (CadQuery, trimesh, manifold3d, SciPy, ReportLab), `ldraw` (pyldraw3, rebrickable), `photo` (gradio-client), `all`.
 - La CI GitHub Actions (un job Linux, sur chaque PR) lance lint, typage, tests et la compilation de la visionneuse.
 - Architecture et règles : [docs/architecture.md](docs/architecture.md) et [CLAUDE.md](CLAUDE.md).
 
