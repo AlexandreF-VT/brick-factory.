@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import fcntl
 import os
+import subprocess
+import sys
+import threading
+from collections.abc import Sequence
+from pathlib import Path
 
-from brick_factory.config import Settings
+from brick_factory.config import REPO_ROOT, Settings
 
 
 def places(settings: Settings) -> dict[str, str]:
@@ -15,6 +21,9 @@ def places(settings: Settings) -> dict[str, str]:
     }
     if settings.ldraw_library is not None:
         found["BRICK_FACTORY_LDRAW_LIBRARY"] = str(settings.ldraw_library)
+    for name in ("bambu_studio", "orcaslicer"):
+        if (tool := getattr(settings, name)) is not None:
+            found[f"BRICK_FACTORY_{name.upper()}"] = str(tool)
     return found
 
 
@@ -33,3 +42,55 @@ def is_alive(pid: int) -> bool:
     except PermissionError:
         return True
     return True
+
+
+# --- Travaux suivis par un verrou -------------------------------------------------------
+#
+# Le programme lancé hérite d'un fichier verrouillé, que le système libère quand il s'arrête,
+# même brutalement. Pas de numéro de programme à surveiller : après un redémarrage du Mac, un
+# ancien numéro peut appartenir à un autre programme.
+
+_CHECKING = threading.Lock()
+
+
+def launch(arguments: Sequence[str], lock: Path, log: Path, settings: Settings) -> bool:
+    """Lance ``bf <arguments>`` à part. ``False`` si ce travail est déjà en cours."""
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    with _CHECKING, lock.open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+        with log.open("wb") as out:
+            subprocess.Popen(
+                [sys.executable, "-m", "brick_factory", *arguments],
+                cwd=REPO_ROOT,
+                env={**os.environ, **places(settings)},
+                stdin=subprocess.DEVNULL,
+                stdout=out,
+                stderr=out,
+                start_new_session=True,
+                pass_fds=(handle.fileno(),),
+            )
+    return True
+
+
+def is_locked(lock: Path) -> bool:
+    """Le travail lancé avec ce verrou tourne encore."""
+    if not lock.is_file():
+        return False
+    with _CHECKING, lock.open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False
+
+
+def last_line(log: Path) -> str:
+    """Dernière ligne du journal : la cause d'un échec, ou l'avancement."""
+    try:
+        lines = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+    except OSError:
+        return ""
+    return lines[-1].strip() if lines else ""

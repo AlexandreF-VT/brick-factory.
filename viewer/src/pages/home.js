@@ -1,1 +1,81 @@
-export default { id: "accueil", label: "Accueil" };
+// Accueil : quatre façons de commencer, puis ce qui attend et les derniers projets.
+import "./home.css";
+import { listJourneys, loadHelp, loadLibrary } from "../api.js";
+import { scene } from "../bricks.js";
+import { el } from "../dom.js";
+import { currentStep, progressText } from "./journey.js";
+import { card } from "./library.js";
+
+const CHOICES = [
+  ["set", "Un set LEGO", "Tu as son numéro ou son nom."],
+  ["photo", "Un objet en photo", "Une seule bonne photo suffit."],
+  ["idea", "Une idée", "Tu la décris, Claude la dessine."],
+  ["file", "Un fichier 3D", "Un scan KIRI Engine, un STL, un GLB…"],
+];
+
+let body;
+
+function journeyRow(journey) {
+  return el(
+    "li",
+    {},
+    el(
+      "a",
+      { class: "box resume", href: `#parcours/${journey.id}`, "data-state": journey.state },
+      el("strong", {}, journey.title),
+      el("span", {}, `Étape ${currentStep(journey) + 1} sur ${journey.steps.length}`),
+      el("span", { class: "note" }, progressText(journey)),
+    ),
+  );
+}
+
+async function refresh() {
+  const [journeys, projects, help] = await Promise.all(
+    [listJourneys(), loadLibrary(), loadHelp()].map((one) => one.catch(() => null)),
+  );
+  const open = (journeys ?? []).filter((j) => j.state !== "done");
+  const recent = (projects ?? []).filter((p) => p.version > 0 && !p.calibration).slice(0, 4);
+  const blocked = (help?.topics ?? []).filter((t) => t.state === "blocked");
+  body.replaceChildren(
+    ...[
+      blocked.length &&
+        el(
+          "p",
+          { class: "notice" },
+          `À régler avant d'aller au bout : ${blocked.map((t) => t.title).join(", ")}. `,
+          el("a", { href: "#depannage" }, "Voir comment faire"),
+        ),
+      open.length &&
+        el("section", { class: "stack" }, el("h2", {}, "À reprendre"),
+          el("ul", { class: "resumes" }, open.map(journeyRow))),
+      recent.length &&
+        el("section", { class: "stack" }, el("h2", {}, "Derniers projets"),
+          el("ul", { class: "shelf" }, recent.map((p) => card(p, refresh)))),
+    ].filter(Boolean),
+  );
+}
+
+export default {
+  id: "accueil",
+  label: "Accueil",
+  mount(root) {
+    body = el("div", { class: "later" });
+    root.append(
+      el(
+        "div",
+        { class: "wide" },
+        el("h1", {}, "Que veux-tu construire ?"),
+        el(
+          "ul",
+          { class: "choices" },
+          CHOICES.map(([id, title, text]) =>
+            el("li", {}, el("a", { class: "box", href: `#nouveau/${id}` }, scene(id),
+              el("strong", {}, title), el("span", { class: "note" }, text))),
+          ),
+        ),
+        body,
+      ),
+    );
+  },
+  show: refresh,
+};

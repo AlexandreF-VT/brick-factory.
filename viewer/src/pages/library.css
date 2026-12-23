@@ -1,0 +1,78 @@
+.shelf {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+}
+.project {
+  display: grid;
+  grid-template-rows: 1fr auto auto auto;
+  gap: 0.3rem;
+  padding: 0.75rem 1rem 1rem;
+}
+.project .view {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+  color: inherit;
+  text-decoration: none;
+}
+.project a.view:hover strong {
+  text-decoration: underline;
+}
+.frame {
+  display: block;
+  aspect-ratio: 4 / 3;
+}
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.project strong {
+  font-size: 1.05rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.stage {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 550;
+}
+/* Un tenon de couleur : jaune quand c'est à toi de jouer, orange en cours, vert fini. */
+.stage::before {
+  content: "";
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 2px solid var(--soft);
+}
+[data-stage="to_approve"] .stage::before {
+  background: var(--panel-edge);
+  border-color: var(--panel-edge);
+}
+[data-stage="ready"] .stage::before,
+[data-stage="printing"] .stage::before {
+  background: var(--new);
+  border-color: var(--new);
+}
+[data-stage="printed"] .stage::before {
+  border-color: var(--ok);
+}
+[data-stage="built"] .stage::before {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.actions {
+  margin-top: 0.4rem;
+  min-height: 2.3rem;
+}
+.filters {
+  gap: 0.5rem;
+}
+.filters [aria-pressed="true"] {
+  color: var(--page);
+  background: var(--ink);
+  border-color: var(--ink);
+}

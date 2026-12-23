@@ -348,15 +348,11 @@ def start(
             command += ["--plate", str(number)]
     target = folder(store, version)
     target.mkdir(parents=True, exist_ok=True)
-    env = {**os.environ, **places(store.settings)}
-    for name in ("bambu_studio", "orcaslicer"):
-        if (tool := getattr(store.settings, name)) is not None:
-            env[f"BRICK_FACTORY_{name.upper()}"] = str(tool)
     with (target / LOG_FILE).open("wb") as log:
         process = subprocess.Popen(
             command,
             cwd=REPO_ROOT,
-            env=env,
+            env={**os.environ, **places(store.settings)},
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=log,

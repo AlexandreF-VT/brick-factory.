@@ -1,0 +1,58 @@
+.help {
+  max-width: 52rem;
+}
+.topic {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem 1.25rem;
+}
+.topic[data-state="blocked"],
+.topic[data-state="advised"] {
+  background: var(--panel);
+  border-color: var(--panel-edge);
+}
+.topic h3 {
+  font-size: 1.15rem;
+}
+.help code {
+  padding: 0.4rem 0.7rem;
+  overflow-wrap: anywhere;
+  background: var(--page);
+  border-radius: 6px;
+  user-select: text;
+}
+.fine {
+  display: grid;
+  gap: 0.5rem;
+}
+.fine div {
+  display: grid;
+  grid-template-columns: 17rem 1fr;
+  gap: 1rem;
+}
+.fine dt {
+  font-weight: 550;
+}
+.fine dt::before {
+  content: "";
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.6rem;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.help summary {
+  cursor: pointer;
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+.help details ul {
+  margin-top: 0.85rem;
+}
+@media (max-width: 600px) {
+  .fine div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

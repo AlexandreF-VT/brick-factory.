@@ -4,5 +4,6 @@ import home from "./home.js";
 import journey from "./journey.js";
 import library from "./library.js";
 import model from "./model.js";
+import create from "./new.js";
 
-export default [home, library, model, help, journey];
+export default [home, library, model, help, create, journey];

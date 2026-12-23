@@ -47,6 +47,11 @@ class Form:
     warnings: list[str] = field(default_factory=list)
 
 
+def natural_up(path: Path) -> Literal["y", "z"]:
+    """Axe vertical habituel de ce format de fichier."""
+    return "y" if path.suffix.lower() in _Y_UP else "z"
+
+
 def load_mesh(path: Path, up: Literal["auto", "y", "z"] = "auto") -> list[trimesh.Trimesh]:
     """Objets d'un fichier 3D, Z vers le haut."""
     import numpy as np
@@ -69,7 +74,7 @@ def load_mesh(path: Path, up: Literal["auto", "y", "z"] = "auto") -> list[trimes
         raise BrickFactoryError(f"aucune surface dans {path.name}")
     if sum(len(m.faces) for m in meshes) > _MAX_TRIANGLES:
         raise BrickFactoryError(f"{path.name} dépasse {_MAX_TRIANGLES} triangles : le simplifier")
-    if up == "y" or (up == "auto" and suffix in _Y_UP):
+    if (natural_up(path) if up == "auto" else up) == "y":
         turn = np.array([[1.0, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]])
         for mesh in meshes:
             mesh.apply_transform(turn)
