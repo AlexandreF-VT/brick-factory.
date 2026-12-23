@@ -848,29 +848,43 @@ def _check_summary(check: InventoryCheck) -> dict[str, Any]:
 
 @tool
 def set_library(
-    limit: int = 10, set_number: str | None = None, page: str | None = None
+    limit: int = 10,
+    missing: Literal["notice", "photo"] = "notice",
+    set_number: str | None = None,
+    page: str | None = None,
+    photo: str | None = None,
 ) -> dict[str, Any]:
-    """Bibliothèque de tous les sets LEGO : notices encore introuvables, à chercher sur le web.
+    """Bibliothèque de tous les sets LEGO : ce qui reste introuvable, à chercher sur le web.
 
-    Sans ``page`` : rend combien de sets sont dans chaque état (found, pending, waiting,
-    claude) et les ``limit`` premiers de l'état « claude ». Pour chacun, chercher sur le web,
-    puis donner les fichiers à ``set_instructions(set_number, urls=[…])``.
+    Sans ``set_number`` : les ``limit`` premiers sets sans notice (avec le nombre de sets dans
+    chaque état : found, pending, waiting, claude), ou sans photo avec ``missing="photo"``.
+    Pour une notice, chercher sur le web puis donner les fichiers à
+    ``set_instructions(set_number, urls=[…])``.
 
-    Avec ``set_number`` et ``page`` : garde le lien d'une page web qui montre la notice de ce
-    set, quand le site ne permet pas de télécharger le fichier. Vérifier d'abord, en ouvrant la
-    page, que c'est bien ce set. Jamais une page de vente ni une page sans notice.
+    Avec ``set_number`` : garde ``page``, page web qui montre la notice quand le site ne permet
+    pas de télécharger le fichier, ou ``photo``, adresse directe d'une image du set (JPEG, PNG,
+    WebP). Ouvrir d'abord la page et vérifier le numéro et le nom : jamais un set voisin, une
+    image générée ou une création de fan. Dans le doute, ne rien enregistrer.
     """
     from brick_factory.guide import catalog
     from brick_factory.sources import notice_links
 
     settings = get_settings()
-    if (set_number is None) != (page is None):
-        raise BrickFactoryError("donner set_number et page ensemble, ou aucun des deux")
-    if set_number is not None and page is not None:
+    if (set_number is None) != (page is None and photo is None):
+        raise BrickFactoryError("donner set_number avec page ou photo, ou aucun des trois")
+    if set_number is not None:
         info = catalog.one(settings, set_number)
-        link = notice_links.record(settings, info.number, page)
-        return {"status": "saved", "set": info.number, "name": info.name, "page": link.page}
-    return catalog.for_claude(settings, max(1, min(limit, 50)))
+        if photo is not None:
+            catalog.add_photo(settings, info.number, photo)
+        if page is not None:
+            notice_links.record(settings, info.number, page)
+        saved = {"page": page, "photo": photo}
+        kept = {key: value for key, value in saved.items() if value is not None}
+        return {"status": "saved", "set": info.number, "name": info.name, **kept}
+    limit = max(1, min(limit, 50))
+    if missing == "photo":
+        return catalog.without_photo(settings, limit)
+    return catalog.for_claude(settings, limit)
 
 
 @tool

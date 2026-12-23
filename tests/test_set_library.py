@@ -1,6 +1,7 @@
 """Bibliothèque de tous les sets : photos, liens vers les notices, mise en attente."""
 
 import asyncio
+import io
 import json
 from datetime import timedelta
 from pathlib import Path
@@ -14,11 +15,11 @@ pytest.importorskip("rebrickable")
 
 from brick_factory.api.app import create_app
 from brick_factory.config import Settings
-from brick_factory.errors import BrickFactoryError
+from brick_factory.errors import BrickFactoryError, NotFoundError
 from brick_factory.guide import catalog as shelves
 from brick_factory.sources import manuals, notice_links
 from brick_factory.sources.notice_links import State
-from brick_factory.sources.rebrickable_catalog import Catalog
+from brick_factory.sources.rebrickable_catalog import Catalog, box_number, set_number
 
 from .catalog_fixture import build_catalog
 
@@ -49,7 +50,7 @@ def site(monkeypatch: pytest.MonkeyPatch, catalog: Catalog) -> dict[str, Any]:
         found = pages.get(request.url.path, 404)
         if isinstance(found, int):
             return httpx.Response(found)
-        kind = "image/jpeg" if request.url.path.endswith(".jpg") else "text/html"
+        kind = "image/x" if request.url.path.endswith((".jpg", ".png")) else "text/html"
         return httpx.Response(200, content=found, headers={"Content-Type": kind})
 
     monkeypatch.setattr(manuals, "_transport", lambda: httpx.MockTransport(answer))
@@ -189,6 +190,7 @@ def test_routes_and_pictures(settings: Settings, site: dict[str, Any]) -> None:
     assert client.get(url, params={"size": "large"}).content == b"grande"
     # Seules les photos de Rebrickable sont demandées.
     assert client.get("/api/catalog/9004-1/picture").status_code == 404
+    assert not any("ailleurs.example" in seen for seen in site["seen"])
     assert client.get("/api/catalog/1234-1/picture").status_code == 404
 
     site[f"{LEGO_PAGE}/9003"] = EMPTY
@@ -218,5 +220,59 @@ def test_claude_tool(settings: Settings, site: dict[str, Any], tmp_path: Path) -
     assert use()["counts"] == {"pending": 5}
     saved = use(set_number="9003", page="https://exemple.org/grue")
     assert (saved["status"], saved["set"]) == ("saved", "9003-1")
-    with pytest.raises(ToolError, match="ensemble"):
+    with pytest.raises(ToolError, match="aucun des trois"):
         use(page="https://exemple.org/grue")
+
+
+def _image(color: str) -> bytes:
+    out = io.BytesIO()
+    pytest.importorskip("PIL.Image").new("RGBA", (40, 30), color).save(out, "PNG")
+    return out.getvalue()
+
+
+def test_missing_photo_comes_from_another_site(
+    settings: Settings, site: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site["/ItemImage/GN/0/9005.png"] = _image("red")
+    site["/ItemImage/SN/0/9002-1.png"] = 503
+    assert shelves.picture(settings, "9005", "large").read_bytes().startswith(b"\xff\xd8")
+    with pytest.raises(NotFoundError):
+        shelves.picture(settings, "9004", "small")
+    # Absence retenue : les sites ne sont pas redemandés à chaque affichage.
+    site["seen"].clear()
+    with pytest.raises(NotFoundError):
+        shelves.picture(settings, "9004", "small")
+    assert site["seen"] == []
+    # Un site en panne n'est pas une photo absente.
+    with pytest.raises(BrickFactoryError, match="503"):
+        shelves.picture(settings, "9002", "small")
+    assert [s["number"] for s in shelves.without_photo(settings, 5)["sets"]] == ["9004-1"]
+
+    site["/moulin.png"] = _image("blue")
+    site["/piege.png"] = b"<svg onload='alert(1)'/>"
+    for bad in ("piege.png", "absente.png"):
+        with pytest.raises(BrickFactoryError):
+            shelves.add_photo(settings, "9004", f"https://exemple.org/{bad}")
+    shelves.add_photo(settings, "9004", "https://exemple.org/moulin.png")
+    assert shelves.picture(settings, "9004", "small").is_file()
+    assert shelves.without_photo(settings, 5)["left"] == 0
+    with pytest.raises(BrickFactoryError, match="déjà"):
+        shelves.add_photo(settings, "9003", "https://exemple.org/moulin.png")
+
+
+def test_photo_sweep(settings: Settings, site: dict[str, Any]) -> None:
+    site["/ItemImage/SN/0/9001-1.png"] = _image("green")
+    said: list[str] = []
+    assert shelves.find_photos(settings, said.append, pause=0) == 1
+    assert said == ["Photos : 1 trouvées sur 5 cherchées"]
+    site["seen"].clear()
+    assert shelves.find_photos(settings, said.append, pause=0) == 0
+    assert site["seen"] == []
+
+
+def test_number_with_a_dash() -> None:
+    assert (set_number("M20-2552-10"), box_number("M20-2552-10")) == ("M20-2552-10", "M20-2552")
+    assert (set_number("889"), box_number("889-1")) == ("889-1", "889")
+    for bad in ("../889", "889/1", "-1", ""):
+        with pytest.raises(BrickFactoryError, match="invalide"):
+            set_number(bad)

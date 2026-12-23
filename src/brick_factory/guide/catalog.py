@@ -15,14 +15,13 @@ import httpx
 
 from brick_factory.config import Settings
 from brick_factory.errors import BrickFactoryError, NotFoundError
-from brick_factory.sources import manuals, notice_links
+from brick_factory.sources import manuals, notice_links, set_photos
 from brick_factory.sources.notice_links import Link, State
-from brick_factory.sources.rebrickable_catalog import Catalog, SetInfo, set_number
+from brick_factory.sources.rebrickable_catalog import Catalog, SetInfo, box_number, set_number
 
 Sort = Literal["recent", "old", "parts", "name"]
 Size = Literal["small", "large"]
 
-_IMAGES = "https://cdn.rebrickable.com/media/"
 _SORTS: dict[Sort, Callable[[SetInfo], Any]] = {
     "recent": lambda s: -s.year,
     "old": lambda s: s.year,
@@ -47,7 +46,7 @@ def _read(path: Path, catalog: Catalog) -> Shelf:
     sets = tuple(catalog.all_sets())
     names: dict[str, set[str]] = {}
     for info in sets:
-        names.setdefault(notice_links.short(info.number), set()).add(info.name)
+        names.setdefault(box_number(info.number), set()).add(info.name)
     return Shelf(
         sets,
         {s.number: s for s in sets},
@@ -105,7 +104,7 @@ def browse(settings: Settings, query: Query, offset: int = 0, limit: int = 60) -
     exact = re.sub(r"\s", "", query.text)
     order = _SORTS[query.sort]
     # Le numéro tapé passe devant les sets dont le nom ou le numéro le contient.
-    kept.sort(key=lambda row: (notice_links.short(row[0].number) != exact, order(row[0])))
+    kept.sort(key=lambda row: (box_number(row[0].number) != exact, order(row[0])))
     return {
         "total": len(kept),
         "counts": counts,
@@ -116,11 +115,12 @@ def browse(settings: Settings, query: Query, offset: int = 0, limit: int = 60) -
 def _state(info: SetInfo, links: dict[str, Link], here: set[str]) -> State:
     if info.number in here:
         return State.FOUND
-    return notice_links.state(info, links.get(notice_links.short(info.number)))
+    return notice_links.state(info, links.get(box_number(info.number)))
 
 
 def one(settings: Settings, number: str) -> SetInfo:
-    info = shelf().by_number.get(set_number(number))
+    known = shelf().by_number
+    info = known.get(number) or known.get(set_number(number))
     if info is None:
         raise NotFoundError(f"set inconnu du catalogue : {number}")
     return info
@@ -130,7 +130,7 @@ def entry(
     settings: Settings, info: SetInfo, links: dict[str, Link] | None = None
 ) -> dict[str, Any]:
     links = notice_links.links(settings) if links is None else links
-    link = links.get(notice_links.short(info.number)) or Link()
+    link = links.get(box_number(info.number)) or Link()
     manual = manuals.saved(settings, info.number)
     files: list[str] = []
     if manual is not None:
@@ -146,7 +146,6 @@ def entry(
         "theme": info.theme,
         "parts": info.parts,
         "url": info.url,
-        "picture": bool(info.image),
         "notice": {
             "state": notice_links.state(info, known),
             "source": link.source,
@@ -162,7 +161,7 @@ def entry(
 
 def _doubt(info: SetInfo, link: Link) -> bool:
     """Ce numéro a servi à plusieurs sets, et rien ne dit que la notice est celle-ci."""
-    if not link.page or notice_links.short(info.number) not in shelf().shared:
+    if not link.page or box_number(info.number) not in shelf().shared:
         return False
     if info.theme.startswith("Collectible Minifigures"):
         return False  # une seule notice pour toute la série
@@ -214,31 +213,62 @@ def search_now(settings: Settings, number: str) -> dict[str, Any]:
     return entry(settings, info)
 
 
-@lru_cache(maxsize=1)
-def _image_client(_transport: object) -> httpx.Client:
-    """Connexion gardée ouverte : une page demande des dizaines de photos."""
-    return manuals._client()
-
-
 def picture(settings: Settings, number: str, size: Size) -> Path:
     """Photo du set, gardée sur le Mac après le premier affichage."""
     info = one(settings, number)
-    if not info.image.startswith(_IMAGES):
-        raise NotFoundError("pas de photo de ce set chez Rebrickable")
-    name = info.image.removeprefix(_IMAGES)
-    url = info.image if size == "large" else f"{_IMAGES}thumbs/{name}/600x450p.jpg"
-    path = settings.cache_dir / "sets" / size / re.sub(r"[^\w.-]", "_", name)
+    folder = settings.cache_dir / "sets"
+    if set_photos.has_photo(info):
+        name = info.image.removeprefix(set_photos.REBRICKABLE)
+        url = (
+            info.image if size == "large" else f"{set_photos.REBRICKABLE}thumbs/{name}/600x450p.jpg"
+        )
+        path = folder / size / re.sub(r"[^\w.-]", "_", name)
+    else:
+        url = ""
+        path = folder / "ailleurs" / f"{re.sub(r'[^\w.-]', '_', info.number)}.jpg"
     if path.is_file():
         return path
     try:
-        response = _image_client(manuals._transport()).get(url)
-        response.raise_for_status()
+        data = set_photos.fetch(url) if url else set_photos.find(settings, info)
     except httpx.HTTPError as error:
         raise BrickFactoryError(f"photo inaccessible ({error})") from error
-    if not response.headers.get("content-type", "").startswith("image/"):
-        raise BrickFactoryError("photo inaccessible : réponse inattendue")
+    if data is None:
+        raise NotFoundError("photo retirée de Rebrickable")
     path.parent.mkdir(parents=True, exist_ok=True)
-    draft = path.with_name(f".{path.name}.{id(response)}")
-    draft.write_bytes(response.content)
+    draft = path.with_name(f".{path.name}.{id(data)}")
+    draft.write_bytes(data)
     draft.replace(path)
     return path
+
+
+def add_photo(settings: Settings, number: str, url: str) -> SetInfo:
+    """Photo trouvée par Claude pour un set qui n'en a pas."""
+    info = one(settings, number)
+    if set_photos.has_photo(info):
+        raise BrickFactoryError("ce set a déjà sa photo Rebrickable")
+    set_photos.record(settings, info, url)
+    (settings.cache_dir / "sets" / "ailleurs" / f"{info.number}.jpg").unlink(missing_ok=True)
+    picture(settings, info.number, "large")
+    return info
+
+
+def find_photos(settings: Settings, say: Callable[[str], None], **options: float) -> int:
+    return set_photos.sweep(
+        settings,
+        shelf().sets,
+        lambda info: picture(settings, info.number, "large"),
+        say=say,
+        **options,
+    )
+
+
+def without_photo(settings: Settings, limit: int) -> dict[str, Any]:
+    """Pour Claude : sets dont aucun site connu n'a la photo."""
+    left = set_photos.missing(settings, shelf().sets)
+    return {
+        "left": len(left),
+        "sets": [
+            {"number": s.number, "name": s.name, "year": s.year, "theme": s.theme, "url": s.url}
+            for s in left[:limit]
+        ],
+    }
