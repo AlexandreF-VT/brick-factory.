@@ -112,7 +112,7 @@ header {
   flex-wrap: wrap;
   align-items: center;
   gap: 0 1.75rem;
-  padding: 0 1.25rem;
+  padding: 0.25rem 1.25rem 0;
   background: var(--box);
   border-bottom: 1px solid var(--edge);
 }

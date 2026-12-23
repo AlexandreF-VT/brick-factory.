@@ -1,0 +1,375 @@
+"""Usage guidé : parcours, bibliothèque, vignettes et dépannage."""
+
+import time
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from brick_factory import doctor, jobs
+from brick_factory.api.app import create_app
+from brick_factory.config import Settings
+from brick_factory.errors import BrickFactoryError, NotFoundError
+from brick_factory.fabrication import build as fabrication
+from brick_factory.guide import help as troubleshooting
+from brick_factory.guide import journey as journeys
+from brick_factory.guide import library as shelves
+from brick_factory.guide.journey import Journey
+from brick_factory.instructions import build as notices
+from brick_factory.project.model import Brick, place
+from brick_factory.project.prints import PrintDesk
+from brick_factory.project.store import Store
+from brick_factory.sources import manuals, photo3d
+
+VIEWER = {"X-Brick-Factory": "viewer"}
+
+
+@pytest.fixture
+def launched(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
+    """Note les programmes lancés, sans les lancer."""
+    seen: list[list[str]] = []
+    monkeypatch.setattr(journeys, "launch", lambda args, *_: seen.append(list(args)) or True)
+    monkeypatch.setattr(troubleshooting, "launch", lambda args, *_: seen.append(list(args)))
+    monkeypatch.setattr(journeys.doctor, "ldraw_root", lambda _: None)
+    return seen
+
+
+@pytest.fixture
+def client(settings: Settings, launched: list[list[str]]) -> TestClient:
+    return TestClient(create_app(settings), base_url="http://127.0.0.1:8765")
+
+
+def _tower(settings: Settings, name: str = "Tour") -> Store:
+    store = Store(settings)
+    project = store.create_project(name)
+    model = place(name, [Brick(part="3001"), Brick(part="3003", z=3, step=2)])
+    store.add_version(project.id, model, model.to_ldraw())
+    return store
+
+
+@pytest.fixture
+def quick(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    """Notice et plateaux instantanés : seul l'enchaînement est essayé ici."""
+    state: dict[str, Any] = {"plan": None, "sliced": SimpleNamespace(seconds=3600, grams=12.5)}
+
+    def start(_store: Store, version: object, options: object = None) -> None:
+        sliced = None if options is not None else state["sliced"]
+        state["plan"] = SimpleNamespace(
+            plates=[SimpleNamespace(number=1, color_code=4, sliced=sliced, error="profil absent")],
+            skipped=[],
+        )
+
+    ready = {"status": "ready", "steps": 2, "pages": 4}
+    monkeypatch.setattr(notices, "check_ready", lambda *_: None)
+    monkeypatch.setattr(notices, "status", lambda *_: ready)
+    monkeypatch.setattr(fabrication, "start", start)
+    monkeypatch.setattr(fabrication, "load", lambda *_: state["plan"])
+    monkeypatch.setattr(fabrication, "require", lambda *_: state["plan"])
+    monkeypatch.setattr(fabrication, "status", lambda *_: {"status": "ready"})
+    monkeypatch.setattr(journeys, "find_tool", lambda *_: Path("/bambu-studio"))
+    return state
+
+
+# --- Parcours -----------------------------------------------------------------------------
+
+
+def test_idea_waits_for_claude_then_finishes(
+    settings: Settings, launched: list[list[str]], quick: dict[str, Any]
+) -> None:
+    made = journeys.create(settings, "idea", " Phare  breton ", text="Un phare rouge et blanc")
+    assert (made.title, made.project, launched) == ("Phare breton", "phare-breton", [])
+    shown = journeys.describe(settings, made)
+    assert shown["ask"] == "claude"
+    assert "« phare-breton »" in shown["request"]
+    assert "Un phare rouge et blanc" in shown["request"]
+    with pytest.raises(BrickFactoryError, match="pas encore construit"):
+        journeys.advance(settings, made.id, "next")
+
+    model = place("Phare", [Brick(part="3001")])
+    Store(settings).add_version("phare-breton", model, model.to_ldraw())
+    assert journeys.describe(settings, journeys.load(settings, made.id))["ask"] == "model"
+    with pytest.raises(BrickFactoryError, match="demander la correction"):
+        journeys.advance(settings, made.id, "redo")
+    journeys.advance(settings, made.id, "next")
+    assert launched == [["guide", "run", made.id]]
+
+    done = journeys.run(settings, made.id)
+    assert done.current is None
+    assert [s.detail for s in done.steps] == [
+        "1 pièce",
+        "2 étapes sur 4 pages",
+        "1 plateau, 1 couleur",
+        "1 h 00 d'impression, 12 g d'ABS",
+    ]
+    assert journeys.describe(settings, done)["state"] == "done"
+    with pytest.raises(BrickFactoryError, match="terminé"):
+        journeys.advance(settings, made.id, "next")
+
+
+def test_slicing_failure_can_be_retried(
+    settings: Settings,
+    launched: list[list[str]],
+    quick: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _tower(settings)
+    made = journeys.create(settings, "project", "tour")
+    monkeypatch.setattr(journeys, "find_tool", lambda *_: None)
+    step = journeys.run(settings, made.id).current
+    assert step is not None
+    assert (step.key, step.state) == ("slice", "failed")
+    assert "Bambu Studio n'est pas installé" in step.detail
+
+    monkeypatch.setattr(journeys, "find_tool", lambda *_: Path("/bambu-studio"))
+    kept, quick["sliced"] = quick["sliced"], None
+    journeys.advance(settings, made.id, "retry")
+    step = journeys.run(settings, made.id).current
+    assert step is not None
+    assert step.detail == "Plateau 1 non découpé : profil absent"
+
+    quick["sliced"] = kept
+    journeys.advance(settings, made.id, "retry")
+    assert journeys.run(settings, made.id).current is None
+
+
+def test_photo_asks_about_the_object_then_the_model(
+    settings: Settings, launched: list[list[str]], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    trimesh = pytest.importorskip("trimesh")
+    pytest.importorskip("manifold3d")
+    folder = tmp_path / "objet"
+    folder.mkdir()
+    trimesh.creation.box((0.5, 1.0, 0.4)).export(folder / photo3d.MODEL)
+    asked: list[photo3d.Request] = []
+    monkeypatch.setattr(photo3d, "is_running", lambda *_: False)
+    monkeypatch.setattr(photo3d, "start", lambda _s, _n, request: asked.append(request))
+    monkeypatch.setattr(photo3d, "status", lambda *_: {"status": "ready"})
+    monkeypatch.setattr(photo3d, "load", lambda *_: (None, folder))
+
+    made = journeys.create(settings, "photo", "Tasse", size=8, files=[("IMG 1.JPG", b"photo")])
+    assert made.files == ["01-img-1.jpg"]
+    found = journeys.run(settings, made.id)
+    assert journeys.describe(settings, found)["ask"] == "object"
+    assert asked[0].photos[0].read_bytes() == b"photo"
+
+    journeys.advance(settings, made.id, "redo")
+    journeys.run(settings, made.id)
+    assert [request.seed for request in asked] == [0, 1]
+
+    journeys.advance(settings, made.id, "next")
+    found = journeys.run(settings, made.id)
+    assert journeys.describe(settings, found)["ask"] == "model"
+    assert (found.project, found.version) == ("tasse", 1)
+    # Plus petit : une nouvelle version, pas un autre projet.
+    journeys.advance(settings, made.id, "redo", size=5)
+    found = journeys.run(settings, made.id)
+    assert (found.project, found.version, found.size) == ("tasse", 2, 5)
+
+
+def test_wrong_requests_are_explained(settings: Settings, launched: list[list[str]]) -> None:
+    _tower(settings)
+    for source, title, extra, message in (
+        ("photo", "Tasse", {}, "ajouter une photo"),
+        ("file", "Lampe", {"files": [("lampe.pdf", b"")]}, "format non lu"),
+        ("file", "Lampe", {"files": [("a.stl", b""), ("b.stl", b"")]}, "1 fichier"),
+        ("idea", "Phare", {}, "décrire l'objet"),
+        ("idea", "?!", {"text": "un phare"}, "donner un nom"),
+        ("idea", "tour", {"text": "une tour"}, "existe déjà"),
+    ):
+        with pytest.raises(BrickFactoryError, match=message):
+            journeys.create(settings, source, title, **extra)  # type: ignore[arg-type]
+    assert journeys.listing(settings) == []
+    for bad in ("../tour", "inconnu"):
+        with pytest.raises(NotFoundError):
+            journeys.load(settings, bad)
+
+
+def test_interrupted_journey_can_be_resumed(
+    settings: Settings, launched: list[list[str]], quick: dict[str, Any]
+) -> None:
+    _tower(settings)
+    made = journeys.create(settings, "project", "tour")
+    # Rien ne tourne (Mac éteint) : l'étape prévue n'est pas présentée comme en cours.
+    step = journeys.load(settings, made.id).current
+    assert step is not None
+    assert (step.state, "Interrompu" in step.detail) == ("failed", True)
+    journeys.advance(settings, made.id, "retry")
+    assert journeys.run(settings, made.id).current is None
+    journeys.forget(settings, made.id)
+    assert journeys.listing(settings) == []
+    assert Store(settings).version("tour").number == 1
+
+
+def test_set_without_model_uses_the_original_booklet(
+    settings: Settings, launched: list[list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    work = journeys._Work(settings, Journey(id="x", source="set", title="1-1"))
+    manual = SimpleNamespace(source="LEGO")
+    monkeypatch.setattr(manuals, "find", lambda *_: manual)
+    monkeypatch.setattr(manuals, "is_complete", lambda *_: True)
+    told: list[str] = []
+    assert work._original_notice("1-1", told.append) == ("done", "notice d'origine (LEGO)")
+
+    def nowhere(*_: object) -> None:
+        raise NotFoundError("rien")
+
+    monkeypatch.setattr(manuals, "find", nowhere)
+    assert work._original_notice("1-1", told.append)[0] == "skipped"
+
+
+def test_natural_up_depends_on_the_format() -> None:
+    from brick_factory.engine.form import natural_up
+
+    assert natural_up(Path("scan.GLB")) == "y"
+    assert natural_up(Path("piece.stl")) == "z"
+
+
+def test_job_lock_lasts_as_long_as_the_program(settings: Settings, tmp_path: Path) -> None:
+    lock, log = tmp_path / "travaux" / "verrou", tmp_path / "travaux" / "log"
+    assert not jobs.is_locked(lock)
+    assert jobs.launch(["--version"], lock, log, settings)
+    assert jobs.is_locked(lock)
+    assert not jobs.launch(["--version"], lock, log, settings)
+    for _ in range(300):
+        if not jobs.is_locked(lock):
+            break
+        time.sleep(0.1)
+    assert not jobs.is_locked(lock)
+    assert jobs.last_line(log)
+
+
+# --- Bibliothèque ---------------------------------------------------------------------------
+
+
+def _plan(sliced: int, count: int = 2) -> SimpleNamespace:
+    plates = [SimpleNamespace(number=n + 1, sliced=n < sliced or None) for n in range(count)]
+    return SimpleNamespace(plates=plates)
+
+
+def test_shelf_tells_the_next_thing_to_do(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _tower(settings)
+    store.create_project("Idée")
+    store.create_project("Calibration M1")
+    stages = {row["id"]: row["stage"] for row in shelves.shelf(store)}
+    assert stages == {"tour": "model", "idee": "empty", "calibration-m1": "empty"}
+    apart = {row["id"] for row in shelves.shelf(store) if row["calibration"]}
+    assert apart == {"calibration-m1"}
+
+    printed: set[int] = set()
+    approved: set[int] = set()
+    plan = _plan(sliced=1)
+    monkeypatch.setattr(fabrication, "load", lambda *_: plan)
+    monkeypatch.setattr(PrintDesk, "done", lambda _s, _p, n: int(n in printed))
+    monkeypatch.setattr(
+        PrintDesk,
+        "approval_status",
+        lambda _s, _p, plate: {"status": "valid" if plate.number in approved else "none"},
+    )
+
+    def stage() -> str:
+        return next(r["stage"] for r in shelves.shelf(store) if r["id"] == "tour")
+
+    assert stage() == "plates"
+    plan = _plan(sliced=2)
+    assert stage() == "to_approve"
+    approved.add(1)
+    assert stage() == "ready"
+    printed.add(1)
+    assert stage() == "printing"
+    printed.add(2)
+    assert stage() == "printed"
+    shelves.set_built(store, "tour", True)
+    assert stage() == "built"
+    shelves.set_built(store, "tour", False)
+    assert stage() == "printed"
+    with pytest.raises(NotFoundError):
+        shelves.set_built(store, "absent", True)
+
+
+def test_a_broken_project_does_not_hide_the_others(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _tower(settings)
+
+    def broken(*_: object) -> None:
+        raise ValueError("plan illisible")
+
+    monkeypatch.setattr(fabrication, "load", broken)
+    (row,) = shelves.shelf(store)
+    assert (row["stage"], row["problem"]) == ("model", "plan illisible")
+
+
+# --- Dépannage --------------------------------------------------------------------------------
+
+
+def _checks(settings: Settings, **changed: doctor.Status) -> list[doctor.Check]:
+    found = []
+    for check in doctor.run_checks(settings):
+        status = changed.get(check.name.replace(" ", "_"), doctor.Status.OK)
+        found.append(replace(check, status=status))
+    return found
+
+
+def test_topics_start_with_what_blocks(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    missing = doctor.Status.MISSING
+    monkeypatch.setattr(troubleshooting, "_claude", lambda: None)
+    rows = troubleshooting.topics(
+        settings,
+        _checks(settings, Bambu_Studio=missing, OrcaSlicer=missing, Visionneuse=missing),
+    )
+    blocked = [r.key for r in rows if r.state is troubleshooting.State.BLOCKED]
+    assert [r.key for r in rows][: len(blocked)] == blocked == ["engine", "slicer"]
+    engine = next(r for r in rows if r.key == "engine")
+    assert engine.command.startswith("cd ")
+    assert "npm run build" in engine.command
+
+    rows = troubleshooting.topics(settings, _checks(settings, Bambu_Studio=missing))
+    assert not [r for r in rows if r.state is troubleshooting.State.BLOCKED]
+    assert next(r for r in rows if r.key == "backup").state is troubleshooting.State.OK
+    _tower(settings)
+    rows = troubleshooting.topics(settings, _checks(settings))
+    assert next(r for r in rows if r.key == "backup").repair == "backup"
+
+
+def test_only_known_repairs_start(client: TestClient, launched: list[list[str]]) -> None:
+    assert client.post("/api/help/backup").status_code == 403
+    assert client.post("/api/help/rm", headers=VIEWER).status_code == 404
+    assert launched == []
+    report = client.post("/api/help/backup", headers=VIEWER).json()
+    assert launched == [["backup", "create"]]
+    assert "Aide-moi à réparer Brick Factory" in report["claude"]
+
+
+# --- Routes -------------------------------------------------------------------------------------
+
+
+def test_journey_routes(client: TestClient, launched: list[list[str]]) -> None:
+    form = {"source": "file", "title": "Lampe", "size": "16"}
+    upload = {"files": ("../lampe.stl", b"solid")}
+    assert client.post("/api/journeys", data=form, files=upload).status_code == 403
+    made = client.post("/api/journeys", data=form, files=upload, headers=VIEWER).json()
+    assert (made["title"], made["size"], len(made["steps"])) == ("Lampe", 16, 4)
+    assert launched == [["guide", "run", made["id"]]]
+    (listed,) = client.get("/api/journeys").json()
+    assert listed["id"] == made["id"]
+    url = f"/api/journeys/{made['id']}"
+    refused = client.post(url, json={"action": "next"}, headers=VIEWER)
+    assert refused.status_code >= 400
+    too_big = client.post(url, json={"action": "retry", "size": 500}, headers=VIEWER)
+    assert too_big.status_code == 422
+    assert client.delete(url, headers=VIEWER).json() == {"removed": True}
+    assert client.get(url).status_code == 404
+
+
+def test_library_routes(client: TestClient, settings: Settings) -> None:
+    _tower(settings)
+    assert client.post("/api/projects/tour/built", json={"built": True}).status_code == 403
+    client.post("/api/projects/tour/built", json={"built": True}, headers=VIEWER)
+    (row,) = client.get("/api/library").json()
+    assert (row["stage"], row["bricks"]) == ("built", 2)
+    assert client.get("/api/manuals/1-1/1").status_code == 404

@@ -51,7 +51,7 @@ export class Stage {
   }
 
   applyTheme() {
-    this.scene.background = new THREE.Color(this.dark.matches ? 0x23272b : 0xe9ecee);
+    this.scene.background = new THREE.Color(this.dark.matches ? 0x15202a : 0xedf3f8);
     if (this.grid) this.drawGrid();
     this.render();
   }
@@ -131,7 +131,7 @@ export class Stage {
     }
     const bed = new THREE.Mesh(
       new THREE.BoxGeometry(width, depth, 2),
-      new THREE.MeshStandardMaterial({ color: this.dark.matches ? 0x4a4f54 : 0xb9bfc4 }),
+      new THREE.MeshStandardMaterial({ color: this.dark.matches ? 0x3d5061 : 0xb7c8d5 }),
     );
     bed.position.set(width / 2, depth / 2, -1.05);
     group.add(bed);
@@ -178,7 +178,7 @@ export class Stage {
     }
     const size = this.bounds.getSize(new THREE.Vector3());
     const cells = 2 * Math.ceil(Math.max(size.x, size.z) / STUD / 2) + 8;
-    const color = this.dark.matches ? 0x3b4147 : 0xcfd5d9;
+    const color = this.dark.matches ? 0x2b3b49 : 0xc9d7e1;
     this.grid = new THREE.GridHelper(cells * STUD, cells, color, color);
     // Un carreau = un tenon, aligné sur la grille du modèle.
     const center = this.bounds.getCenter(new THREE.Vector3());

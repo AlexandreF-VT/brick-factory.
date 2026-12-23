@@ -1,0 +1,64 @@
+# Se servir de l'app sans commande (P9)
+
+Ouvrir « Brick Factory » (Cmd+Espace), ou l'adresse http://127.0.0.1:8765 après `uv run bf serve api`. Quatre pages :
+
+## Accueil : un nouveau projet
+
+| Départ | Ce que tu donnes | Ce que l'app fait | Où elle t'attend |
+|---|---|---|---|
+| Un set LEGO | son numéro, ou son nom choisi dans la liste | import, contrôle avec l'inventaire de la boîte | nulle part |
+| Un objet en photo | une ou plusieurs photos, une taille | objet 3D par un service gratuit, puis briques | devant l'objet, puis devant le modèle |
+| Une idée | une description | un texte à coller dans Claude, qui construit le modèle | jusqu'à ce que le modèle arrive, puis devant lui |
+| Un fichier 3D | GLB, STL, OBJ, PLY, 3MF, et une taille | briques | devant le modèle |
+
+Ensuite, dans tous les cas : notice, plateaux par couleur, découpe par Bambu Studio. Tu peux
+fermer l'app pendant ce temps, le travail continue. Il ne reste alors qu'à valider chaque
+plateau, avec ton code. **L'app ne valide et n'imprime jamais rien à ta place.**
+
+Devant un modèle, tu peux continuer, changer la taille, ou le redresser s'il est couché.
+Chaque essai est une nouvelle version : l'ancienne reste dans « Modèle ».
+
+Pourquoi passer par Claude pour une idée ? Transformer une phrase en formes demande une
+intelligence artificielle. L'app prépare la demande et reprend la main dès que le modèle est là.
+
+Un échec s'explique sur la page, avec un bouton « Réessayer » qui repart de l'étape ratée.
+
+## Mes projets
+
+Une carte par projet, avec sa dernière version et ce qui reste à faire :
+
+| État | Sens |
+|---|---|
+| Vide | pas encore de modèle |
+| À préparer | il manque les plateaux |
+| À découper | plateaux faits, pas encore découpés par Bambu Studio |
+| À valider | plateaux découpés, à regarder et à valider |
+| Prêt à imprimer | un plateau est validé |
+| Impression commencée | une partie des plateaux est imprimée |
+| Imprimé | tous les plateaux sont faits |
+| Monté | tu l'as indiqué toi-même |
+
+« Notice » ouvre le PDF, celui de Brick Factory ou celui d'origine.
+
+## Modèle
+
+La même vue 3D qu'avant. « Feuilleter en 3D » montre une étape à la fois, en grand : les
+pièces à prendre dans leur cadre, le numéro de l'étape, les pièces nouvelles en orange. Les
+flèches du clavier tournent les pages. Les plateaux se parcourent de la même façon.
+
+## Dépannage
+
+L'app contrôle l'installation et dit, pour chaque problème, ce qu'il empêche et quoi faire.
+Quatre réparations se lancent d'un clic : bibliothèque de pièces, catalogue des sets,
+sauvegarde, branchement de Claude. Elles ajoutent ou téléchargent, et n'effacent rien. Pour le
+reste, la page donne la ligne à coller dans le Terminal ou l'adresse à ouvrir. En dernier
+recours, elle prépare un diagnostic à coller dans Claude.
+
+Dans le Terminal, la même chose : `uv run bf doctor`.
+
+## Limites
+
+- Le service photo gratuit limite le nombre d'essais par jour, et peut être en panne.
+- Un set sans modèle 3D publié donne ses pièces à plat et la notice d'origine.
+- La vignette d'un projet se dessine à la première ouverture : quelques secondes pour un grand
+  modèle.

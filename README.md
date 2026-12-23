@@ -24,7 +24,8 @@ visionneuse 3D dans le navigateur pour voir et valider.
 | P5 | Notice de montage | terminée : ordre de montage, sous-ensembles, PDF, étapes en 3D, retouches |
 | P6 | Fabrication, découpe, imprimante simulée | terminée : plateaux d'une couleur, découpe par Bambu Studio, validation par code, impression simulée |
 | P7 | Photos → 3D (TRELLIS.2 en ligne) | terminée : photos ou description → objet 3D → briques (essai d'un objet réel scanné à faire) |
-| **P8** | Finitions, app Mac (Tauri) | **prête** : app Mac, mise à jour en une commande, sauvegardes ; version 1.0 |
+| P8 | Finitions, app Mac (Tauri) | prête : app Mac, mise à jour en une commande, sauvegardes ; version 1.0 |
+| **P9** | Usage sans commande | **prête** : parcours « Nouveau projet », bibliothèque, dépannage, revue de design ; version 1.1 |
 
 Le plan complet (v3) est dans le dossier du projet Claude.
 
@@ -38,7 +39,8 @@ cd ~ && git clone https://github.com/AlexandreF-VT/brick-factory. brick-factory 
 ```
 
 Ensuite, `uv run bf update` met tout à jour et `uv run bf backup create` sauvegarde les
-projets : [docs/app-mac.md](docs/app-mac.md).
+projets : [docs/app-mac.md](docs/app-mac.md). Pour créer un projet dans l'app, sans commande :
+[docs/app-guidee.md](docs/app-guidee.md).
 
 Détails, installation manuelle et dépannage : [docs/installation.md](docs/installation.md).
 

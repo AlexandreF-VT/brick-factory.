@@ -345,3 +345,24 @@ def test_claude_builds_and_opens_a_booklet(
     # Un calcul coupé net est annoncé, pas attendu sans fin.
     notices.track(store, version, pid=2**22 + 1)
     assert use("instructions_status", project="portique")["status"] == "failed"
+
+
+def test_scale_stays_the_same_within_a_lot_and_never_grows(
+    library: LDrawLibrary, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from brick_factory.instructions import layout
+
+    monkeypatch.setattr(layout, "_LOTS_FROM", 20)
+    monkeypatch.setattr(layout, "_LOT_SIZE", 20)
+    scene = Scene(place("Mur", _wall(60)), library)
+    plan = make_plan(scene, max_pieces=4)
+    writer = layout._Writer(scene, plan, tmp_path / "x.pdf", layout.FORMATS["A4"])
+    writer.pages()
+    lots: dict[int, set[float]] = {}
+    for ref in plan.flow:
+        lots.setdefault(writer._lot_of[ref], set()).add(writer.scale(*ref))
+    assert len(lots) > 2
+    assert all(len(scales) == 1 for scales in lots.values())
+    ordered = [lots[n].pop() for n in sorted(lots)]
+    assert ordered == sorted(ordered, reverse=True)
+    assert ordered[0] > ordered[-1]

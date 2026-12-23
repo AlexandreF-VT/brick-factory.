@@ -65,7 +65,7 @@ Il faut la bibliothèque LDraw (`uv run bf setup ldraw`).
   la pose n'est pas évidente, symbole quand il faut tourner le modèle ;
 - les sous-ensembles, sur fond de couleur, avec une lettre et leurs propres numéros (A1, A2…),
   puis l'étape qui les pose ;
-- des lots numérotés si le modèle est grand ;
+- des lots numérotés si le modèle est grand, chacun à l'échelle qui montre le mieux ses pièces ;
 - la liste de toutes les pièces et le modèle terminé.
 
 Les axes et poutres Technic montrent leur longueur à l'échelle 1:1 : imprime le PDF à
