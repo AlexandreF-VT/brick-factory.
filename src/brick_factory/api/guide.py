@@ -6,18 +6,19 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from brick_factory.config import Settings
 from brick_factory.errors import NotFoundError
+from brick_factory.guide import catalog
 from brick_factory.guide import help as troubleshooting
 from brick_factory.guide import journey as journeys
 from brick_factory.guide import library as shelves
 from brick_factory.guide.pictures import picture
 from brick_factory.project.store import Store
-from brick_factory.sources import manuals
+from brick_factory.sources import manuals, notice_links
 from brick_factory.sources.ldraw_geometry import LDrawLibrary
 
 #: Un scan de téléphone ou un modèle Studio reste loin en dessous.
@@ -28,6 +29,10 @@ class Answer(BaseModel):
     action: journeys.Action
     size: int | None = Field(None, ge=4, le=100)
     stand_up: bool = False
+
+
+class Search(BaseModel):
+    paused: bool
 
 
 class Built(BaseModel):
@@ -102,6 +107,52 @@ def guide_router(
                 for s in found.sets
             ],
         }
+
+    # --- Catalogue de tous les sets ------------------------------------------------------
+
+    @router.get("/catalog")
+    def all_sets(
+        q: str = "",
+        theme: str = "",
+        decade: int | None = None,
+        notice: notice_links.State | None = None,
+        everything: bool = False,
+        sort: catalog.Sort = "recent",
+        offset: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=200)] = 60,
+    ) -> dict[str, Any]:
+        query = catalog.Query(q, theme, decade, notice, everything, sort)
+        return catalog.browse(settings, query, offset, limit)
+
+    @router.get("/catalog-overview")
+    def overview() -> dict[str, Any]:
+        return catalog.overview(settings)
+
+    @router.post("/catalog-search", dependencies=ours)
+    def search_all(body: Search) -> dict[str, Any]:
+        """Lance ou met en pause la recherche des notices de tout le catalogue."""
+        notice_links.set_paused(settings, body.paused)
+        catalog.start_search(settings)
+        return catalog.progress(settings)
+
+    @router.get("/catalog/{number}")
+    def one_set(number: str) -> dict[str, Any]:
+        return catalog.entry(settings, catalog.one(settings, number))
+
+    @router.get("/catalog/{number}/picture")
+    def set_picture(number: str, size: catalog.Size = "small") -> FileResponse:
+        path = catalog.picture(settings, number, size)
+        return FileResponse(path, headers={"Cache-Control": "max-age=604800"})
+
+    @router.post("/catalog/{number}/search", dependencies=ours)
+    def search_one(number: str) -> dict[str, Any]:
+        return catalog.search_now(settings, number)
+
+    @router.post("/catalog/{number}/download", dependencies=ours)
+    def download(number: str) -> dict[str, Any]:
+        info = catalog.one(settings, number)
+        manuals.start(settings, info.number)
+        return catalog.entry(settings, info)
 
     # --- Bibliothèque --------------------------------------------------------------------
 

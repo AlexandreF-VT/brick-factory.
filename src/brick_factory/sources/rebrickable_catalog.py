@@ -10,10 +10,13 @@ from __future__ import annotations
 import asyncio
 import math
 import re
+import sqlite3
 from collections.abc import Awaitable, Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from brick_factory.errors import BrickFactoryError, NotFoundError
@@ -21,8 +24,6 @@ from brick_factory.parts.colors import Color
 from brick_factory.sources.inventory import ANY_COLOR, InventoryRow
 
 if TYPE_CHECKING:
-    import sqlite3
-
     from rebrickable import RebrickableSession
     from rebrickable.config import Config
 
@@ -39,6 +40,8 @@ class SetInfo:
     theme: str
     parts: int
     """Nombre de pièces annoncé par Rebrickable."""
+    image: str = ""
+    """Adresse de la photo du set, vide si Rebrickable n'en a pas."""
 
     @property
     def url(self) -> str:
@@ -180,6 +183,40 @@ class Catalog:
             ) from error
 
     # --- Sets --------------------------------------------------------------
+
+    def snapshot(self) -> tuple[Path, datetime]:
+        """Fichier du catalogue en service, et sa date de téléchargement."""
+        from rebrickable.catalog.database import catalog_state
+
+        state = _run(lambda: catalog_state(self.config))
+        if state.database_path is None or state.retrieved_at is None:
+            raise BrickFactoryError(
+                "catalogue Rebrickable indisponible : lancer uv run bf setup catalog"
+            )
+        return state.database_path, state.retrieved_at
+
+    def all_sets(self) -> list[SetInfo]:
+        """Tous les sets du catalogue, le plus récent d'abord."""
+        path, _ = self.snapshot()
+        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+            themes = {i: (name, up) for i, name, up in db.execute("SELECT * FROM themes")}
+            rows = db.execute(
+                "SELECT set_num, name, year, theme_id, num_parts, COALESCE(image_url, '')"
+                " FROM sets ORDER BY year DESC, set_num"
+            ).fetchall()
+
+        def lineage(theme: int | None) -> str:
+            names: list[str] = []
+            while theme in themes and len(names) < 10:
+                name, theme = themes[theme]
+                names.insert(0, name)
+            return " > ".join(names)
+
+        paths = {theme: lineage(theme) for theme in themes}
+        return [
+            SetInfo(number, name, year, paths.get(theme, ""), parts, image)
+            for number, name, year, theme, parts, image in rows
+        ]
 
     def get_set(self, query: str) -> SetInfo:
         number = set_number(query)

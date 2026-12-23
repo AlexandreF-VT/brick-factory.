@@ -256,15 +256,22 @@ def _as_pdf(images: Sequence[bytes]) -> bytes | None:
 def _from_lego(client: httpx.Client, number: str) -> Manual | None:
     short = number.partition("-")[0]
     page = LEGO_PAGE.format(number=short)
-    response = client.get(page)
-    if response.status_code == 404:
-        return None
-    response.raise_for_status()
+    with client.stream("GET", page) as response:
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        text = ""
+        for chunk in response.iter_text():
+            text += chunk
+            if "</main>" in text[-len(chunk) - 7 :]:
+                break  # le reste de la page (plus de la moitié) ne sert qu'à l'affichage
     found = re.findall(
-        rf"https://assets\.prod\.dbix\.i\.lego\.com/pdf/{short}/[^\"\\\s<>]+?\.pdf"
+        rf"https://assets\.prod\.dbix\.i\.lego\.com/pdf/{re.escape(short)}/[^\"\\\s<>]+?\.pdf"
         r"|https://www\.lego\.com/cdn/product-assets/[^\"\\\s<>]+?\.pdf",
-        response.text,
+        text,
     )
+    if not found and "building-instructions" not in text and "Building Instructions" not in text:
+        raise ValueError("page inattendue")  # ne pas conclure que la notice n'existe pas
     return _manual(number, "site officiel LEGO", page, "", list(dict.fromkeys(found)))
 
 
