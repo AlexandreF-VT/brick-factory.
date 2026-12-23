@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="100 100 824 824">
+<!-- Version simplifiée de desktop/src-tauri/icons/icon.svg : onglet, en-tête et tailles de 16 à 64 px. -->
+<defs>
+<linearGradient id="tile" x2="0" y2="1"><stop offset="0" stop-color="#4a9cec"/><stop offset="1" stop-color="#1557a0"/></linearGradient>
+<linearGradient id="body" x2="0" y2="1"><stop offset="0" stop-color="#6d757d"/><stop offset="1" stop-color="#3b4147"/></linearGradient>
+<linearGradient id="chamber" x2="0" y2="1"><stop offset="0" stop-color="#3d5364"/><stop offset="1" stop-color="#131c24"/></linearGradient>
+<linearGradient id="stud"><stop offset="0" stop-color="#f0600f"/><stop offset="1" stop-color="#b93d00"/></linearGradient>
+<linearGradient id="metal"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#aebdc9"/></linearGradient>
+<filter id="drop" x="-10%" y="-10%" width="120%" height="125%"><feGaussianBlur stdDeviation="12"/></filter>
+<clipPath id="clip"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+</defs>
+<g clip-path="url(#clip)">
+<rect x="100" y="100" width="824" height="824" rx="0" fill="url(#tile)"/>
+<rect x="182" y="176" width="660" height="692" rx="54" fill="url(#body)"/>
+<rect x="232" y="282" width="560" height="536" rx="22" fill="url(#chamber)"/>
+<rect x="214" y="142" width="226" height="112" rx="24" fill="#0d1318"/>
+<rect x="236" y="164" width="182" height="68" rx="8" fill="#5cc8ff"/>
+<path d="M300 700H724L776 806H248Z" fill="#e3b341"/>
+<path d="M293.1 521.9L512.0 648.3L512.0 800.0L293.1 673.6Z" fill="#f0600f"/>
+<path d="M512.0 648.3L730.9 521.9L730.9 673.6L512.0 800.0Z" fill="#b93d00"/>
+<path d="M512.0 395.5L730.9 521.9L512.0 648.3L293.1 521.9Z" fill="#ff8a3c"/>
+<path d="M457.8 436.6V458.7A54.2 31.3 0 0 0 566.2 458.7V436.6Z" fill="#f0a400"/><ellipse cx="512.0" cy="436.6" rx="54.2" ry="31.3" fill="#ffd34d"/>
+<path d="M462 377H562L532 441H492Z" fill="url(#metal)"/>
+<rect x="412" y="282" width="200" height="95" rx="0" fill="#dfe7ed"/>
+<path d="M567.3 490.3V521.9A54.2 31.3 0 0 0 675.6 521.9V490.3Z" fill="url(#stud)"/><ellipse cx="621.5" cy="490.3" rx="54.2" ry="31.3" fill="#ff9a52"/>
+<path d="M348.4 490.3V521.9A54.2 31.3 0 0 0 456.7 521.9V490.3Z" fill="url(#stud)"/><ellipse cx="402.5" cy="490.3" rx="54.2" ry="31.3" fill="#ff9a52"/>
+<path d="M457.8 553.5V585.1A54.2 31.3 0 0 0 566.2 585.1V553.5Z" fill="url(#stud)"/><ellipse cx="512.0" cy="553.5" rx="54.2" ry="31.3" fill="#ff9a52"/>
+</g></svg>

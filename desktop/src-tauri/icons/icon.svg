@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<!-- Source de 128x128.png et d'icon.icns, de 128 à 1024 px. En dessous : viewer/public/icon.svg. -->
+<defs>
+<linearGradient id="tile" x2="0" y2="1"><stop offset="0" stop-color="#4a9cec"/><stop offset="1" stop-color="#1557a0"/></linearGradient>
+<linearGradient id="body" x2="0" y2="1"><stop offset="0" stop-color="#6d757d"/><stop offset="1" stop-color="#3b4147"/></linearGradient>
+<linearGradient id="chamber" x2="0" y2="1"><stop offset="0" stop-color="#3d5364"/><stop offset="1" stop-color="#131c24"/></linearGradient>
+<linearGradient id="stud"><stop offset="0" stop-color="#f0600f"/><stop offset="1" stop-color="#b93d00"/></linearGradient>
+<linearGradient id="metal"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#aebdc9"/></linearGradient>
+<filter id="drop" x="-10%" y="-10%" width="120%" height="125%"><feGaussianBlur stdDeviation="12"/></filter>
+<clipPath id="clip"><rect x="100" y="100" width="824" height="824" rx="185"/></clipPath>
+</defs>
+<rect x="100" y="112" width="824" height="824" rx="185" fill="#000" opacity=".28" filter="url(#drop)"/>
+<g clip-path="url(#clip)">
+<rect x="100" y="100" width="824" height="824" rx="0" fill="url(#tile)"/>
+<ellipse cx="512" cy="868" rx="330" ry="26" fill="#06213f" opacity=".55" filter="url(#drop)"/>
+<rect x="250" y="846" width="90" height="26" rx="10" fill="#23282c"/>
+<rect x="684" y="846" width="90" height="26" rx="10" fill="#23282c"/>
+<rect x="206" y="190" width="612" height="668" rx="44" fill="url(#body)"/>
+<path d="M262 193H762" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".35"/>
+<rect x="242" y="286" width="540" height="526" rx="24" fill="#23282c"/>
+<rect x="248" y="292" width="528" height="514" rx="18" fill="url(#chamber)"/>
+<rect x="248" y="346" width="528" height="10" rx="0" fill="#93a5b3"/>
+<rect x="248" y="372" width="528" height="10" rx="0" fill="#6f818f"/>
+<path d="M318 618H706L748 762H276Z" fill="#e3b341"/><path d="M276 762H748V780H276Z" fill="#a47a1f"/>
+<path d="M347.1 656.8L676.9 656.8L513.2 764.9L510.8 764.9Z" fill="#6b4a08" opacity=".35"/>
+<path d="M323.6 512.6L512.0 621.4L512.0 752.0L323.6 643.2Z" fill="#f0600f"/>
+<path d="M512.0 621.4L700.4 512.6L700.4 643.2L512.0 752.0Z" fill="#b93d00"/>
+<path d="M323.6 617.1L512.0 725.9L700.4 617.1M323.6 591.0L512.0 699.8L700.4 591.0M323.6 564.9L512.0 673.7L700.4 564.9M323.6 538.8L512.0 647.6L700.4 538.8" fill="none" stroke="#8f2f00" stroke-width="4" opacity=".38"/>
+<path d="M512.0 403.8L700.4 512.6L512.0 621.4L323.6 512.6Z" fill="#ff8a3c"/>
+<path d="M468.7 439.2V458.2A43.3 25.0 0 0 0 555.3 458.2V439.2Z" fill="#f0a400"/><ellipse cx="512.0" cy="439.2" rx="43.3" ry="25.0" fill="#ffd34d"/>
+<path d="M482 393H542L524 442H500Z" fill="url(#metal)"/><path d="M566 393H614L600 425H580Z" fill="#8fa0ad"/>
+<rect x="448" y="306" width="192" height="89" rx="20" fill="url(#metal)"/>
+<circle cx="544" cy="350" r="27" fill="#33424e"/><circle cx="544" cy="350" r="10" fill="#93a5b3"/>
+<path d="M562.9 485.4V512.6A43.3 25.0 0 0 0 649.5 512.6V485.4Z" fill="url(#stud)"/><ellipse cx="606.2" cy="485.4" rx="43.3" ry="25.0" fill="#ff9a52"/>
+<path d="M374.5 485.4V512.6A43.3 25.0 0 0 0 461.1 512.6V485.4Z" fill="url(#stud)"/><ellipse cx="417.8" cy="485.4" rx="43.3" ry="25.0" fill="#ff9a52"/>
+<path d="M468.7 539.8V567.0A43.3 25.0 0 0 0 555.3 567.0V539.8Z" fill="url(#stud)"/><ellipse cx="512.0" cy="539.8" rx="43.3" ry="25.0" fill="#ff9a52"/>
+<path d="M248 292H420L248 610Z" fill="#fff" opacity=".07"/>
+<rect x="738" y="536" width="62" height="24" rx="12" fill="url(#metal)"/>
+<g transform="rotate(-2 330 222)">
+<rect x="226" y="160" width="210" height="124" rx="20" fill="#0d1318"/>
+<rect x="240" y="174" width="182" height="96" rx="8" fill="#17324a"/>
+<circle cx="312" cy="222" r="29" fill="none" stroke="#2f5573" stroke-width="10"/><path d="M312 193A29 29 0 1 1 283 222" fill="none" stroke="#5cc8ff" stroke-width="10" stroke-linecap="round"/><path d="M364 206H402M364 236H390" stroke="#d7e6f1" stroke-width="10" stroke-linecap="round"/></g>
+</g></svg>
