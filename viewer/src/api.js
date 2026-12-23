@@ -96,3 +96,13 @@ export const pictureUrl = (project, version) =>
   `/api/projects/${encodeURIComponent(project)}/versions/${version}/picture.png`;
 export const loadHelp = () => request("/api/help");
 export const startRepair = (name) => send(`/api/help/${name}`, "POST");
+
+// Tous les sets LEGO : photos et notices.
+const setUrl = (number) => `/api/catalog/${encodeURIComponent(number)}`;
+export const browseSets = (filters) => request(`/api/catalog?${new URLSearchParams(filters)}`);
+export const loadCatalog = () => request("/api/catalog-overview");
+export const loadSet = (number) => request(setUrl(number));
+export const setPicture = (number, size) => `${setUrl(number)}/picture?size=${size}`;
+export const searchNotice = (number) => send(`${setUrl(number)}/search`, "POST");
+export const downloadNotice = (number) => send(`${setUrl(number)}/download`, "POST");
+export const pauseSearch = (paused) => send("/api/catalog-search", "POST", { paused });

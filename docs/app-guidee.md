@@ -1,6 +1,6 @@
 # Se servir de l'app sans commande (P9)
 
-Ouvrir « Brick Factory » (Cmd+Espace), ou l'adresse http://127.0.0.1:8765 après `uv run bf serve api`. Quatre pages :
+Ouvrir « Brick Factory » (Cmd+Espace), ou l'adresse http://127.0.0.1:8765 après `uv run bf serve api`. Les pages :
 
 ## Accueil : un nouveau projet
 
@@ -22,6 +22,31 @@ Pourquoi passer par Claude pour une idée ? Transformer une phrase en formes dem
 intelligence artificielle. L'app prépare la demande et reprend la main dès que le modèle est là.
 
 Un échec s'explique sur la page, avec un bouton « Réessayer » qui repart de l'étape ratée.
+
+## Sets LEGO : tous les sets existants
+
+Tous les sets du catalogue Rebrickable (environ 29 000 fiches), avec la photo de chacun. Un clic
+sur la photo l'agrandit ; les flèches du clavier passent au set suivant. Recherche par numéro ou
+nom anglais, filtres par thème, années et notice. Les livres et objets dérivés sont masqués tant
+que leur case n'est pas cochée.
+
+| Notice | Sens |
+|---|---|
+| Sur ce Mac | le PDF est déjà téléchargé |
+| Un site | lien vers la page de LEGO ou d'Internet Archive, téléchargement en un clic |
+| À créer depuis un modèle 3D | pas de scan, mais Brick Factory sait calculer la notice |
+| À vérifier | ce numéro a servi à plusieurs sets : regarder si c'est le bon |
+| Pas encore cherchée | son tour viendra ; « Chercher maintenant » le fait passer devant |
+| Rien trouvé | en attente 3 jours, puis recherche approfondie, sans rien faire |
+| Introuvable automatiquement | à confier à Claude (« Demander à Claude »), réessayé tous les 30 jours |
+
+La recherche tourne à part, un set toutes les quelques secondes pour ne pas gêner les sites. Le
+premier passage prend une dizaine d'heures en tout, en plusieurs fois s'il le faut ; il se met
+en pause d'un clic. Un site en panne ne compte pas comme une notice absente. Le catalogue est
+retéléchargé chaque semaine. Même chose dans le Terminal : `uv run bf set links`.
+
+Claude voit les sets qui restent avec `set_library`, cherche sur le web, puis range le PDF ou
+garde le lien de la page.
 
 ## Mes projets
 

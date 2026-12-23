@@ -544,6 +544,31 @@ def set_manual(
         raise typer.Exit(1) from error
 
 
+@set_app.command("links")
+def set_links(
+    limit: Annotated[
+        int | None, typer.Option(help="S'arrêter après ce nombre de sets.", min=1)
+    ] = None,
+) -> None:
+    """Cherche un lien vers la notice de chaque set du catalogue (long, reprend où il en est)."""
+    from datetime import UTC, datetime
+
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.sources import notice_links
+    from brick_factory.sources.rebrickable_catalog import Catalog, refresh
+
+    settings = get_settings()
+    try:
+        catalog = Catalog()
+        if datetime.now(UTC) - catalog.snapshot()[1] > notice_links.INDEX_AGE:
+            typer.echo("Mise à jour du catalogue des sets")
+            refresh()  # en échec, l'ancien catalogue reste en service
+        notice_links.sweep(settings, catalog, limit=limit, say=typer.echo)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+
 def _get_manual(number: str, urls: list[str], show: bool) -> None:
     from brick_factory.sources import manuals
 

@@ -13,7 +13,9 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sqlite3
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
@@ -34,6 +36,7 @@ from brick_factory.fabrication import build as fabrication
 from brick_factory.fabrication.planning import FabricationPlan, Plate
 from brick_factory.fabrication.plate_file import read_plate
 from brick_factory.fabrication.profiles import load_filament, load_printer
+from brick_factory.guide import catalog
 from brick_factory.instructions import build as notices
 from brick_factory.parts.nominal import NOMINAL
 from brick_factory.project.hashing import file_sha256
@@ -46,6 +49,8 @@ from brick_factory.sources.set_import import load_check
 
 EVENT_POLL_S = 0.4
 KEEPALIVE_S = 15.0
+#: La recherche des notices reprend seule : sets en attente, coupure de réseau.
+NOTICE_CHECK_S = 3600.0
 
 
 class ApprovalRequest(BaseModel):
@@ -69,7 +74,14 @@ def _require_viewer(x_brick_factory: Annotated[str | None, Header()] = None) -> 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    app = FastAPI(title="Brick Factory", version=__version__)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        task = asyncio.create_task(keep_searching(settings))
+        yield
+        task.cancel()
+
+    app = FastAPI(title="Brick Factory", version=__version__, lifespan=lifespan)
     app.add_middleware(
         TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", settings.api_host]
     )
@@ -299,6 +311,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.mount("/", StaticFiles(directory=settings.viewer_dist, html=True), name="viewer")
 
     return app
+
+
+async def keep_searching(settings: Settings) -> None:
+    """Relance de temps en temps la recherche des notices qui manquent au catalogue."""
+    while True:
+        with suppress(BrickFactoryError, OSError, sqlite3.Error):  # catalogue pas encore là
+            await asyncio.to_thread(catalog.start_search, settings)
+        await asyncio.sleep(NOTICE_CHECK_S)
 
 
 async def view_events(app: FastAPI, store: Store) -> AsyncIterator[str]:

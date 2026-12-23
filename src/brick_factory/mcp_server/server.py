@@ -786,8 +786,8 @@ Continue sur le web sans attendre Alexandre, jusqu'à avoir essayé toutes ces p
    Eurobricks « Official LEGO sets made in LDD / LDraw ».
 Ouvre les pages, vérifie que c'est le bon set, relève les adresses directes des fichiers et
 rappelle set_instructions(set_number, urls=[…]). Si un site refuse le téléchargement, donne sa
-page à Alexandre. Ne contourne ni paiement, ni compte, ni protection. Si rien ne convient, dis
-ce que tu as essayé, sans inventer d'étapes."""
+page à Alexandre et garde-la avec set_library(set_number, page). Ne contourne ni paiement,
+ni compte, ni protection. Si rien ne convient, dis ce que tu as essayé, sans inventer d'étapes."""
 
 
 def _build_notice(
@@ -844,6 +844,33 @@ def _check_summary(check: InventoryCheck) -> dict[str, Any]:
         "stickers_not_modelled": check.stickers,
     }
     return {key: value for key, value in summary.items() if value or value == 0}
+
+
+@tool
+def set_library(
+    limit: int = 10, set_number: str | None = None, page: str | None = None
+) -> dict[str, Any]:
+    """Bibliothèque de tous les sets LEGO : notices encore introuvables, à chercher sur le web.
+
+    Sans ``page`` : rend combien de sets sont dans chaque état (found, pending, waiting,
+    claude) et les ``limit`` premiers de l'état « claude ». Pour chacun, chercher sur le web,
+    puis donner les fichiers à ``set_instructions(set_number, urls=[…])``.
+
+    Avec ``set_number`` et ``page`` : garde le lien d'une page web qui montre la notice de ce
+    set, quand le site ne permet pas de télécharger le fichier. Vérifier d'abord, en ouvrant la
+    page, que c'est bien ce set. Jamais une page de vente ni une page sans notice.
+    """
+    from brick_factory.guide import catalog
+    from brick_factory.sources import notice_links
+
+    settings = get_settings()
+    if (set_number is None) != (page is None):
+        raise BrickFactoryError("donner set_number et page ensemble, ou aucun des deux")
+    if set_number is not None and page is not None:
+        info = catalog.one(settings, set_number)
+        link = notice_links.record(settings, info.number, page)
+        return {"status": "saved", "set": info.number, "name": info.name, "page": link.page}
+    return catalog.for_claude(settings, max(1, min(limit, 50)))
 
 
 @tool
