@@ -46,6 +46,7 @@ PYTHON_LIBS: tuple[tuple[str, str, str], ...] = (
     ("manifold3d", "cad", "P1/P4 booléens robustes"),
     ("ldraw", "ldraw", "P3/P5 fichiers LDraw (pyldraw3)"),
     ("rebrickable", "ldraw", "P3 catalogue Rebrickable"),
+    ("gradio_client", "photo", "P7 photos → 3D"),
 )
 
 #: Programmes externes : (clé de réglage, nom affiché, usage, obligatoire avant la phase).
@@ -123,6 +124,13 @@ def _check_rebrickable_key(settings: Settings) -> Check:
     )
 
 
+def _check_photo_token(settings: Settings) -> Check:
+    name, needed = "Jeton Hugging Face", "P7 photos → 3D : plus de calcul gratuit par jour"
+    if settings.hf_token is not None:
+        return Check(name, "données", Status.OK, "configuré", needed)
+    return Check(name, "données", Status.OPTIONAL, "à ranger dans .env (HF_TOKEN=...)", needed)
+
+
 def _check_catalog() -> Check:
     name, needed = "Catalogue Rebrickable", "P3 recherche et inventaire des sets"
     if importlib.util.find_spec("rebrickable") is not None:
@@ -167,6 +175,7 @@ def run_checks(settings: Settings | None = None) -> list[Check]:
     checks.append(_check_ldraw_library(settings))
     checks.append(_check_rebrickable_key(settings))
     checks.append(_check_catalog())
+    checks.append(_check_photo_token(settings))
     checks.append(_check_viewer(settings))
     checks += [_check_tool(key, label, needed, settings) for key, label, needed in EXTERNAL_TOOLS]
     return checks

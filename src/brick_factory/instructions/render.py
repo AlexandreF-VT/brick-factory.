@@ -315,6 +315,28 @@ def _fill(
     rgb[pixel] = lit(colors[owner], diffuse)
 
 
+def draw_surface(triangles: np.ndarray, colors: np.ndarray, view: View, size: int) -> np.ndarray:
+    """Image carrée (``size`` pixels, fond blanc) d'une surface, une couleur par triangle."""
+    import numpy as np
+
+    side = size * SS
+    points = triangles @ view.axes().T
+    low, high = points.min(axis=(0, 1)), points.max(axis=(0, 1))
+    scale = 0.92 * side / max(float((high - low)[:2].max()), 1e-9)
+    points = (points - (low + high) / 2) * np.array([scale, -scale, scale])
+    points += np.array([side / 2, side / 2, 0.0])
+    normals = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-12)
+    corners = np.repeat(normals[:, None], 3, axis=1)
+    depth = np.full(side * side, np.inf, dtype=np.float32)
+    rgb = np.full((side * side, 3), 255, dtype=np.uint8)
+    for part in _batches(points):
+        _fill(points[part], corners[part], colors[part], side, side, depth, rgb)
+    small = _shrink(rgb.reshape(side, side, 3).astype(np.float32))
+    result: np.ndarray = small.astype(np.uint8)
+    return result
+
+
 def lit(colors: np.ndarray, diffuse: np.ndarray) -> np.ndarray:
     """Éclairage doux : ombres jamais noires, dessus un peu plus clair que la teinte."""
     import numpy as np

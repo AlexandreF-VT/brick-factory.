@@ -82,10 +82,12 @@ def build_form(
     palette: list[Color],
     max_colors: int,
     default: Color | None = None,
+    seal: bool = False,
 ) -> Form:
     """Met la forme à l'échelle (``size`` : plus grande dimension, en tenons) et la découpe.
 
-    ``default`` : couleur unique, à la place de celles du fichier.
+    ``default`` : couleur unique, à la place de celles du fichier. ``seal`` : remplit
+    l'intérieur d'une surface trouée ou en coquille (forme reconstruite depuis des photos).
     """
     import numpy as np
 
@@ -118,6 +120,8 @@ def build_form(
     for mesh in meshes:
         for body in _bodies(mesh):
             fine |= _fill(body * scale + offset, step, fine_shape)
+    if seal:
+        fine |= _inner(meshes, scale, offset, step, fine_shape)
     blocks = fine.reshape(cells[0], FINE[0], cells[1], FINE[1], cells[2], FINE[2])
     full = blocks.mean(axis=(1, 3, 5)) >= 0.5
     form = Form(full, np.full(full.shape, ANY, dtype=np.int16), fine, [])
@@ -132,8 +136,34 @@ def build_form(
     return form
 
 
-def _bodies(mesh: trimesh.Trimesh) -> list[np.ndarray]:
-    """Triangles de chaque volume séparé : deux volumes qui se croisent s'additionnent."""
+def _inner(
+    meshes: list[trimesh.Trimesh],
+    scale: np.ndarray,
+    offset: np.ndarray,
+    step: np.ndarray,
+    shape: tuple[int, ...],
+) -> np.ndarray:
+    """Cellules enfermées par la surface, sol compris : ce que l'air n'atteint pas."""
+    import numpy as np
+    from scipy.ndimage import binary_closing, binary_fill_holes
+
+    wall = np.zeros(tuple(n + 4 for n in shape), dtype=bool)
+    for number, mesh in enumerate(meshes):
+        # Assez de points pour que la paroi n'ait pas de trou à cette finesse.
+        spread = float(mesh.area) * float(np.prod(scale)) ** (2 / 3) / float(step.min()) ** 2
+        points = _surface(mesh, int(np.clip(8 * spread, 2_000, 6_000_000)), seed=number)[0]
+        index = np.floor((points * scale + offset) / step).astype(int) + 2
+        index = np.clip(index, 1, np.array(wall.shape) - 2)
+        wall[tuple(index.T)] = True
+    wall = binary_closing(wall, structure=np.ones((3, 3, 3), dtype=bool))
+    wall[:, :, 0] = True  # le sol ferme une forme sans dessous
+    wall[:, :, 1] = True
+    inside: np.ndarray = binary_fill_holes(wall) & ~wall
+    return inside[2:-2, 2:-2, 2:-2]
+
+
+def components(mesh: trimesh.Trimesh) -> np.ndarray:
+    """Numéro du volume séparé auquel appartient chaque face."""
     import numpy as np
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
@@ -143,11 +173,19 @@ def _bodies(mesh: trimesh.Trimesh) -> list[np.ndarray]:
     links = np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]]])
     size = int(faces.max()) + 1
     graph = coo_matrix((np.ones(len(links)), (links[:, 0], links[:, 1])), shape=(size, size))
-    count, label = connected_components(graph, directed=False)
+    label = connected_components(graph, directed=False)[1]
+    owner: np.ndarray = np.unique(label[faces[:, 0]], return_inverse=True)[1].reshape(-1)
+    return owner
+
+
+def _bodies(mesh: trimesh.Trimesh) -> list[np.ndarray]:
+    """Triangles de chaque volume séparé : deux volumes qui se croisent s'additionnent."""
+    import numpy as np
+
     triangles = np.asarray(mesh.triangles, dtype=float)
-    if count == 1:
+    owner = components(mesh)
+    if not owner.any():
         return [triangles]
-    owner = label[faces[:, 0]]
     order = np.argsort(owner, kind="stable")
     cuts = np.flatnonzero(np.diff(owner[order])) + 1
     groups = [triangles[g] for g in np.split(order, cuts)]
@@ -282,6 +320,14 @@ def _surface(mesh: Any, count: int, seed: int) -> tuple[np.ndarray, np.ndarray, 
     points = np.einsum("ni,nij->nj", weights, triangles[face])
     normals = cross[face] / size[face][:, None]
     return points, normals, _colors(mesh, face, weights)
+
+
+def face_colors(mesh: Any) -> np.ndarray:
+    """Couleur (0 à 255) au centre de chaque face."""
+    import numpy as np
+
+    count = len(mesh.faces)
+    return _colors(mesh, np.arange(count), np.full((count, 3), 1 / 3))
 
 
 def _colors(mesh: Any, face: np.ndarray, weights: np.ndarray) -> np.ndarray:

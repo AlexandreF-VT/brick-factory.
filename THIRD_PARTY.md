@@ -62,8 +62,10 @@ ou dans `scripts/setup_mac.sh`.
 | bambu-printer-mcp, bambu-mcp, Kiln | variées | Référence | P2/P6 | — |
 | Bambuddy (maziggy) | libre | Référence / diagnostic | H1 | — |
 | bambulab-virtual-printer | à vérifier | À évaluer pour le protocole réseau ; l'imprimante simulée de P6 est écrite par nous | H1 | — |
-| TRELLIS.2 (Microsoft), Space Hugging Face | service gratuit | Enveloppé | P7 | à venir |
-| Meshy, Tripo (offres gratuites) | conditions des services | Enveloppé (repli) | P7 | à venir |
+| [gradio-client](https://github.com/gradio-app/gradio) | Apache-2.0 | Tel quel | P7 | installé (extra `photo`) |
+| [TRELLIS.2](https://huggingface.co/spaces/microsoft/TRELLIS.2) et [TRELLIS](https://huggingface.co/spaces/trellis-community/TRELLIS) (Microsoft), démonstrations Hugging Face | MIT (la page du projet demande un usage non commercial) | Enveloppé (service en ligne gratuit) | P7 | `bf photo model` |
+| [Tripo](https://developers.tripo3d.ai) | conditions du service | Enveloppé (repli, avec clé) | P7 | optionnel |
+| Meshy | conditions du service | Écarté : pas d'offre gratuite trouvée pour son API | P7 | non utilisé |
 | [Tauri](https://github.com/tauri-apps/tauri) | MIT / Apache-2.0 | Tel quel | P8 | à venir |
 
 ## Écartés

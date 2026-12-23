@@ -11,7 +11,14 @@ from brick_factory.config import REPO_ROOT, Settings, get_settings
 @pytest.fixture
 def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Settings]:
     """Réglages isolés dans un dossier temporaire, sans clé ni outil configuré."""
-    for var in ("REBRICKABLE_API_KEY", "BRICK_FACTORY_REBRICKABLE_API_KEY"):
+    for var in (
+        "REBRICKABLE_API_KEY",
+        "BRICK_FACTORY_REBRICKABLE_API_KEY",
+        "HF_TOKEN",
+        "BRICK_FACTORY_HF_TOKEN",
+        "TRIPO_API_KEY",
+        "BRICK_FACTORY_TRIPO_API_KEY",
+    ):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("BRICK_FACTORY_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("BRICK_FACTORY_CACHE_DIR", str(tmp_path / "cache"))

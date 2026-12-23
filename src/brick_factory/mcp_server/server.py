@@ -2,8 +2,8 @@
 
 Outils livrés : diagnostic, pièces, calibration, projets et versions, affichage
 dans la visionneuse, lecture des validations, import de sets existants, décomposition
-d'une forme en briques, contrôle et modification d'un modèle, notice de montage, plateaux,
-découpe, impression d'un plateau validé, stock.
+d'une forme en briques, photos → objet 3D, contrôle et modification d'un modèle, notice de
+montage, plateaux, découpe, impression d'un plateau validé, stock.
 
 Règles pour tous les outils :
 - renvoyer un résumé court (chiffres, avertissements, lien), jamais de gros fichiers ;
@@ -18,12 +18,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
 
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
 from brick_factory import __version__, doctor
 from brick_factory.config import REPO_ROOT, get_settings
+from brick_factory.engine.sketch import Volume
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication.profiles import list_profiles, load_filament, load_printer
 from brick_factory.instructions.plan import Adjustment
@@ -57,6 +58,19 @@ La taille d'une pièce AxB est A selon x et B selon y ; rot=90 les échange.
 Forme 3D vers briques : model_generate(project, file="…/modele.glb") pour un fichier STL,
 OBJ, PLY, GLB ou 3MF du Mac, ou example="maison" pour essayer. size est la plus grande
 dimension en tenons (1 tenon = 8 mm) : plus grand = plus fidèle, mais plus de pièces.
+
+Photos vers briques : photos_check montre les photos numérotées. Regarde-les, choisis la
+principale (objet entier, net, vu de trois quarts, fond simple), puis source_from_photos.
+Les photos partent vers un service en ligne : à la première utilisation, dis-le à Alexandre,
+et n'envoie pas de photo où l'on reconnaît quelqu'un sans son accord. Si status vaut
+« running », rappelle photos_status. Compare l'aperçu aux photos avant de continuer, puis
+model_generate(project, photos="nom"). Corrige ce qui cloche : turn (l'objet doit regarder
+vers l'avant), stretch (proportions), trim (socle ou table en trop), size, colors. Si l'objet
+est faux, essaie un autre seed, une autre photo ou service="trellis" avec plusieurs vues.
+
+Création sans fichier : model_generate(project, volumes=[…]) construit un objet décrit par
+quelques volumes simples et colorés. À employer quand Alexandre décrit un objet, quand le
+service photo est épuisé, ou pour un objet aux formes simples vu en photo.
 
 Modifier : model_edit change, déplace, remplace, retire ou ajoute des pièces sans renvoyer
 toute la liste. Après chaque construction, lis « check » : une erreur (collision, pièce
@@ -105,7 +119,19 @@ mcp = MCPServer(
 
 
 def tool[**P, R](function: Callable[P, R]) -> Callable[P, R]:
-    """Déclare un outil dont les erreurs prévues arrivent en clair à Claude.
+    """Déclare un outil dont les erreurs prévues arrivent en clair à Claude."""
+    return _declare(function)
+
+
+def picture_tool[**P, R](function: Callable[P, R]) -> Callable[P, R]:
+    """Outil qui joint une image à son résumé : pas de réponse structurée possible."""
+    return _declare(function, structured_output=False)
+
+
+def _declare[**P, R](
+    function: Callable[P, R], structured_output: bool | None = None
+) -> Callable[P, R]:
+    """Enveloppe l'outil et l'enregistre.
 
     Le SDK masque le texte des autres exceptions : Claude ne verrait que
     « Error executing tool », sans pouvoir se corriger.
@@ -118,7 +144,7 @@ def tool[**P, R](function: Callable[P, R]) -> Callable[P, R]:
         except (BrickFactoryError, KeyError, ValueError) as error:
             raise ToolError(str(error.args[0] if error.args else error)) from error
 
-    mcp.tool()(wrapper)
+    mcp.tool(structured_output=structured_output)(wrapper)
     return wrapper
 
 
@@ -329,6 +355,8 @@ def model_generate(
     project: str,
     file: str | None = None,
     example: str | None = None,
+    photos: str | None = None,
+    volumes: list[Volume] | None = None,
     size: int = 24,
     color: str | None = None,
     colors: list[str] | None = None,
@@ -337,21 +365,43 @@ def model_generate(
     finish: Literal["studs", "smooth"] = "studs",
     hollow: bool = True,
     up: Literal["auto", "y", "z"] = "auto",
+    turn: float | Literal["auto"] | None = None,
+    stretch: tuple[float, float, float] = (1.0, 1.0, 1.0),
+    trim: float = 0.0,
+    attempt: int | None = None,
 ) -> dict[str, Any]:
     """Transforme une forme 3D en modèle en briques, et l'enregistre comme nouvelle version.
 
-    ``project`` : projet existant, ou nom d'un projet à créer. ``file`` : chemin sur le Mac
-    (.stl, .obj, .ply, .glb, .gltf, .off, .3mf) ; ou ``example`` : maison, voiture, arbre,
-    boule, pyramide, tour, anneau, pont, table, champignon.
+    ``project`` : projet existant, ou nom d'un projet à créer. Une seule source :
+    ``file`` : chemin sur le Mac (.stl, .obj, .ply, .glb, .gltf, .off, .3mf) ;
+    ``example`` : maison, voiture, arbre, boule, pyramide, tour, anneau, pont, table,
+    champignon ; ``photos`` : nom d'un objet obtenu par source_from_photos (``attempt`` : un
+    essai précis, le dernier par défaut) ; ``volumes`` : objet décrit par des volumes simples.
+    Volumes : unité libre, x vers la droite, y vers le fond, z vers le haut, avant vers −y ;
+    ``at`` est le centre du dessous. Exemple, un arbre : [{"shape": "cylinder",
+    "size": [2, 2, 5], "color": "marron"}, {"shape": "ellipsoid", "size": [8, 8, 8],
+    "at": [0, 0, 4], "color": "vert"}]. Les faire se toucher ou se chevaucher.
+    ``hollow`` ouvre une boîte ou un cylindre (0.8 = paroi mince : tasse, vase, tour).
     ``size`` : plus grande dimension en tenons, de 4 à 100 (24 = 19 cm). ``color`` : une seule
     couleur (utile pour un STL, qui n'en a pas) ; ``colors`` : teintes autorisées ;
     ``max_colors`` : nombre maximal de teintes. ``slopes`` : pentes là où elles suivent mieux
     la forme. ``finish`` : « smooth » couvre le dessus de tuiles (plus de pièces).
     ``hollow`` : intérieur creux. ``up`` : axe vertical du fichier, si le modèle sort couché.
+    ``turn`` : rotation sur place en degrés, ou « auto » (par défaut pour des photos) pour
+    suivre la grille. ``stretch`` : proportions [largeur, profondeur, hauteur], après rotation.
+    ``trim`` : part de la hauteur retirée en bas (0.05 enlève un socle mince).
     ``fidelity`` : 1 = même volume que la forme. N'imprime rien.
     """
     from brick_factory.engine.generate import Options, generate_version
 
+    path, label = Path(file) if file else None, None
+    if photos is not None:
+        from brick_factory.sources import photo3d
+
+        if file is not None:
+            raise BrickFactoryError("donner une seule source : file ou photos")
+        found, root = photo3d.load(get_settings(), photos, attempt)
+        path, label = root / photo3d.MODEL, f"photos « {found.name} », essai {found.attempt}"
     options = Options(
         size=size,
         color=color,
@@ -361,14 +411,20 @@ def model_generate(
         finish=finish,
         hollow=hollow,
         up=up,
+        turn=turn if turn is not None else ("auto" if photos else 0.0),
+        stretch=stretch,
+        trim=trim,
+        seal=photos is not None,
     )
     store, library = _store(), _library()
     version, made = generate_version(
         store,
         project,
         options,
-        file=Path(file) if file else None,
+        file=path,
         example=example,
+        volumes=volumes,
+        label=label,
         library=library,
     )
     return {
@@ -383,6 +439,105 @@ def model_generate(
         "approval": "none",
         "next": "preview_open",
     }
+
+
+def _picture(image: Any) -> Image:
+    """Petite image jointe à la réponse, pour que Claude voie ce dont il parle."""
+    import io
+
+    data = io.BytesIO()
+    image.convert("RGB").save(data, "JPEG", quality=80)
+    return Image(data=data.getvalue(), format="jpeg")
+
+
+@picture_tool
+def photos_check(photos: list[str]) -> list[Any]:
+    """Montre des photos du Mac sur une planche numérotée et contrôle leur qualité.
+
+    ``photos`` : 1 à 12 chemins (JPEG, PNG, WebP, HEIC d'iPhone). N'envoie rien sur Internet.
+    ``best`` : la plus nette ; c'est à toi de juger l'angle, le cadrage et le fond sur la
+    planche. Ensuite : source_from_photos.
+    """
+    from brick_factory.sources.photos import best_photo, check_photos
+
+    checks, sheet = check_photos([Path(p) for p in photos])
+    report = {
+        "photos": [
+            {"number": c.number, "name": c.name, "score": c.score, "notes": c.notes} for c in checks
+        ],
+        "best": best_photo(checks).number,
+        "next": "source_from_photos",
+    }
+    return [report, _picture(sheet)]
+
+
+@picture_tool
+def source_from_photos(
+    name: str,
+    photos: list[str],
+    main: int | None = None,
+    service: Literal["auto", "trellis2", "trellis", "tripo"] = "auto",
+    crop: tuple[float, float, float, float] | None = None,
+    seed: int = 0,
+) -> list[Any]:
+    """Transforme des photos d'un objet en objet 3D, par un service en ligne gratuit.
+
+    Envoie des copies des photos employées, sans lieu ni date, à Hugging Face ou à Tripo.
+    ``name`` : nom court de l'objet, à redonner à photos_status et model_generate.
+    ``main`` : numéro de la photo principale (la plus nette sinon). ``crop`` : zone de cette
+    photo à garder, [gauche, haut, droite, bas] entre 0 et 1, s'il y a d'autres objets.
+    ``service`` : « trellis2 » (le meilleur, une photo), « trellis » (jusqu'à 6 vues du même
+    objet), « tripo » (avec sa clé ; plusieurs photos : face, gauche, dos, droite, dans cet
+    ordre), ou « auto », qui passe au suivant si l'un refuse. ``seed`` : un autre nombre
+    donne une autre variante ; chaque essai est gardé.
+
+    status : « ready » (aperçu joint, à comparer aux photos), « running » (appeler
+    photos_status) ou « failed », avec la raison.
+    """
+    from brick_factory.sources import photo3d
+
+    request = photo3d.Request(
+        photos=[Path(p) for p in photos], main=main, service=service, crop=crop, seed=seed
+    )
+    photo3d.start(get_settings(), name, request)
+    return _photo_status(name, _NOTICE_WAIT_S)
+
+
+@picture_tool
+def photos_status(name: str) -> list[Any]:
+    """Avancement d'une reconstruction, puis aperçu de l'objet 3D sous quatre angles."""
+    return _photo_status(name, _NOTICE_WAIT_S)
+
+
+def _photo_status(name: str, wait_s: float) -> list[Any]:
+    from PIL import Image as Pictures
+
+    from brick_factory.sources import photo3d
+
+    settings = get_settings()
+    report = photo3d.status(settings, name, wait_s)
+    if report["status"] == "running":
+        report["next"] = "photos_status"
+    if report["status"] == "failed":
+        report["next"] = (
+            "sans attendre : model_generate(volumes=…) d'après ce que tu vois sur les photos, ou "
+            "Alexandre dépose la photo sur huggingface.co/spaces/microsoft/TRELLIS.2, télécharge "
+            "le .glb, puis model_generate(file=…)"
+        )
+    if report["status"] != "ready":
+        return [report]
+    done, root = photo3d.load(settings, name)
+    report |= {
+        "name": done.name,
+        "attempt": done.attempt,
+        "service": done.service,
+        "photos_used": done.photos,
+        "file": str(root / photo3d.MODEL),
+        "warnings": done.warnings,
+        "next": f"model_generate(project, photos={done.name!r})",
+    }
+    with Pictures.open(root / photo3d.PREVIEW) as image:
+        return [report, _picture(image)]
 
 
 @tool

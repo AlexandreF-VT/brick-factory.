@@ -5,12 +5,13 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, cast
+from typing import TYPE_CHECKING, Annotated, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from brick_factory.checks.assembly import assemble
 from brick_factory.checks.stability import stability
+from brick_factory.engine.adjust import adjust, drop_dust
 from brick_factory.engine.form import (
     ANY,
     CELL_MM,
@@ -29,9 +30,12 @@ from brick_factory.parts.spec import Family
 from brick_factory.project.model import MAX_BRICKS, Brick, place
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     import numpy as np
     import trimesh
 
+    from brick_factory.engine.sketch import Volume
     from brick_factory.project.store import Store, Version
     from brick_factory.sources.ldraw_geometry import LDrawLibrary
 
@@ -53,6 +57,9 @@ _CHECKED = 2
 _UNKNOWN_LOAD = 1.0
 
 
+Ratio = Annotated[float, Field(ge=0.2, le=5)]
+
+
 class Options(BaseModel):
     """Réglages de la décomposition."""
 
@@ -70,6 +77,14 @@ class Options(BaseModel):
     """``studs`` : tenons apparents ; ``smooth`` : dessus couvert de tuiles."""
     hollow: bool = True
     up: Literal["auto", "y", "z"] = "auto"
+    turn: float | Literal["auto"] = 0.0
+    """Rotation autour de la verticale, en degrés ; ``auto`` aligne l'objet sur la grille."""
+    stretch: tuple[Ratio, Ratio, Ratio] = (1.0, 1.0, 1.0)
+    """Correction des proportions : largeur, profondeur, hauteur."""
+    trim: float = Field(0.0, ge=0, le=0.8)
+    """Part de la hauteur retirée en bas (socle, table)."""
+    seal: bool = False
+    """Forme reconstruite : retirer la poussière et remplir les coquilles."""
     tries: int = Field(4, ge=1, le=20)
 
 
@@ -92,7 +107,16 @@ def generate(meshes: list[trimesh.Trimesh], options: Options) -> Generated:
     """Décompose une forme (Z vers le haut) en briques."""
     allowed = [resolve_color(c) for c in options.colors or ABS_COLORS]
     single = resolve_color(options.color) if options.color else None
-    form = build_form(meshes, options.size, allowed, options.max_colors, single)
+    notes: list[str] = []
+    if options.seal:
+        meshes, dust = drop_dust(meshes)
+        if dust:
+            notes.append(f"{dust} petit(s) morceau(x) isolé(s) de la reconstruction retiré(s)")
+    meshes, angle = adjust(meshes, options.turn, options.stretch, options.trim)
+    if options.turn == "auto" and angle:
+        notes.append(f"forme tournée de {angle:g}° pour suivre la grille")
+    form = build_form(meshes, options.size, allowed, options.max_colors, single, options.seal)
+    form.warnings[:0] = notes
     kept, dropped = _connected(form.full)
     if dropped:
         form.full, form.tint = kept, _where(kept, form.tint)
@@ -161,20 +185,31 @@ def generate_version(
     *,
     file: Path | None = None,
     example: str | None = None,
+    volumes: Sequence[Volume] | None = None,
+    label: str | None = None,
     library: LDrawLibrary | None = None,
 ) -> tuple[Version, Generated]:
-    """Décompose un fichier ou un exemple et l'enregistre dans ``project`` (créé au besoin)."""
+    """Décompose un fichier, un exemple ou des volumes simples, et l'enregistre.
+
+    ``project`` est créé au besoin. ``label`` : origine du fichier, à noter dans la version.
+    """
     import hashlib
     import json
 
     from brick_factory.engine.samples import sample
+    from brick_factory.engine.sketch import build
 
-    if (file is None) == (example is None):
-        raise BrickFactoryError("donner soit file, soit example")
+    if sum(x is not None for x in (file, example, volumes)) != 1:
+        raise BrickFactoryError("donner une seule source : fichier, exemple, photos ou volumes")
+    source: dict[str, object]
     if file is not None:
         result = generate_file(file, options)
         source = {"file": file.name, "sha256": hashlib.sha256(_read(file)).hexdigest()}
-        origin = f"fichier {file.name}"
+        origin = label or f"fichier {file.name}"
+    elif volumes is not None:
+        result = generate(build(volumes), options)
+        source = {"volumes": [v.model_dump(mode="json") for v in volumes]}
+        origin = f"description, {len(volumes)} volumes"
     else:
         assert example is not None
         result = generate(sample(example), options)
