@@ -65,7 +65,7 @@ def plan(store: Store) -> FabricationPlan:
     made = FabricationPlan(
         project="tour", version=1, digest=version.digest, options=Options(), plates=plates
     )
-    fabrication._save(store, version, made)
+    fabrication.save(store, version, made)
     return made
 
 

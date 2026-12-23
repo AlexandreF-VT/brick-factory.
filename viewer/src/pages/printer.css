@@ -1,0 +1,94 @@
+.printer-block {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+.printer-block:empty {
+  display: none;
+}
+.printer-now {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  padding: 1.25rem 1.5rem;
+}
+.printer-next {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+  width: 100%;
+  margin-top: 0.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--edge);
+}
+.printer-list {
+  width: 100%;
+}
+.printer-list > li {
+  padding: 0.85rem 1.25rem;
+}
+.printer-list > li + li {
+  border-top: 1px solid var(--edge);
+}
+.printer-line {
+  display: grid;
+  grid-template-columns: 1.1rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+}
+.printer-swatch {
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 1px solid var(--soft);
+  border-radius: 3px;
+}
+.printer-spool {
+  margin-bottom: 0.7rem;
+  padding: 0.35rem 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 6px;
+}
+.printer-moves {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.4rem;
+}
+.printer-moves input[type="number"] {
+  width: 6rem;
+  text-align: right;
+}
+.printer-moves button:disabled {
+  cursor: default;
+}
+.printer-set {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.printer-history {
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+}
+.printer-history li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 11rem 15rem;
+  gap: 1rem;
+}
+
+@media (max-width: 760px) {
+  .printer-line {
+    grid-template-columns: 1.1rem minmax(0, 1fr);
+  }
+  .printer-moves {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .printer-history li {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

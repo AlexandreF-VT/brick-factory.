@@ -355,6 +355,21 @@ class Store:
             raise ApprovalError(f"validation d'Alexandre nécessaire (état : {status.status})")
         return str(row["token"])
 
+    # --- Réglages en service -------------------------------------------------
+
+    def active_calibration(self) -> str | None:
+        """Profil calibré employé pour les nouveaux plateaux, ou ``None``."""
+        with self._db() as db:
+            row = db.execute("SELECT value FROM state WHERE key = 'calibration'").fetchone()
+        return str(json.loads(row["value"])) if row else None
+
+    def use_calibration(self, profile: str | None) -> None:
+        with self._db() as db:
+            db.execute("DELETE FROM state WHERE key = 'calibration'")
+            if profile is not None:
+                db.execute("INSERT INTO state VALUES ('calibration', ?)", (json.dumps(profile),))
+            self._log(db, "calibration_used", profile=profile)
+
     # --- Vue courante de la visionneuse ------------------------------------
 
     def view(self) -> dict[str, Any]:

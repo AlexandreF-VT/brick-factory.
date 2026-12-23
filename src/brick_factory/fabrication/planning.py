@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication.meshes import PartMeshes, PrintablePart
+from brick_factory.geometry.fabrication import FabricationParams
 from brick_factory.project.model import BrickModel, PlacedBrick
 
 MARGIN_MM = 12.0
@@ -28,6 +29,10 @@ SMALL_MM = 17.0
 """Une « petite pièce » (rechange prévue) tient dans cette longueur."""
 TINY_MM = 9.0
 """Une pièce minuscule a toujours au moins une rechange."""
+
+
+COUPON_PREFIX = "eprouvette:"
+"""Pièces d'une plaque de calibration : jamais rangées dans le stock."""
 
 
 class Options(BaseModel):
@@ -42,6 +47,7 @@ class Options(BaseModel):
     printer: str = "bambu_x2d"
     filament: str = "abs_generic"
     calibration: str | None = None
+    """Profil calibré. Vide : celui en service ; ``aucun`` : réglages de départ."""
 
 
 class Item(BaseModel):
@@ -101,6 +107,8 @@ class FabricationPlan(BaseModel):
     skipped: list[Skipped] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
     from_stock: int = 0
+    fabrication: FabricationParams | None = None
+    """Réglages d'emboîtement employés (vide : plan d'avant la 1.2.0)."""
     app: str = ""
 
     def plate(self, number: int) -> Plate:
@@ -111,7 +119,7 @@ class FabricationPlan(BaseModel):
 
 
 @dataclass(frozen=True)
-class _Wanted:
+class Wanted:
     part: PrintablePart
     name: str
     step: int
@@ -137,7 +145,7 @@ def make_plates(
         groups[brick.ldraw_id, brick.color_code].append((rank, brick))
 
     skipped: list[Skipped] = []
-    wanted: dict[tuple[int, bool], list[_Wanted]] = defaultdict(list)
+    wanted: dict[tuple[int, bool], list[Wanted]] = defaultdict(list)
     colors = {b.color_code: (b.color_name, b.color_value) for b in model.bricks}
     left = dict(stock or {}) if options.use_stock else {}
     taken = 0
@@ -161,18 +169,18 @@ def make_plates(
                 )
             else:
                 group = wanted[color, part.supports]
-                group += [_Wanted(part, first.name, rank) for rank, _ in uses]
+                group += [Wanted(part, first.name, rank) for rank, _ in uses]
                 if options.spares:
                     last = uses[-1][0]
                     extra = spares(part.size, len(uses))
-                    group += [_Wanted(part, first.name, last, spare=True)] * extra
+                    group += [Wanted(part, first.name, last, spare=True)] * extra
         if progress:
             progress(done, len(groups))
 
     plates = []
     for (color, supports), group in wanted.items():
         group.sort(key=lambda w: (w.step, w.part.ldraw_id, w.spare))
-        for placed in _fill(group, bed, options.max_pieces):
+        for placed in fill(group, bed, options.max_pieces):
             name, value = colors[color]
             plates.append(
                 Plate(
@@ -220,9 +228,9 @@ def _printable(
     return part, ""
 
 
-def _fill(
-    group: list[_Wanted], bed: tuple[float, float, float], limit: int | None
-) -> Iterable[list[tuple[_Wanted, float, float]]]:
+def fill(
+    group: list[Wanted], bed: tuple[float, float, float], limit: int | None
+) -> Iterable[list[tuple[Wanted, float, float]]]:
     """Le plus de pièces possible sur chaque plateau, sans changer l'ordre des plateaux."""
     while group:
         # Recherche du plus long début qui tient, rangé au mieux.

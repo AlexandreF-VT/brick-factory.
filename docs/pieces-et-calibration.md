@@ -67,7 +67,11 @@ primitives (tenons creux, tenons latéraux de certaines pièces) gardent la
 géométrie LDraw. Le lecteur LDraw est le nôtre ; ldr_tools n'a toujours pas
 de paquet Python installable.
 
-## Éprouvettes M1 à M3
+## Éprouvettes M1 à M4
+
+Pour noter les éprouvettes et laisser les réglages se corriger, passe par la page
+« Calibration » de l'app : voir [calibration-et-imprimante.md](calibration-et-imprimante.md). La
+commande ci-dessous écrit seulement les fichiers, pour les imprimer soi-même.
 
 ```bash
 uv run bf calibration generate all          # M1, M2 et M3
@@ -94,10 +98,9 @@ séparateur « ; ») et un `LISEZMOI.md`.
 | M3 | C1–C5 | clips | pas 0,05 | plaque 1×1 à clip |
 | M3 | L1–L3 | retrait | — | plaques 2×16, 6×16, 16×16 |
 | M3 | G1–G6 | formes | — | tuile, pentes, pente inversée, SNOT, ronde |
+| M4 | Q1–Q10 | répétabilité | — | brique 2×4 au réglage retenu |
+| M4 | K1–K10 | répétabilité | — | plaque 2×2 au réglage retenu |
 
 Démarche en entonnoir (plan v3, section 11.3) : grille large d'abord, puis
 grille fine centrée sur le meilleur résultat (`--center`), puis la meilleure
 valeur en 0,08 / 0,12 / 0,16 mm de hauteur de couche.
-
-À venir : saisie des mesures (`calibration_record`) et recalcul automatique du
-profil calibré, phase H2.

@@ -26,7 +26,7 @@ app = typer.Typer(
 setup_app = typer.Typer(help="Télécharger les données externes (LDraw, Rebrickable).")
 serve_app = typer.Typer(help="Lancer les serveurs locaux (MCP, API + visionneuse).")
 part_app = typer.Typer(help="Pièces paramétriques : catalogue, génération, vérification.")
-calibration_app = typer.Typer(help="Calibration : éprouvettes M1 à M3.")
+calibration_app = typer.Typer(help="Calibration : éprouvettes M1 à M4, notes, réglages.")
 set_app = typer.Typer(help="Sets LEGO existants : recherche et import (usage personnel).")
 model_app = typer.Typer(help="Modèles : décomposer une forme 3D en briques, contrôler.")
 photo_app = typer.Typer(help="Photos : contrôle, et objet 3D par un service en ligne.")
@@ -997,7 +997,7 @@ def _show_check(check: ModelCheck) -> None:
 
 @calibration_app.command("generate")
 def calibration_generate(
-    model: Annotated[str, typer.Argument(help="M1, M2, M3 ou all.")] = "all",
+    model: Annotated[str, typer.Argument(help="M1, M2, M3, M4, ou all (M1 à M3).")] = "all",
     out: Annotated[Path | None, typer.Option(help="Dossier de sortie.")] = None,
     filament: FilamentOption = "abs_generic",
     calibration: CalibrationOption = None,
@@ -1041,6 +1041,101 @@ def calibration_generate(
         failed = failed or bool(result.problems)
     if failed:
         raise typer.Exit(1)
+
+
+@calibration_app.command("start")
+def calibration_start(
+    model: Annotated[str, typer.Argument(help="M1, M2, M3 ou M4.")] = "M1",
+    color: Annotated[str, typer.Option(help="Couleur de l'ABS.")] = "gris clair",
+    fine: Annotated[bool, typer.Option("--fine", help="Série au centième de mm.")] = False,
+) -> None:
+    """Prépare une plaque à noter : éprouvettes, plateau, découpe. N'imprime rien."""
+    _missing_cad()
+    from brick_factory.calibration import assist
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.fabrication import build as fabrication
+    from brick_factory.project.store import Store
+
+    store = Store(get_settings())
+    try:
+        version = assist.start(store, model, color, fine=fine)
+        typer.echo("Préparation des éprouvettes et découpe (quelques minutes)…")
+        state = fabrication.status(store, version, wait_s=3600)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    if state["status"] != "ready":
+        typer.echo(state.get("error", state["status"]), err=True)
+        raise typer.Exit(1)
+    typer.echo(f"{version.project_id}, version {version.number} : {state['plates_count']} plateau")
+    typer.echo("Suite : page « Calibration » de l'app.")
+
+
+@calibration_app.command("prepare", hidden=True)
+def calibration_prepare(project: str, version: int) -> None:
+    """Travail lancé par ``calibration start``, l'app ou Claude."""
+    from brick_factory.calibration import assist
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.fabrication import build as fabrication
+    from brick_factory.project.store import Store
+
+    store = Store(get_settings())
+    target = store.version(project, version)
+
+    def progress(stage: str, done: int, total: int) -> None:
+        fabrication.track(store, target, pid=os.getpid(), stage=stage, done=done, total=total)
+
+    try:
+        assist.prepare(store, target, progress)
+        fabrication.slice_all(store, target, None, progress)
+    except (BrickFactoryError, ValueError) as error:
+        fabrication.track(store, target, error=str(error))
+        raise typer.Exit(1) from error
+    fabrication.track(store, target, finished=True)
+
+
+@printer_app.command("queue")
+def printer_queue(
+    project: Annotated[
+        str | None, typer.Argument(help="Projet dont ajouter les plateaux restants.")
+    ] = None,
+    plate: Annotated[
+        list[int] | None, typer.Option(help="Seulement ce plateau (répétable).")
+    ] = None,
+) -> None:
+    """Montre la file d'impression, ou y ajoute un projet. Ne lance rien."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.fabrication.build import duration
+    from brick_factory.project.queue import PrintQueue, overview
+    from brick_factory.project.store import Store
+
+    store = Store(get_settings())
+    try:
+        if project is not None:
+            typer.echo(f"{PrintQueue(store).add(project, None, plate or ())} plateau(x) ajouté(s)")
+        state = overview(store)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    told = {
+        "printing": "en cours",
+        "ready": "validé, prêt à lancer",
+        "to_approve": "à valider dans l'app",
+        "unsliced": "à découper",
+        "changed": "refait depuis : à retirer de la file",
+    }
+    for line in state["queue"]:
+        time = duration(line["seconds"]) if line["seconds"] else "durée inconnue"
+        typer.echo(
+            f"  {line['name']}, plateau {line['plate']} ({line['color']}) : {time}, "
+            f"{told[line['state']]}"
+        )
+    for line in state["filament"]:
+        if line["missing_queue"]:
+            typer.echo(f"  ! ABS {line['color']} : il manque {line['missing_queue']} g")
+    for one in state["projects"]:
+        if one["left"]:
+            typer.echo(f"  {one['name']} : {one['done']} plateaux sur {one['plates']} imprimés")
 
 
 if __name__ == "__main__":  # pragma: no cover

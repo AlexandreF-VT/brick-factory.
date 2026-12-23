@@ -1,0 +1,150 @@
+.calibration-intro,
+.calibration-block {
+  display: grid;
+  gap: 0.75rem;
+}
+.calibration-intro p {
+  max-width: 44rem;
+}
+.calibration-active,
+.calibration-print,
+.calibration-series,
+.calibration-result {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.25rem 1.5rem;
+  justify-items: start;
+}
+.calibration-print progress {
+  max-width: 24rem;
+}
+.calibration-models {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.calibration-models label {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 0.6rem;
+  align-items: baseline;
+  padding: 0.9rem 1rem;
+  cursor: pointer;
+}
+.calibration-runs li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.9rem;
+  padding: 0.8rem 1.25rem;
+}
+.calibration-runs li + li {
+  border-top: 1px solid var(--edge);
+}
+.calibration-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.calibration-swatch {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--soft);
+  border-radius: 3px;
+}
+.calibration-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+.calibration-coupons {
+  display: grid;
+  gap: 0.4rem;
+  width: 100%;
+}
+.calibration-coupon {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 40rem) auto;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+}
+.calibration-scale {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+}
+.calibration-scale button {
+  padding: 0.45rem 0.3rem;
+  border-radius: 0;
+  margin-left: -1px;
+}
+.calibration-scale button:first-child {
+  border-radius: 6px 0 0 6px;
+  margin-left: 0;
+}
+.calibration-scale button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+.calibration-scale button:hover,
+.calibration-scale button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+.calibration-scale button[aria-pressed="true"] {
+  color: var(--on-action);
+  background: var(--action);
+  border-color: var(--action);
+  font-weight: 600;
+}
+.calibration-scale button[data-feel="parfait"][aria-pressed="true"] {
+  background: var(--ok);
+  border-color: var(--ok);
+}
+.calibration-coupon input[type="number"] {
+  width: 7rem;
+}
+.calibration-offsets {
+  display: grid;
+  gap: 0.3rem;
+}
+.calibration-offsets li {
+  display: grid;
+  grid-template-columns: 16rem auto;
+  gap: 1rem;
+}
+.calibration-offsets strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.calibration-apply,
+.calibration-next {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}
+.calibration-next {
+  width: 100%;
+  padding: 1rem 1.25rem;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: 8px;
+}
+
+@media (max-width: 760px) {
+  .calibration-active,
+  .calibration-print,
+  .calibration-series,
+  .calibration-result {
+    padding: 1rem;
+  }
+  .calibration-coupon {
+    grid-template-columns: 1fr;
+  }
+  .calibration-scale button {
+    font-size: 0.8rem;
+  }
+  .calibration-offsets li {
+    grid-template-columns: 11rem auto;
+  }
+}

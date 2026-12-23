@@ -1,6 +1,6 @@
 // Échanges avec le moteur (API locale, même origine).
 
-async function request(url, options) {
+export async function request(url, options) {
   const response = await fetch(url, options);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -46,7 +46,7 @@ const plateUrl = (model, plate) =>
   `/api/projects/${encodeURIComponent(model.project)}/versions/${model.version}/plates` +
   (plate ? `/${plate}` : "");
 
-const send = (url, method, body) =>
+export const send = (url, method, body) =>
   request(url, {
     method,
     headers: { "Content-Type": "application/json", "X-Brick-Factory": "viewer" },
