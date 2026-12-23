@@ -2,6 +2,7 @@
 
 import json
 import plistlib
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -89,3 +90,36 @@ def test_engine_answers_the_app(settings: Settings, monkeypatch: pytest.MonkeyPa
     done = CliRunner().invoke(app, ["app", "engine"])
     assert done.exit_code == 1
     assert done.stderr.strip() == "visionneuse non compilée"
+
+
+#: La vraie fonction : les tests la remplacent par un dossier temporaire (conftest).
+_app_path: Callable[[], Path] = desktop.app_path
+
+
+def test_falls_back_when_a_folder_is_locked(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    mine, shared = tmp_path / "compte", tmp_path / "mac"
+    locked: set[Path] = set()
+    monkeypatch.setattr(desktop, "app_path", _app_path)
+    monkeypatch.setattr(desktop, "app_folders", lambda: (mine, shared))
+    monkeypatch.setattr(desktop, "_writable", lambda folder: folder not in locked)
+    name = f"{desktop.APP_TITLE}.app"
+    assert desktop.app_path() == mine / name
+    locked.add(mine)
+    assert desktop.app_path() == shared / name
+
+    _bundle(shared / name)
+    locked.clear()
+    assert desktop.app_path() == shared / name  # déjà installée là : on la met à jour sur place
+
+    locked.update((mine, shared))
+    monkeypatch.setattr(desktop.sys, "platform", "darwin")
+    with pytest.raises(BrickFactoryError, match="ne peut pas écrire"):
+        desktop.install(lambda _: None, run=lambda *_: pytest.fail("compilation lancée"))
+
+
+def test_writable_folder_may_not_exist_yet(tmp_path: Path) -> None:
+    assert desktop._writable(tmp_path / "a" / "b")
+    (tmp_path / "fichier").write_text("")
+    assert not desktop._writable(tmp_path / "fichier")

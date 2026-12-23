@@ -35,8 +35,24 @@ _RUSTUP = (
 Runner = Callable[[list[str], Path, dict[str, str]], None]
 
 
+def app_folders() -> tuple[Path, ...]:
+    """Dossiers possibles : celui du compte, puis celui de tout le Mac."""
+    return Path.home() / "Applications", Path("/Applications")
+
+
+def _writable(folder: Path) -> bool:
+    """On peut y écrire, ou le créer. Certains installateurs laissent un dossier verrouillé."""
+    while not folder.exists():
+        folder = folder.parent
+    return folder.is_dir() and os.access(folder, os.W_OK | os.X_OK)
+
+
 def app_path() -> Path:
-    return Path.home() / "Applications" / f"{APP_TITLE}.app"
+    """Là où est l'app, sinon là où l'installer : le premier dossier où l'on peut écrire."""
+    places = [folder / f"{APP_TITLE}.app" for folder in app_folders()]
+    usable = [app for app in places if _writable(app.parent)]
+    ours = [app for app in usable if _is_ours(app)]
+    return (ours or usable or places)[0]
 
 
 def is_installed() -> bool:
@@ -97,10 +113,13 @@ def _check_tools(say: Callable[[str], None], run: Runner) -> dict[str, str]:
 def install(
     say: Callable[[str], None], *, force: bool = False, sources: Path = SOURCES, run: Runner = _run
 ) -> Path:
-    """Construit l'app si besoin et la range dans ``~/Applications``."""
+    """Construit l'app si besoin et la range dans le dossier Applications."""
     if sys.platform != "darwin":
         raise BrickFactoryError("l'app s'installe seulement sur un Mac ; ici : bf serve api")
     app = app_path()
+    if not _writable(app.parent):  # le dire avant de compiler, pas après
+        folders = " ni dans ".join(map(str, app_folders()))
+        raise BrickFactoryError(f"ce compte ne peut pas écrire dans {folders}")
     if app.exists() and not _is_ours(app):
         raise BrickFactoryError(f"{app} existe déjà et n'est pas notre app : la déplacer d'abord")
     if not force and is_current(app, sources):
