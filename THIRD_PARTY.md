@@ -41,6 +41,7 @@ ou dans `scripts/setup_mac.sh`.
 | [pyldraw3](https://pypi.org/project/pyldraw3/) | GPL-3.0 | Tel quel | P3/P5 | installé (extra `ldraw`) |
 | [rebrickable](https://pypi.org/project/rebrickable/) (hbmartin) | GPL-3.0 | Tel quel (à l'import, on écarte les liens vers des pièces supprimées, qu'elle refuse) | P3 | installé (extra `ldraw`) |
 | [three.js](https://github.com/mrdoob/three.js) + LDrawLoader | MIT | Tel quel | P2 | installé (`viewer/`) |
+| [Rubik](https://fontsource.org/fonts/rubik) (police, Fontsource) | OFL-1.1 | Tel quel | P9 | installé (`viewer/`) |
 | [Vite](https://github.com/vitejs/vite) | MIT | Tel quel | P2 | installé (`viewer/`) |
 | Bibliothèque de pièces [LDraw](https://library.ldraw.org) | CCAL 2.0 / CC BY 2.0 | Tel quel (téléchargée, hors Git) | P1/P3 | `bf setup ldraw` |
 | Modèles de sets de l'[OMR LDraw](https://library.ldraw.org/omr/sets) | CCAL 2.0 / CC BY (selon le fichier) | Tel quel (téléchargés un par un, hors Git, auteur cité dans le projet) | P3 | `bf set import` |
