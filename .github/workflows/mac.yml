@@ -1,6 +1,7 @@
 name: App Mac
 
-# Construit l'app sur un vrai Mac Intel et vérifie qu'elle affiche la visionneuse.
+# Construit l'app sur un Mac Intel et un Mac Apple Silicon, et vérifie qu'elle affiche la
+# visionneuse. Les Mac Intel de GitHub sont rares : parfois, aucun n'est libre.
 # Seulement quand l'app, l'installation ou le démarrage du moteur changent.
 on:
   pull_request:
@@ -23,8 +24,12 @@ concurrency:
 
 jobs:
   app:
-    name: Construire et ouvrir l'app
-    runs-on: macos-15-intel
+    name: Construire et ouvrir l'app (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -64,6 +69,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: app
+          name: app-${{ matrix.os }}
           path: app.png
           if-no-files-found: ignore
