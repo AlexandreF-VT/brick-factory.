@@ -41,6 +41,8 @@ jobs:
       - run: cargo test --locked
         working-directory: desktop/src-tauri
       - run: uv run bf app install
+      - name: La construction ne modifie aucun fichier du dépôt
+        run: git diff --exit-code
       - name: Relancer sans reconstruire
         run: uv run bf app install | grep "déjà à jour"
       - name: Ouvrir l'app et attendre la page
