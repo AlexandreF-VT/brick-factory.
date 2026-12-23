@@ -35,8 +35,12 @@ docstrings et messages utilisateur en français.
   de gros fichiers. SDK `mcp` v2 : `from mcp.server.mcpserver import MCPServer`.
 - Outils MCP : déclarés avec `@tool` (`mcp_server/server.py`) ; lever `BrickFactoryError`
   pour une erreur prévue, le SDK masque le texte des autres.
-- Augmenter la version (`pyproject.toml`, `uv lock`, `viewer/package.json`) à chaque
+- Augmenter la version (`pyproject.toml`, `uv lock`, `viewer/package.json` et son lock) à chaque
   livraison : c'est elle qui fait remplacer une visionneuse déjà ouverte.
+- `desktop/` (app Tauri) : tout changement y fait reconstruire l'app sur le Mac, plusieurs
+  minutes ; n'y toucher que pour l'app elle-même. Garder la page sans accès à l'app (aucune
+  « capability »).
+- Restaurer une sauvegarde remplace tous les projets : seulement à la demande d'Alexandre.
 - Programmes externes (Bambu Studio, LeoCAD, LPub3D, Blender, LDView) : trouvés par
   `config.find_tool`, signalés par `bf doctor`.
 
@@ -47,4 +51,5 @@ uv run ruff check . && uv run ruff format --check .
 uv run mypy
 uv run pytest
 cd viewer && npm run build
+cd desktop/src-tauri && cargo fmt --check && cargo test   # si desktop/ change
 ```

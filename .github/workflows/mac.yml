@@ -1,0 +1,74 @@
+name: App Mac
+
+# Construit l'app sur un Mac Intel et un Mac Apple Silicon, et vérifie qu'elle affiche la
+# visionneuse. GitHub manque de Mac : parfois, aucun n'est libre et le job est annulé avant de commencer.
+# Seulement quand l'app, l'installation ou le démarrage du moteur changent.
+on:
+  pull_request:
+    paths:
+      - desktop/**
+      - viewer/**
+      - scripts/setup_mac.sh
+      - src/brick_factory/desktop.py
+      - src/brick_factory/update.py
+      - src/brick_factory/api/**
+      - .github/workflows/mac.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Construire et ouvrir l'app (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: ./scripts/setup_mac.sh --no-apps --no-data
+      - run: cargo test --locked
+        working-directory: desktop/src-tauri
+      - run: uv run bf app install
+      - name: Relancer sans reconstruire
+        run: uv run bf app install | grep "déjà à jour"
+      - name: Ouvrir l'app et attendre la page
+        run: |
+          uv run bf preview brick_2x4 --color rouge
+          for _ in $(seq 60); do
+            curl -s http://127.0.0.1:8765/api/health | tee health.json
+            grep -q '"viewers":1' health.json && break
+            sleep 1
+          done
+          grep -q '"viewers":1' health.json
+          sleep 8
+          screencapture -x app.png
+      - name: Le moteur arrêté repart tout seul
+        run: |
+          old=$(uv run python -c "import json; print(json.load(open('health.json'))['pid'])")
+          kill "$old"
+          for _ in $(seq 60); do
+            curl -s http://127.0.0.1:8765/api/health > health.json || true
+            grep -q '"viewers":1' health.json && ! grep -q "\"pid\":$old," health.json && break
+            sleep 1
+          done
+          cat health.json
+          grep -q '"viewers":1' health.json && ! grep -q "\"pid\":$old," health.json
+      - run: uv run pytest tests/test_desktop.py tests/test_backup.py tests/test_update.py tests/test_launcher.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: app-${{ matrix.os }}
+          path: app.png
+          if-no-files-found: ignore

@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from brick_factory import desktop
 from brick_factory.config import REPO_ROOT, Settings, get_settings
 
 
@@ -23,6 +24,8 @@ def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Settin
     monkeypatch.setenv("BRICK_FACTORY_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("BRICK_FACTORY_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("BRICK_FACTORY_PROJECTS_DIR", str(tmp_path / "projects"))
+    monkeypatch.setenv("BRICK_FACTORY_BACKUP_DIR", str(tmp_path / "sauvegardes"))
+    monkeypatch.setattr(desktop, "app_path", lambda: tmp_path / "Brick Factory.app")
     monkeypatch.chdir(tmp_path)  # pas de .env du dépôt
     get_settings.cache_clear()
     yield get_settings()

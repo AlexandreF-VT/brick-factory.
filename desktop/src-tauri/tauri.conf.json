@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Brick Factory",
+  "version": "../package.json",
+  "identifier": "local.brick-factory.app",
+  "build": { "frontendDist": "../ui" },
+  "app": {
+    "windows": [],
+    "security": { "csp": "default-src 'self'", "capabilities": [] }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "icon": ["icons/128x128.png", "icons/icon.icns"],
+    "category": "GraphicsAndDesign",
+    "macOS": { "minimumSystemVersion": "11.0", "signingIdentity": "-" }
+  }
+}

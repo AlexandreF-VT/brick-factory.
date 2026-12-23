@@ -612,7 +612,7 @@ followView(
   (connected) => {
     $("status").textContent = connected
       ? "Connecté"
-      : "Moteur arrêté. Demande à Claude de rouvrir la visionneuse.";
+      : "Moteur arrêté. Rouvre l'app, ou demande à Claude d'afficher un modèle.";
     $("status").dataset.connected = connected;
     if (connected) refreshProjects();
   },

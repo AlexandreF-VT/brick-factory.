@@ -6,5 +6,11 @@ export default defineConfig({
     port: 5173,
     proxy: { "/api": "http://127.0.0.1:8765" },
   },
-  build: { outDir: "dist", emptyOutDir: true, chunkSizeWarningLimit: 1000 },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    chunkSizeWarningLimit: 1000,
+    // L'app Mac affiche la page avec le WebKit du système : celui de Safari 15 sur macOS 12.
+    target: "safari15",
+  },
 });

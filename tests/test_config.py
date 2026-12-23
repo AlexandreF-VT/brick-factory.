@@ -32,3 +32,8 @@ def test_find_tool_explicit_path(settings: Settings, tmp_path: Path) -> None:
 def test_find_tool_missing_explicit_path(settings: Settings, tmp_path: Path) -> None:
     configured = settings.model_copy(update={"leocad": tmp_path / "absent"})
     assert find_tool("leocad", configured) is None
+
+
+def test_backup_dir_accepts_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("BRICK_FACTORY_BACKUP_DIR", "~/Dropbox/Brick Factory")
+    assert Settings().backup_dir == Path.home() / "Dropbox" / "Brick Factory"

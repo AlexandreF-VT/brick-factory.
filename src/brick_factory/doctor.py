@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from brick_factory import __version__
+from brick_factory import __version__, desktop
 from brick_factory.config import Settings, find_tool, get_settings
 
 
@@ -151,6 +151,14 @@ def _check_viewer(settings: Settings) -> Check:
     return Check("Visionneuse", "données", Status.MISSING, hint, needed)
 
 
+def _check_app() -> Check:
+    name, needed = "App Brick Factory", "P8 fenêtre à part, sans navigateur"
+    if desktop.is_installed():
+        return Check(name, "programme", Status.OK, str(desktop.app_path()), needed)
+    hint = "à installer : uv run bf app install"
+    return Check(name, "programme", Status.OPTIONAL, hint, needed)
+
+
 def _check_tool(key: str, label: str, needed_for: str, settings: Settings) -> Check:
     path = find_tool(key, settings)
     if path is not None:
@@ -177,6 +185,7 @@ def run_checks(settings: Settings | None = None) -> list[Check]:
     checks.append(_check_catalog())
     checks.append(_check_photo_token(settings))
     checks.append(_check_viewer(settings))
+    checks.append(_check_app())
     checks += [_check_tool(key, label, needed, settings) for key, label, needed in EXTERNAL_TOOLS]
     return checks
 

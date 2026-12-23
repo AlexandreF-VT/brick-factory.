@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installation complète de Brick Factory sur macOS (phase P0).
+# Installation complète de Brick Factory sur macOS, en une commande.
 # Relançable sans risque : chaque étape vérifie ce qui est déjà là.
 #
 #   ./scripts/setup_mac.sh            tout installer
@@ -20,6 +20,32 @@ for arg in "$@"; do
 done
 
 step() { printf '\n==> %s\n' "$1"; }
+
+# Node 22 depuis nodejs.org, sans mot de passe administrateur (Node 24+ exige macOS 13.5).
+install_node() {
+  local base="https://nodejs.org/dist/latest-v22.x" arch="x64" home="$HOME/.local/share/brick-factory"
+  [[ "$(uname -m)" == "arm64" ]] && arch="arm64"
+  local work name
+  work="$(mktemp -d)"
+  if curl -fsSL "$base/SHASUMS256.txt" -o "$work/sums" \
+    && name="$(awk -v end="-darwin-$arch.tar.gz" 'index($2, end) {print $2}' "$work/sums")" \
+    && [[ -n "$name" ]] \
+    && curl -fL --progress-bar "$base/$name" -o "$work/$name" \
+    && (cd "$work" && grep -F "  $name" sums | shasum -a 256 -c - >/dev/null) \
+    && mkdir -p "$home" "$HOME/.local/bin" \
+    && tar -xzf "$work/$name" -C "$home"; then
+    for tool in node npm npx; do
+      ln -sf "$home/${name%.tar.gz}/bin/$tool" "$HOME/.local/bin/$tool"
+    done
+    export PATH="$HOME/.local/bin:$PATH"
+    rm -rf "$work"
+    echo "Node $(node --version) installé dans $home"
+  else
+    rm -rf "$work"
+    echo "Node.js n'a pas pu être installé. À la main : $base/ (fichier .pkg), puis relance ce script."
+    return 1
+  fi
+}
 
 if [[ "$(uname)" != "Darwin" ]]; then
   echo "Ce script est prévu pour macOS. Sous Linux : uv sync --all-extras puis uv run bf doctor." >&2
@@ -52,9 +78,7 @@ if ! command -v node >/dev/null 2>&1; then
   if [[ $HAS_BREW == 1 ]]; then
     brew install node
   else
-    HAS_NODE=0
-    echo "Node.js absent : installe Node 22 (fichier .pkg ; Node 24+ exige macOS 13.5) depuis"
-    echo "  https://nodejs.org/dist/latest-v22.x/  puis relance ce script (la visionneuse sera sautée)."
+    install_node || HAS_NODE=0
   fi
 fi
 
@@ -63,7 +87,7 @@ uv sync --all-extras
 
 if [[ $HAS_NODE == 1 ]]; then
   step "Visionneuse (three.js)"
-  (cd viewer && npm install && npm run build)
+  (cd viewer && npm ci --no-audit --no-fund && npm run build)
 fi
 
 if [[ "$WITH_APPS" == 1 ]]; then
@@ -106,6 +130,14 @@ if [[ "$WITH_DATA" == 1 ]]; then
   uv run bf setup catalog || echo "Échec du catalogue : vérifier la clé dans .env puis relancer uv run bf setup catalog"
 fi
 
+if [[ "$WITH_APPS" == 1 && $HAS_NODE == 1 ]]; then
+  step "App Brick Factory (installe Rust au besoin, plusieurs minutes la première fois)"
+  uv run bf app install || echo "App non installée : relancer uv run bf app install (le navigateur suffit en attendant)"
+fi
+
+step "Claude Desktop"
+uv run bf connect || echo "Claude non branché : relancer uv run bf connect"
+
 step "Diagnostic"
 uv run bf doctor
 
@@ -116,4 +148,4 @@ fi
 echo
 echo "Dans ce Terminal, tape d'abord :  source \"\$HOME/.local/bin/env\""
 echo "(ou ouvre un nouveau Terminal) pour que la commande uv soit trouvée."
-echo "Pour brancher Claude Desktop :  uv run bf connect"
+echo "Mises à jour :  uv run bf update"

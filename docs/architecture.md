@@ -175,6 +175,26 @@ liste de leurs fonctions et de leurs réglages, et explique ce qui a changé s'i
 les appeler. L'objet reçu n'est jamais modifié ; les corrections sont refaites à chaque mise
 en briques et notées dans `generation.json`.
 
+## Ce qu'ajoute P8
+
+| Élément | Fichier |
+|---|---|
+| Fenêtre Mac (Tauri) : page d'attente, menus, surveillance du moteur | `desktop/` |
+| Construction et installation de l'app | `desktop.py`, `bf app install` |
+| Sauvegarde et restauration | `project/backup.py`, `bf backup` |
+| Mise à jour | `update.py`, `bf update` |
+
+L'app ne contient pas le moteur : elle lance `bf app engine` dans le dépôt, qui démarre l'API
+et renvoie son adresse, puis elle affiche la même page que le navigateur. Cette page n'a
+accès à aucune fonction de l'app. L'app interroge `/api/health` toutes les 5 secondes :
+moteur arrêté, elle le relance ; version changée, elle recharge la page.
+
+Une sauvegarde ne contient ni `.env` ni la clé de validation. Restaurer retire toutes les
+validations : sinon, une validation déjà utilisée pourrait servir une seconde fois.
+
+Une visionneuse plus récente que le programme qui la cherche reste en place : après une mise
+à jour, un Claude pas encore relancé n'arrête donc pas la nouvelle.
+
 ## Outils MCP
 
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
@@ -183,7 +203,7 @@ En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalo
 `model_check`, `model_edit`, `set_instructions`, `instructions_build`,
 `instructions_status`, `fabrication_plan`, `slice_plates`, `fabrication_status`,
 `print_send`, `printer_status`, `inventory_update`, `photos_check`, `source_from_photos`,
-`photos_status`.
+`photos_status`, `backup_create`.
 
 Prévu (plan v3, section 5.1) : `calibration_record`.
 La liste de pièces (`bom_export`) est écrite avec les plateaux : `liste-pieces.csv`.

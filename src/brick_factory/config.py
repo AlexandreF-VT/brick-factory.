@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from platformdirs import user_cache_path, user_data_path
-from pydantic import AliasChoices, Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 APP_NAME = "brick-factory"
@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     projects_dir: Path = Field(default_factory=lambda: REPO_ROOT / "projects")
     """Projets de l'utilisateur (hors Git)."""
     profiles_dir: Path = Field(default_factory=lambda: REPO_ROOT / "profiles")
+    backup_dir: Path = Field(default_factory=lambda: Path.home() / "Sauvegardes Brick Factory")
+    """Sauvegardes des projets (``bf backup``)."""
 
     ldraw_library: Path | None = None
     """Bibliothèque LDraw. Par défaut, celle téléchargée par pyldraw3."""
@@ -79,6 +81,11 @@ class Settings(BaseSettings):
     """Adaptateur d'imprimante : ``simulated`` tant que la X2D n'est pas là."""
     simulated_speed: float = Field(default=600.0, gt=0)
     """Vitesse de l'imprimante simulée : 600 = dix heures en une minute."""
+
+    @field_validator("backup_dir")
+    @classmethod
+    def _home(cls, path: Path) -> Path:
+        return path.expanduser()  # « ~ » écrit dans .env
 
     @property
     def approval_key_file(self) -> Path:

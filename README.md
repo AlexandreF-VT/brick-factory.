@@ -23,22 +23,22 @@ visionneuse 3D dans le navigateur pour voir et valider.
 | P4 | Contrôles et moteur de décomposition | terminée : forme 3D → briques, contrôle des liaisons, collisions et stabilité, modifications ciblées |
 | P5 | Notice de montage | terminée : ordre de montage, sous-ensembles, PDF, étapes en 3D, retouches |
 | P6 | Fabrication, découpe, imprimante simulée | terminée : plateaux d'une couleur, découpe par Bambu Studio, validation par code, impression simulée |
-| **P7** | Photos → 3D (TRELLIS.2 en ligne) | **prête** : photos ou description → objet 3D → briques |
-| P8 | Finitions, app Mac (Tauri) | à venir |
+| P7 | Photos → 3D (TRELLIS.2 en ligne) | terminée : photos ou description → objet 3D → briques (essai d'un objet réel scanné à faire) |
+| **P8** | Finitions, app Mac (Tauri) | **prête** : app Mac, mise à jour en une commande, sauvegardes ; version 1.0 |
 
 Le plan complet (v3) est dans le dossier du projet Claude.
 
 ## Installation sur le Mac
 
 Prérequis : macOS 11 ou plus récent et Git ([Homebrew](https://brew.sh) si ton Mac est Apple Silicon ; sur un Mac Intel, le script s’en passe). Le script installe le
-reste (uv, Node, Bambu Studio, LeoCAD, Blender…) et télécharge les données.
+reste (uv, Node, Rust, l'app…), télécharge les données et branche Claude.
 
 ```bash
-git clone https://github.com/AlexandreF-VT/brick-factory. brick-factory
-cd brick-factory
-./scripts/setup_mac.sh          # installation complète (programmes + données)
-uv run bf doctor                # vérifie ce qui est prêt
+cd ~ && git clone https://github.com/AlexandreF-VT/brick-factory. brick-factory && ./brick-factory/scripts/setup_mac.sh
 ```
+
+Ensuite, `uv run bf update` met tout à jour et `uv run bf backup create` sauvegarde les
+projets : [docs/app-mac.md](docs/app-mac.md).
 
 Détails, installation manuelle et dépannage : [docs/installation.md](docs/installation.md).
 
@@ -78,6 +78,9 @@ uv run bf notice maison      # notice de montage en PDF (A4 paysage)
 uv run bf plates 889         # plateaux d'impression, une couleur chacun, découpés
 uv run bf printer status     # imprimante (simulée pour l'instant)
 uv run bf connect            # branche Claude Desktop
+uv run bf app install        # construit et installe l'app Mac
+uv run bf update             # met tout à jour (sauvegarde d'abord)
+uv run bf backup create      # sauvegarde tous les projets
 uv run bf serve api          # API + visionneuse sur http://127.0.0.1:8765
 uv run bf serve mcp          # serveur MCP (lancé par Claude, pas à la main)
 ```
@@ -103,14 +106,14 @@ gardé à côté. Ensuite, demander par exemple :
 
 ### Visionneuse
 
-Claude l'ouvre tout seul dans le navigateur (http://127.0.0.1:8765) et la met à
-jour. Sans Claude : `uv run bf preview brick_2x4 --color rouge`. On y fait
+Claude l'ouvre tout seul dans l'app Mac, ou dans le navigateur sans elle
+(http://127.0.0.1:8765), et la met à jour. Sans Claude : `uv run bf preview brick_2x4 --color rouge`. On y fait
 tourner le modèle, on clique une pièce pour la reconnaître, on écarte les
 pièces, on suit les étapes, et on **valide** une version. Guide complet :
 [docs/claude-et-visionneuse.md](docs/claude-et-visionneuse.md).
 
 ```bash
-cd viewer && npm install && npm run build   # compile dans viewer/dist
+cd viewer && npm ci && npm run build   # compile dans viewer/dist
 npm run dev                                 # développement : http://localhost:5173
 ```
 
@@ -125,7 +128,7 @@ uv run mypy
 
 - Python 3.12+, dépendances figées dans `uv.lock`.
 - Extras : `cad` (CadQuery, trimesh, manifold3d, SciPy, ReportLab), `ldraw` (pyldraw3, rebrickable), `photo` (gradio-client), `all`.
-- La CI GitHub Actions (un job Linux, sur chaque PR) lance lint, typage, tests et la compilation de la visionneuse.
+- La CI GitHub Actions (un job Linux, sur chaque PR) lance lint, typage, tests et la compilation de la visionneuse. Un second job construit et ouvre l'app sur un Mac Intel et un Mac Apple Silicon quand elle change.
 - Architecture et règles : [docs/architecture.md](docs/architecture.md) et [CLAUDE.md](CLAUDE.md).
 
 ## Arborescence
@@ -144,7 +147,9 @@ src/brick_factory/
   project/        projets, versions, validations, empreintes (P2)
   api/            FastAPI locale (P2)
   mcp_server/     outils exposés à Claude (P2)
+  desktop.py      installation de l'app Mac (P8)
 viewer/           visionneuse three.js + Vite
+desktop/          app Mac (Tauri)
 profiles/         X2D, filaments ABS, calibrations
 tests/            tests automatiques
 docs/             installation, architecture, cotes, pièces et calibration
