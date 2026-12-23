@@ -124,9 +124,6 @@ header {
   font-weight: 650;
   text-decoration: none;
 }
-.brand svg {
-  fill: var(--new);
-}
 nav {
   display: flex;
   flex-wrap: wrap;
