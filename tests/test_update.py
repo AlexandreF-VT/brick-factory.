@@ -13,8 +13,10 @@ from brick_factory.project import backup
 def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(updating, "_program", lambda name: name)
     folder = tmp_path / "depot"
-    (folder / "viewer").mkdir(parents=True)
-    (folder / updating.LOCK).write_text("{}")
+    folder.mkdir()
+    for name in updating.REWRITTEN:
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text("{}")
     (folder / "code.py").write_text("a")
     git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com"]
     for command in (["init", "-q"], ["add", "."], ["commit", "-qm", "x", "--no-gpg-sign"]):
@@ -23,11 +25,12 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def test_order(settings: Settings, repo: Path) -> None:
-    (repo / updating.LOCK).write_text("réécrit par npm")
+    for name in updating.REWRITTEN:
+        (repo / name).write_text("réécrit par un outil")
     calls: list[str] = []
     updating.update(settings, lambda _: None, repo=repo, run=lambda c, _: calls.append(" ".join(c)))
     assert calls[:5] == [
-        f"git checkout -- {updating.LOCK}",
+        "git checkout -- desktop/src-tauri/Cargo.toml viewer/package-lock.json",
         "git pull --ff-only",
         "uv sync --all-extras",
         "npm ci --no-audit --no-fund",
@@ -38,6 +41,7 @@ def test_order(settings: Settings, repo: Path) -> None:
 
 def test_never_touches_edited_files(settings: Settings, repo: Path) -> None:
     (repo / "code.py").write_text("modifié")
+    (repo / updating.REWRITTEN[0]).write_text("réécrit par un outil")
     with pytest.raises(BrickFactoryError, match=r"code\.py"):
         updating.update(settings, lambda _: None, repo=repo, run=lambda *_: pytest.fail("lancé"))
 

@@ -12,7 +12,8 @@ from brick_factory.config import REPO_ROOT, Settings
 from brick_factory.errors import BrickFactoryError
 from brick_factory.project import backup
 
-LOCK = "viewer/package-lock.json"
+#: Réécrits par npm et par Tauri, pas par Alexandre : remis en place sans rien demander.
+REWRITTEN = ("viewer/package-lock.json", "desktop/src-tauri/Cargo.toml")
 
 Runner = Callable[[list[str], Path], None]
 
@@ -52,13 +53,13 @@ def update(
     """Met tout à jour. S'arrête à la première erreur ; peut être relancé."""
     uv, npm = _program("uv"), _program("npm")
     changed = modified_files(repo)
-    if changed == [LOCK]:  # réécrit par un ancien « npm install », pas par Alexandre
-        run(["git", "checkout", "--", LOCK], repo)
-    elif changed:
+    if edited := [name for name in changed if name not in REWRITTEN]:
         raise BrickFactoryError(
-            f"des fichiers du dépôt ont été modifiés ({', '.join(changed[:5])}) : "
+            f"des fichiers du dépôt ont été modifiés ({', '.join(edited[:5])}) : "
             "demander à Claude de les ranger, rien n'a été mis à jour"
         )
+    if changed:
+        run(["git", "checkout", "--", *changed], repo)
     say("Sauvegarde des projets")
     say(f"  {backup.create(settings, auto=True).path}")
     say("Nouveau code")
