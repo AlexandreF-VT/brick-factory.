@@ -9,7 +9,7 @@ from pathlib import Path
 from brick_factory.errors import BrickFactoryError, NotFoundError
 from brick_factory.parts.colors import palette
 from brick_factory.project.model import BrickModel
-from brick_factory.project.store import Store, Version
+from brick_factory.project.store import Store, Version, slugify
 from brick_factory.sources import omr
 from brick_factory.sources.inventory import InventoryCheck, compare, is_sticker
 from brick_factory.sources.ldraw_geometry import LDrawLibrary
@@ -21,6 +21,7 @@ from brick_factory.sources.studio import is_studio, studio_to_mpd
 
 SOURCE_FILE = "source.mpd"
 INVENTORY_FILE = "inventory.json"
+_FROM_OMR = "Importé (LDraw OMR"
 
 _AUTHOR = re.compile(r"^0\s+Author:\s*(\S.*?)\s*$", re.IGNORECASE | re.MULTILINE)
 
@@ -86,6 +87,27 @@ def import_set(
     note = f"Importé ({origin})" + (f", modèle de {author[1]}" if author else "")
     version = _save(store, title, result.model, library, note, text, check)
     return SetImport(version, result.model, info, check, warnings)
+
+
+def set_version(
+    query: str, store: Store, library: LDrawLibrary, file: Path | None = None
+) -> Version:
+    """Dernière version du projet de ce set ; l'importe seulement s'il n'y est pas encore.
+
+    Un set déjà importé puis modifié garde ainsi ses modifications.
+    """
+    prefix = f"{slugify(set_number(query))}-"
+    for project in store.projects() if file is None else ():
+        if not project.id.startswith(prefix):
+            continue
+        versions = store.versions(project.id)
+        checks = [load_check(store, version) for version in versions]
+        # Un modèle secondaire n'a pas de contrôle ; une planche n'est pas un modèle.
+        if any(check is not None and check.layout == "model" for check in checks):
+            if checks[-1] is not None and versions[-1].note.startswith(_FROM_OMR):
+                break  # jamais modifié : relu, pour profiter des progrès de l'import
+            return versions[-1]
+    return import_set(query, store, library, file=file).version
 
 
 def _import_parts(

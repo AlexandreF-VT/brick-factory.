@@ -9,7 +9,9 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +26,51 @@ def server_command() -> Path:
     if not path.is_file():
         raise BrickFactoryError(f"{path} manque : lancer « uv sync --all-extras »")
     return path
+
+
+def check_server(command: Path, timeout_s: float = 60.0) -> int:
+    """Démarre le serveur comme le fait Claude, et compte ses outils."""
+    requests: list[dict[str, Any]] = [
+        {
+            "id": 1,
+            "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "bf-connect", "version": "1"},
+            },
+        },
+        {"method": "notifications/initialized"},
+        {"id": 2, "method": "tools/list"},
+    ]
+    process = subprocess.Popen(
+        [str(command)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        cwd="/" if os.name == "posix" else None,  # Claude ne part pas du dossier du dépôt
+    )
+    alarm = threading.Timer(timeout_s, process.kill)
+    alarm.start()
+    try:
+        assert process.stdin is not None and process.stdout is not None
+        for request in requests:
+            process.stdin.write(json.dumps({"jsonrpc": "2.0", **request}) + "\n")
+        process.stdin.flush()
+        for line in process.stdout:
+            answer = json.loads(line)
+            if answer.get("id") == 2:
+                return len(answer["result"]["tools"])
+    except (OSError, ValueError, KeyError):
+        pass  # expliqué ci-dessous par la sortie d'erreur du serveur
+    finally:
+        alarm.cancel()
+        process.kill()
+        _, errors = process.communicate()
+    reason = (errors.strip().splitlines() or ["aucune réponse"])[-1]
+    raise BrickFactoryError(f"le serveur de Claude ne démarre pas : {reason}")
 
 
 def desktop_config_path() -> Path:

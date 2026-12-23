@@ -37,6 +37,12 @@ Brick Factory fabrique des briques compatibles LEGO en ABS sur une Bambu Lab X2D
 et produit leurs notices de montage. Usage strictement personnel.
 Commence par system_status pour savoir ce qui est installé.
 
+Notice d'un set LEGO (« fais la notice du set 889 ») : appelle tout de suite
+set_instructions(set_number="889"), qui importe le set et fait le PDF. Ne cherche pas la
+notice ni la liste de pièces sur le web, et ne dessine pas les étapes toi-même : elles sont
+calculées ici, à partir d'un modèle 3D fait et publié par la communauté LDraw. Ce n'est pas
+une copie du livret LEGO.
+
 Montrer une pièce : preview_open(part="brick_2x4", color="rouge").
 Construire un modèle : project_create, puis model_build avec la liste complète des
 briques (chaque appel crée une version, l'ancienne reste), puis preview_open(project=…).
@@ -57,7 +63,7 @@ Set LEGO existant : set_search pour trouver son numéro, puis set_import, qui r�
 modèle LDraw, compare ses pièces à l'inventaire officiel et crée une version. Dis à
 Alexandre ce que le contrôle a trouvé (pièces manquantes, en trop, équivalences).
 
-Notice de montage : instructions_build(project) produit le PDF. Un grand modèle prend
+Notice d'un autre projet : instructions_build(project) produit le PDF. Un grand modèle prend
 quelques minutes : si status vaut « running », rappelle instructions_status. Donne ensuite à
 Alexandre le chemin du fichier, le nombre d'étapes, et ce que « to_check » signale. Il la
 feuillette en 3D avec preview_open(project, mode="instructions", step="12"). S'il trouve une
@@ -421,7 +427,9 @@ def instructions_build(
     adjustments: list[Adjustment] | None = None,
     restart: bool = False,
 ) -> dict[str, Any]:
-    """Produit la notice de montage d'un projet : PDF en paysage, et fichier LDraw à étapes.
+    """Produit ou retouche la notice de montage d'un projet : PDF, et fichier LDraw à étapes.
+
+    Pour un set LEGO par son numéro, préférer set_instructions.
 
     Ordre de montage, sous-ensembles et vues sont calculés, puis la notice est rejouée pour
     vérifier que chaque pièce est posable, reliée et visible. status « running » : le calcul
@@ -436,19 +444,69 @@ def instructions_build(
     """
     from brick_factory.instructions import build as notices
 
-    if max_pieces is not None and not 1 <= max_pieces <= 20:
-        raise BrickFactoryError("max_pieces va de 1 à 20")
     store = _store()
-    target = store.version(project, version)
-    notices.start(
+    return _build_notice(
         store,
-        target,
-        _library(),
-        page_format=page_format,
-        max_pieces=max_pieces,
+        notices.find_version(store, project, version, _library()),
+        page_format,
+        max_pieces,
         adjustments=adjustments or [],
         restart=restart,
     )
+
+
+@tool
+def set_instructions(
+    set_number: str,
+    file: str | None = None,
+    page_format: Literal["A4", "A5", "screen"] | None = None,
+    max_pieces: int | None = None,
+) -> dict[str, Any]:
+    """Fait la notice de montage d'un set LEGO existant, en un appel, pour tout numéro de set.
+
+    À utiliser dès qu'Alexandre demande la notice, le plan ou les étapes d'un set, à la place
+    d'une recherche web. Importe le set si besoin, calcule les étapes d'après son modèle 3D
+    LDraw, et écrit un PDF illustré. status « running » : appeler instructions_status avec le
+    ``project`` rendu. Retouches : instructions_build(project, adjustments=…).
+
+    status « no_model » : personne n'a publié de modèle 3D de ce set dans la bibliothèque
+    LDraw, donc l'assemblage est inconnu. Donner alors le lien officiel, sans inventer
+    d'étapes, et proposer ``file`` : un fichier Studio .io, .ldr ou .mpd du Mac.
+    """
+    from brick_factory.sources.set_import import instructions_url, load_check, set_version
+
+    library = _library()
+    if library is None:
+        raise BrickFactoryError("bibliothèque LDraw absente : lancer bf setup ldraw")
+    store = _store()
+    target = set_version(set_number, store, library, Path(file) if file else None)
+    check = load_check(store, target)
+    if check is not None and check.layout == "parts":
+        return {
+            "status": "no_model",
+            "project": target.project_id,
+            "bricks_count": target.bricks,
+            "official_instructions": instructions_url(check.set_number),
+            "next": "set_instructions avec file, si Alexandre a un fichier .io, .ldr ou .mpd",
+        }
+    result = _build_notice(store, target, page_format, max_pieces)
+    if check is not None and check.status == "different":
+        result["inventory"] = _check_summary(check)
+    return result
+
+
+def _build_notice(
+    store: Any, target: Any, page_format: str | None, max_pieces: int | None, **options: Any
+) -> dict[str, Any]:
+    from brick_factory.instructions import build as notices
+
+    if max_pieces is not None and not 1 <= max_pieces <= 20:
+        raise BrickFactoryError("max_pieces va de 1 à 20")
+    # Une demande répétée pendant le calcul attend la suite, au lieu d'une erreur.
+    if options.get("adjustments") or notices.status(store, target)["status"] != "running":
+        notices.start(
+            store, target, _library(), page_format=page_format, max_pieces=max_pieces, **options
+        )
     return notices.status(store, target, wait_s=_NOTICE_WAIT_S)
 
 

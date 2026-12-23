@@ -199,3 +199,39 @@ def test_api_gives_the_inventory_check(
     data = client.get("/api/projects/9001-1-camion-d-essai/versions/1").json()
     assert data["inventory"]["official"] == 6
     assert data["warnings"] == []
+
+
+def test_booklet_of_a_set_in_one_call(
+    ready: Settings, library: LDrawLibrary, source: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("scipy", "reportlab", "PIL"):
+        pytest.importorskip(name)
+    from typer.testing import CliRunner
+
+    from brick_factory.cli import app
+
+    # Le calcul se fait dans un autre programme, qui doit trouver la même bibliothèque.
+    monkeypatch.setenv("BRICK_FACTORY_LDRAW_LIBRARY", str(library.root))
+
+    def absent(number: str, model_name: str | None, cache: Path) -> omr.Found:
+        raise NotFoundError("pas dans l'OMR")
+
+    monkeypatch.setattr(omr, "fetch", absent)
+    nothing = _use("set_instructions", set_number="9001")
+    assert nothing["status"] == "no_model"
+    assert nothing["official_instructions"].endswith("/9001")
+
+    # Avec un fichier, puis sans : le modèle importé sert encore.
+    done = _use("set_instructions", set_number="9001", file=str(source))
+    assert done["status"] == "ready", done
+    assert Path(done["file"]).is_file()
+    assert done["inventory"]["status"] == "different"
+    store = Store(ready)
+    model = store.load_model(store.version(done["project"]))
+    edited = store.add_version(done["project"], model, model.to_ldraw(library))
+    again = _use("set_instructions", set_number="9001-1")
+    assert (again["project"], again["version"]) == (done["project"], edited.number)
+
+    result = CliRunner().invoke(app, ["notice", "9001"])
+    assert result.exit_code == 0, result.output
+    assert f"v{edited.number:03d}-notice.pdf" in result.output

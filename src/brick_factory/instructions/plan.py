@@ -709,9 +709,10 @@ class Replay(BaseModel):
     floating: list[str] = Field(default_factory=list)
     """Étapes qui posent une pièce reliée à rien."""
     blocked: list[str] = Field(default_factory=list)
-    """Étapes où une pièce de forme exacte est gênée dans la direction annoncée."""
+    """Étapes où une pièce est gênée, dans la direction annoncée, par une autre : deux formes
+    exactes."""
     unsure: list[str] = Field(default_factory=list)
-    """De même avec une pièce mesurée dans LDraw (clip, roue, bras) : à vérifier seulement."""
+    """De même quand l'une est mesurée dans LDraw (clip, roue, charnière) : à vérifier."""
     hidden: list[str] = Field(default_factory=list)
     """Étapes où une pièce nouvelle ne se voit pas."""
 
@@ -760,10 +761,11 @@ def replay(scene: Scene, plan: Plan) -> Replay:
                 reached |= _largest(after, joined)
             if after - reached:
                 result.floating.append(label)
-            for group in _unreachable(space, step, done):
-                exact = all(p in known and known[p].shape.computed for p in group)
-                (result.blocked if exact else result.unsure).append(label)
-                break
+            hits = _obstacles(space, step, done)
+            if any(space.exact(*pair) for pair in hits):
+                result.blocked.append(label)
+            elif hits:
+                result.unsure.append(label)
             if step.doubt == "hidden":
                 result.hidden.append(label)
             done = after
@@ -788,11 +790,13 @@ def _largest(pieces: set[int], joined: dict[int, set[int]]) -> set[int]:
     return best
 
 
-def _unreachable(space: Space, step: Step, done: set[int]) -> list[list[int]]:
-    """Poses de l'étape gênées par ce qui est déjà monté, dans la direction annoncée."""
+def _obstacles(space: Space, step: Step, done: set[int]) -> list[tuple[int, int]]:
+    """(pièce posée, pièce qui la gêne) dans la direction annoncée par l'étape."""
     ways = {name: (axis, sign) for name, axis, sign in DIRECTIONS}
     return [
-        group
+        (p, q)
         for group, direction in step.moves()
-        if any(space.blocks(p, q, *ways[direction]) for p in group for q in done)
+        for p in group
+        for q in done
+        if space.blocks(p, q, *ways[direction])
     ]

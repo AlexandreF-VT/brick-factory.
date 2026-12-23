@@ -5,6 +5,7 @@ en paysage, et les mêmes étapes à feuilleter en 3D dans la visionneuse.
 
 ## Avec Claude
 
+- « Avec Brick Factory, fais la notice du set 889 » (importe le set si besoin)
 - « Fais la notice de la petite maison »
 - « Fais la notice du set 889 au format A5, avec 4 pièces par étape au plus »
 - « Montre-moi l'étape 12 en 3D »
@@ -14,9 +15,23 @@ en paysage, et les mêmes étapes à feuilleter en 3D dans la visionneuse.
 Compte quelques secondes pour un petit modèle, et une à trois minutes pour plusieurs
 centaines de pièces. Claude donne l'avancement et te prévient des étapes à regarder.
 
+### Si Claude cherche la notice sur le web
+
+C'est qu'il n'a pas Brick Factory sous la main, ou ne pense pas à s'en servir. Dans l'ordre :
+
+1. Ouvre une conversation ordinaire dans l'app Claude du Mac. Les outils du Mac n'existent ni
+   sur le site, ni sur le téléphone, ni dans le chat d'un projet en ligne.
+2. Demande « Quel est l'état de Brick Factory ? ». S'il ne trouve pas l'outil, lance
+   `uv run bf connect` dans le dossier du dépôt : la commande vérifie que le serveur démarre.
+   Quitte ensuite Claude avec Cmd+Q et rouvre-le.
+3. Nomme l'outil dans ta demande : « Avec Brick Factory, … ».
+
+La commande `uv run bf notice 889 --open` donne le même PDF sans passer par Claude.
+
 ## Sans Claude
 
 ```bash
+uv run bf notice 889 --open                       # set importé au besoin, PDF ouvert à la fin
 uv run bf notice petite-maison                    # A4 paysage, 6 pièces par étape au plus
 uv run bf notice petite-maison --format A5        # ou screen, pour un écran 16:9
 uv run bf notice petite-maison --max-pieces 4     # redécoupe en étapes plus petites
@@ -63,10 +78,14 @@ Une notice de set LEGO reste pour ton usage personnel : ce dossier n'est jamais 
 
 ## Limites
 
+- « Pose impossible » ou « pièce reliée à rien », sur un set importé : le fichier d'origine
+  suit un ordre que le calcul n'a pas su rendre montable, souvent sur un grand modèle monté
+  de côté. Regarde ces étapes en premier.
 - « Pose à vérifier » vise une pièce mesurée sur son dessin LDraw (clip, roue, bras de
   figurine) : le calcul la croit gênée, souvent à tort.
 - « Pièce peu visible » vise une pièce cachée sous tous les angles essayés, comme un renfort
   au cœur du modèle. Couper ou tourner l'étape aide souvent.
-- Une planche de pièces non assemblée (set sans modèle 3D) n'a pas de notice : Claude donne le
-  lien de la notice officielle.
+- Un set sans modèle 3D publié n'a pas de notice calculée : sa liste de pièces ne dit pas où
+  elles vont. Claude donne le lien de la notice officielle. Avec un fichier `.io`, `.ldr` ou
+  `.mpd` du set, la notice se fait normalement ([où en trouver](sets-existants.md)).
 - Le fichier LDraw est relu par nos tests, mais n'a pas encore été essayé dans LPub3D.

@@ -52,6 +52,9 @@ if TYPE_CHECKING:
 _PART_TYPES = ("part", "shortcut", "primitive")
 _MOVED = "~moved to"
 _MAX_DEPTH = 64
+#: Maillon de ficelle, de tuyau ou de chaîne dessiné par l'outil LSynth.
+_SEGMENT = re.compile(r"(?:.* - )?ls\d\d\w*\.dat")
+_SEGMENT_REF = re.compile(r"\bls\d\d\w*\.dat", re.IGNORECASE)
 
 
 @dataclass
@@ -68,6 +71,59 @@ def _is_flexible(name: str, text: str, library: LDrawLibrary) -> bool:
         return True
     shapes = references(text)
     return bool(shapes) and not _is_part(name, text) and all(map(library.is_primitive, shapes))
+
+
+def _join_segments(sections: dict[str, str]) -> dict[str, str]:
+    """Réunit les maillons qui se suivent en une pièce souple ; rend les pièces créées.
+
+    Une ficelle dessinée par LSynth compte jusqu'à des milliers de maillons, pour une seule
+    pièce dans la boîte.
+    """
+
+    def is_segment(line: str) -> bool:
+        fields = line.split(maxsplit=14)
+        if len(fields) < 15 or fields[0] != "1":
+            return False
+        ref = normalize(fields[14])
+        title = sections.get(ref, "").partition("\n")[0].lower()
+        return bool(_SEGMENT.fullmatch(ref)) or "lsynth" in title
+
+    made: dict[str, str] = {}
+    for name, body in list(sections.items()):
+        if not ("lsynth" in body.lower() or _SEGMENT_REF.search(body)) or _is_part(name, body):
+            continue
+        lines: list[str] = []
+        run: list[str] = []
+        group = ""
+        for line in body.splitlines():
+            if is_segment(line):
+                run.append(line)
+                continue
+            # MLCad répète le nom du groupe avant chaque maillon : seul un autre nom sépare.
+            same = line == group or not line.strip()
+            if line.startswith("0 MLCAD BTG"):
+                group = line
+            if run and not same:
+                lines.append(_as_one(name, run, made))
+                run = []
+            lines.append(line)
+        if run:
+            lines.append(_as_one(name, run, made))
+        sections[name] = "\n".join(lines)
+    sections.update(made)
+    return made
+
+
+def _as_one(name: str, run: list[str], made: dict[str, str]) -> str:
+    if len(run) == 1:
+        return run[0]
+    color = run[0].split(maxsplit=2)[1]
+    file_name = f"{name.rsplit('.', 1)[0]} - souple {len(made) + 1}.ldr"
+    inside = [line.split(maxsplit=2) for line in run]
+    made[file_name] = "0 Pièce souple\n" + "\n".join(
+        f"1 {'16' if own == color else own} {rest}" for _, own, rest in inside
+    )
+    return f"1 {color} 0 0 0 1 0 0 0 1 0 0 0 1 {file_name}"
 
 
 def _is_part(name: str, text: str) -> bool:
@@ -95,6 +151,7 @@ class _Reader:
     def __init__(self, text: str, library: LDrawLibrary) -> None:
         self.sections = split_sections(text)
         self.root = next(iter(self.sections))
+        joined = _join_segments(self.sections)
         self.files: dict[str, str] = {}
         """Pièces embarquées, sous leur nom de fichier ``.dat``."""
         self.leaves: dict[str, str] = {}
@@ -103,7 +160,7 @@ class _Reader:
         for name, body in self.sections.items():
             if name == self.root:
                 continue
-            flexible = _is_flexible(name, body, library)
+            flexible = name in joined or _is_flexible(name, body, library)
             if flexible or _is_part(name, body):
                 file_name = name.rsplit(".", 1)[0] + ".dat"
                 if flexible:

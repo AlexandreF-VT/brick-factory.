@@ -132,7 +132,8 @@ change pas l'empreinte, ni la validation. Le serveur MCP la calcule dans un prog
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
 `part_build`, `calibration_generate`, `project_create/open/list`, `model_build`,
 `preview_open`, `approval_status`, `set_search`, `set_import`, `model_generate`,
-`model_check`, `model_edit`, `instructions_build`, `instructions_status`.
+`model_check`, `model_edit`, `set_instructions`, `instructions_build`,
+`instructions_status`.
 
 Prévus (plan v3, section 5.1) : `source_from_photos`,
 `bom_export`, `fabrication_plan`,
