@@ -13,6 +13,7 @@ Relancer `bf setup catalog` de temps en temps pour connaître les nouveaux sets.
 
 - « Cherche un camion de pompiers de 100 à 400 pièces » → `set_search`
 - « Importe le set 889 et montre-le-moi » → `set_import`, `preview_open`
+- « Avec Brick Factory, fais la notice du set 889 » → `set_instructions` ([guide](notice.md))
 
 Les noms de sets sont en anglais dans le catalogue. Sans Claude :
 

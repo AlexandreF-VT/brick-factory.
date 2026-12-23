@@ -71,6 +71,7 @@ uv run bf set search "fire truck" --max-parts 300   # cherche un set (nom anglai
 uv run bf set import 889     # importe un set et contrôle son inventaire
 uv run bf model generate maison --example maison   # forme 3D → briques (ou --file objet.stl)
 uv run bf model check maison # emboîtement, collisions, stabilité
+uv run bf notice 889 --open  # notice d'un set, import compris, puis ouvre le PDF
 uv run bf notice maison      # notice de montage en PDF (A4 paysage)
 uv run bf connect            # branche Claude Desktop
 uv run bf serve api          # API + visionneuse sur http://127.0.0.1:8765

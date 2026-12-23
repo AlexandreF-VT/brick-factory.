@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -19,7 +20,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from brick_factory.config import REPO_ROOT
-from brick_factory.errors import BrickFactoryError
+from brick_factory.errors import BrickFactoryError, NotFoundError
 from brick_factory.instructions.plan import (
     Adjustment,
     Plan,
@@ -193,6 +194,22 @@ def build(
     )
     _write(target / RESULT_FILE, notice.model_dump_json(indent=1))
     return notice
+
+
+def find_version(
+    store: Store, query: str, number: int | None, library: LDrawLibrary | None
+) -> Version:
+    """Version d'un projet ; un numéro de set (« 889 ») est importé au besoin."""
+    from brick_factory.sources.set_import import set_version
+
+    try:
+        return store.version(query, number)
+    except NotFoundError:
+        if number is not None or not re.fullmatch(r"\d{3,7}(-\d+)?", query.strip()):
+            raise
+    if library is None:
+        raise BrickFactoryError("bibliothèque LDraw absente : lancer bf setup ldraw")
+    return set_version(query, store, library)
 
 
 def check_ready(store: Store, version: Version, library: LDrawLibrary | None) -> None:

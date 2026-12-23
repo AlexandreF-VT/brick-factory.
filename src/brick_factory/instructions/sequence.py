@@ -28,6 +28,8 @@ DIRECTIONS: tuple[tuple[str, int, int], ...] = (
 )
 #: Même niveau : écart de hauteur admis, en LDU.
 _LEVEL = 1.5
+#: Poses examinées avant celle de l'auteur quand elle est impossible.
+_AUTHOR_WINDOW = 40
 #: Couches parmi lesquelles on cherche une pose du même côté (une brique et une plaque).
 _BATCH = 16
 #: Taille maximale d'un sous-ensemble créé pour débloquer l'ordre.
@@ -108,6 +110,10 @@ class Space:
         self._profiles[index, axis] = moved
         return moved
 
+    def exact(self, *pieces: int) -> bool:
+        """Formes calculées, et non mesurées sur un dessin LDraw."""
+        return all(p in self.shapes and self.shapes[p].computed for p in pieces)
+
     def blocks(self, piece: int, other: int, axis: int, sign: int) -> bool:
         """``other`` gêne ``piece`` quand on la retire dans cette direction."""
         import numpy as np
@@ -123,7 +129,7 @@ class Space:
         v1 = min(a.corner[1] + a.low.shape[1], b.corner[1] + b.low.shape[1])
         result = False
         if u0 < u1 and v0 < v1:
-            exact = self.shapes[piece].computed and self.shapes[other].computed
+            exact = self.exact(piece, other)
             # Un dessin mesuré est arrondi, et ses clips se déforment : un frôlement n'est
             # pas un blocage, il faut une vraie part de la pièce.
             slack, enough = 0, 1
@@ -299,11 +305,20 @@ class _Dismantler:
         )
 
     def _follow_author(self) -> Placement:
-        """Suit l'ordre de l'auteur ; les contrôles ne départagent que les poses d'une étape."""
+        """Suit l'ordre de l'auteur ; les contrôles départagent les poses d'une étape.
+
+        On ne puise dans les étapes d'avant que si l'auteur a prévu une pose impossible à
+        coup sûr : une pièce mesurée dans LDraw ne suffit pas à le contredire.
+        """
         first: int | None = None
+        beyond = 0
         for n in reversed(self.ranked):
             if first is not None and self.bodies[n].key[0] < self.bodies[first].key[0]:
-                break
+                if not beyond and not self._surely_blocked(first):
+                    break
+                beyond += 1
+                if beyond > _AUTHOR_WINDOW:
+                    break
             if self._held_by(n, stop=True):
                 continue
             free = self._way_out((n,))
@@ -315,16 +330,23 @@ class _Dismantler:
         return Placement(first, self._best_way(first), "path")
 
     def _best_way(self, n: int) -> str:
-        """Direction la moins encombrée."""
+        """Direction la moins encombrée, d'abord par des pièces de forme exacte."""
         return min(DIRECTIONS, key=lambda d: self._obstacles(n, d[1], d[2]))[0]
 
-    def _obstacles(self, n: int, axis: int, sign: int) -> int:
-        own = self.bodies[n].pieces
-        return sum(
-            self.owner[q] in self.remaining and self.owner[q] != n
+    def _surely_blocked(self, n: int) -> bool:
+        return all(self._obstacles(n, axis, sign)[0] for _, axis, sign in DIRECTIONS)
+
+    def _obstacles(self, n: int, axis: int, sign: int) -> tuple[int, int]:
+        """Paires qui se gênent : entre formes exactes, puis en tout."""
+        hits = [
+            self.space.exact(p, q)
+            for p in self.bodies[n].pieces
+            for q in self._neighbours(p, axis)
+            if self.owner[q] in self.remaining
+            and self.owner[q] != n
             and self.space.blocks(p, q, axis, sign)
-            for p in own for q in self._neighbours(p, axis)
-        )  # fmt: skip
+        ]
+        return sum(hits), len(hits)
 
     def _held_by(self, gone: int, stop: bool = False) -> list[int]:
         """Corps qui ne tiendraient plus à rien sans ``gone`` (``stop`` : au moins un)."""

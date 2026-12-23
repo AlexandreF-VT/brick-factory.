@@ -206,3 +206,23 @@ def test_old_versions_still_load() -> None:
         old["bricks"][0].pop(added)
     old.pop("embedded")
     assert BrickModel.model_validate(old).bricks[0].transform is None
+
+
+def test_string_segments_are_one_piece(library: LDrawLibrary) -> None:
+    """LSynth dessine une ficelle maillon par maillon : une seule pièce dans la boîte."""
+    links = "\n".join(
+        f"0 MLCAD BTG String 1\n1 256 0 {n} 0 {IDENTITY} 77 - LS60.dat" for n in range(50)
+    )
+    source = _mpd(
+        (
+            "main.ldr",
+            f"1 4 0 0 0 {IDENTITY} 3001.dat\n{links}\n\n{links}\n"
+            f"{links.replace('String 1', 'String 2')}\n1 1 0 -24 0 {IDENTITY} 3001.dat",
+        ),
+        ("77 - LS60.dat", "0 !LDRAW_ORG Unofficial_Part\n" + _box(1, 1, 1)),
+    )
+    model = read_model(source, "essai", library).model
+    assert [b.flexible for b in model.bricks] == [False, True, True, False]
+    packed = pack(model.to_ldraw(library), library, library.root)
+    assert packed.text.count("77 - ls60.dat\n") + packed.text.count("77 - LS60.dat\n") >= 150
+    assert len(read_model(model.to_ldraw(library), "relu", library).model.bricks) == 4

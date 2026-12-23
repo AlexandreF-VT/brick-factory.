@@ -184,11 +184,14 @@ def connect() -> None:
         command = link.server_command()
         config = link.desktop_config_path()
         changed = link.connect_desktop(config, command)
+        tools = link.check_server(command)
     except BrickFactoryError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
     typer.echo(f"Claude Desktop : {'branché' if changed else 'déjà branché'} ({config})")
+    typer.echo(f"  Le serveur démarre bien : {tools} outils.")
     typer.echo("  Quitter complètement Claude Desktop (Cmd+Q) puis le rouvrir.")
+    typer.echo("  Dans une nouvelle conversation : « Quel est l'état de Brick Factory ? »")
     typer.echo("Claude Code :")
     typer.echo(f'  claude mcp add --scope user brick-factory -- "{command}"')
 
@@ -452,7 +455,9 @@ def model_check(
 
 @app.command("notice")
 def notice_cmd(
-    project: Annotated[str, typer.Argument(help="Projet.")],
+    project: Annotated[
+        str, typer.Argument(help="Projet, ou numéro d'un set (889), importé au besoin.")
+    ],
     version: Annotated[int | None, typer.Option(help="Version (la dernière par défaut).")] = None,
     page_format: Annotated[
         str | None,
@@ -464,12 +469,13 @@ def notice_cmd(
     restart: Annotated[
         bool, typer.Option("--restart", help="Redécouper, en oubliant les retouches.")
     ] = False,
+    show: Annotated[bool, typer.Option("--open", help="Ouvrir le PDF à la fin.")] = False,
     adjustments: Annotated[
         str | None, typer.Option("--adjust", help="Retouches (JSON).", hidden=True)
     ] = None,
     track: Annotated[bool, typer.Option("--track", help="Suivi pour Claude.", hidden=True)] = False,
 ) -> None:
-    """Produit la notice de montage d'un projet, en PDF."""
+    """Produit la notice de montage d'un projet ou d'un set, en PDF."""
     from pydantic import TypeAdapter, ValidationError
 
     from brick_factory.errors import BrickFactoryError
@@ -488,11 +494,12 @@ def notice_cmd(
 
     try:
         changes = TypeAdapter(list[Adjustment]).validate_json(adjustments or "[]")
-        target = store.version(project, version)
+        library = _ldraw_library()
+        target = notices.find_version(store, project, version, library)
         done = notices.build(
             store,
             target,
-            _ldraw_library(),
+            library,
             page_format=page_format,
             max_pieces=max_pieces,
             adjustments=changes,
@@ -518,6 +525,8 @@ def notice_cmd(
     ):
         if steps:
             typer.echo(f"  ~ {label} : étape(s) {', '.join(steps)}")
+    if show:
+        typer.launch(done.pdf)
 
 
 def _ldraw_library() -> LDrawLibrary | None:

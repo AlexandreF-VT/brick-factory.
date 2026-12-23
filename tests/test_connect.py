@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from brick_factory.errors import BrickFactoryError
-from brick_factory.mcp_server.connect import connect_desktop, server_command
+from brick_factory.mcp_server.connect import check_server, connect_desktop, server_command
 
 
 def test_command_exists() -> None:
@@ -36,3 +36,12 @@ def test_never_overwrites_invalid_file(tmp_path: Path) -> None:
     with pytest.raises(BrickFactoryError):
         connect_desktop(config, Path("/bf/mcp"))
     assert config.read_text() == "{ cassé"
+
+
+def test_server_really_starts(tmp_path: Path) -> None:
+    assert check_server(server_command()) > 10
+    broken = tmp_path / "casse"
+    broken.write_text("#!/bin/sh\necho 'module absent' >&2\nexit 1\n")
+    broken.chmod(0o755)
+    with pytest.raises(BrickFactoryError, match="module absent"):
+        check_server(broken)
