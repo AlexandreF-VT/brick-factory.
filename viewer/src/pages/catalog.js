@@ -102,10 +102,7 @@ function actions(set, update, detailed) {
       rows.push(action("Télécharger sur ce Mac", "Téléchargement…", () => download(set, update)));
     }
   } else if (notice.state === "claude") {
-    rows.push(action("Demander à Claude", "Copié, colle-le dans Claude", async () => {
-      const text = `Avec Brick Factory, cherche partout la notice du set LEGO ${set.number} (${set.name}, ${set.year}). Les recherches automatiques n'ont rien donné.`;
-      if (!(await copy(text))) throw new Error("Copie impossible.");
-    }));
+    rows.push(askClaude(`Avec Brick Factory, cherche partout la notice ${named(set)}. Les recherches automatiques n'ont rien donné.`));
   } else {
     rows.push(action("Chercher maintenant", "Recherche…", async () => update(await searchNotice(set.number))));
   }
@@ -115,12 +112,21 @@ function actions(set, update, detailed) {
 const facts = (set) =>
   [label(set), set.year, set.parts ? plural(set.parts, "pièce") : null].filter(Boolean).join(", ");
 
+const askClaude = (text) =>
+  action("Demander à Claude", "Copié, colle-le dans Claude", async () => {
+    if (!(await copy(text))) throw new Error("Copie impossible.");
+  });
+
+const named = (set) => `du set LEGO ${set.number} (${set.name}, ${set.year})`;
+
 function photo(set, size) {
-  const missing = () => el("span", { class: "missing" }, "Pas de photo disponible");
-  if (!set.picture) return missing();
+  const small = size === "small";
+  const missing = () =>
+    el("div", { class: "missing" }, el("p", {}, "Pas de photo disponible"),
+      small ? null : askClaude(`Avec Brick Factory, cherche sur le web une photo fidèle ${named(set)} et ajoute-la avec set_library.`));
   return el("img", {
-    loading: size === "small" ? "lazy" : "eager",
-    alt: size === "small" ? "" : `Photo du set ${set.name}`,
+    loading: small ? "lazy" : "eager",
+    alt: small ? "" : `Photo du set ${set.name}`,
     src: setPicture(set.number, size),
     onerror: ({ target }) => target.replaceWith(missing()),
   });
@@ -261,7 +267,7 @@ function build(overview) {
       shelf,
       el("button", { type: "button", class: "more", hidden: true, onclick: () => load(true) }, "Afficher plus de sets"),
       el("p", { class: "row note search-state" }),
-      el("p", { class: "note" }, "Photos et fiches : Rebrickable. Usage personnel.")),
+      el("p", { class: "note" }, "Photos et fiches : Rebrickable. Photos manquantes : BrickLink et Brickset. Usage personnel.")),
     viewer,
   );
   drawSearch(overview);

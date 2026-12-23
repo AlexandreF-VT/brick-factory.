@@ -27,7 +27,8 @@ if TYPE_CHECKING:
     from rebrickable import RebrickableSession
     from rebrickable.config import Config
 
-_SET_NUMBER = re.compile(r"[\w.]+(-\d+)?")
+#: Le numéro lui-même peut contenir un tiret : M20-2552-10.
+_SET_NUMBER = re.compile(r"[\w.]+(?:-[\w.]+)*?(-\d+)?")
 #: Deux teintes plus éloignées que cela (sur 441) ne sont pas la même couleur.
 _SAME_COLOR = 110.0
 
@@ -61,6 +62,11 @@ def set_number(query: str) -> str:
     if match is None:
         raise BrickFactoryError(f"numéro de set invalide : {query} (attendu : 889-1 ou 889)")
     return text if match[1] else f"{text}-1"
+
+
+def box_number(number: str) -> str:
+    """Numéro écrit sur la boîte : ``889-1`` donne ``889``."""
+    return re.sub(r"-\d+$", "", number)
 
 
 def _run[T](work: Callable[[], Awaitable[T]]) -> T:

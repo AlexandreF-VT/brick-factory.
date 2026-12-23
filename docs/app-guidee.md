@@ -45,6 +45,10 @@ premier passage prend une dizaine d'heures en tout, en plusieurs fois s'il le fa
 en pause d'un clic. Un site en panne ne compte pas comme une notice absente. Le catalogue est
 retéléchargé chaque semaine. Même chose dans le Terminal : `uv run bf set links`.
 
+Environ 1 050 fiches n'ont pas de photo chez Rebrickable. L'app la cherche alors chez BrickLink
+puis Brickset, sous le numéro exact du set (environ 600 trouvées). Pour les autres, ouvrir la fiche et
+cliquer sur « Demander à Claude » : il cherche sur le web et ajoute la photo.
+
 Claude voit les sets qui restent avec `set_library`, cherche sur le web, puis range le PDF ou
 garde le lien de la page.
 

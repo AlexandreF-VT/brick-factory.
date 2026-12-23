@@ -27,7 +27,7 @@ from pydantic import BaseModel, Field
 from brick_factory.config import REPO_ROOT, Settings
 from brick_factory.errors import BrickFactoryError, NotFoundError
 from brick_factory.jobs import is_alive, places
-from brick_factory.sources.rebrickable_catalog import set_number
+from brick_factory.sources.rebrickable_catalog import box_number, set_number
 
 LEGO_PAGE = "https://www.lego.com/en-us/service/building-instructions/{number}"
 ARCHIVE = "https://archive.org"
@@ -254,7 +254,7 @@ def _as_pdf(images: Sequence[bytes]) -> bytes | None:
 
 
 def _from_lego(client: httpx.Client, number: str) -> Manual | None:
-    short = number.partition("-")[0]
+    short = box_number(number)
     page = LEGO_PAGE.format(number=short)
     with client.stream("GET", page) as response:
         if response.status_code == 404:
@@ -276,7 +276,7 @@ def _from_lego(client: httpx.Client, number: str) -> Manual | None:
 
 
 def _from_archive(client: httpx.Client, number: str) -> Manual | None:
-    short = number.partition("-")[0]
+    short = box_number(number)
     response = client.get(
         f"{ARCHIVE}/advancedsearch.php",
         params={

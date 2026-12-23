@@ -29,7 +29,7 @@ from brick_factory.config import Settings
 from brick_factory.errors import BrickFactoryError
 from brick_factory.jobs import is_locked, last_line, launch
 from brick_factory.sources import manuals
-from brick_factory.sources.rebrickable_catalog import Catalog, SetInfo
+from brick_factory.sources.rebrickable_catalog import Catalog, SetInfo, box_number
 
 PATIENCE = timedelta(days=3)
 LONG_PATIENCE = timedelta(days=30)
@@ -80,11 +80,6 @@ class Link:
     title: str = ""
     attempts: int = 0
     next_at: str = ""
-
-
-def short(number: str) -> str:
-    """``889-1`` → ``889`` : les sites rangent les notices sous le numéro de la boîte."""
-    return number.partition("-")[0]
 
 
 def is_built(info: SetInfo) -> bool:
@@ -157,7 +152,7 @@ def record(settings: Settings, number: str, page: str, source: str = "") -> Link
     if url.scheme not in ("http", "https") or not url.host:
         raise BrickFactoryError(f"adresse de page invalide : {page}")
     link = Link(source or url.host, page)
-    _put(settings, [(short(number), link)])
+    _put(settings, [(box_number(number), link)])
     return link
 
 
@@ -183,7 +178,7 @@ def read_archive(settings: Settings, sets: Sequence[SetInfo]) -> int:
         raise ValueError("liste vide")
     names: dict[str, set[str]] = {}
     for info in sets:
-        names.setdefault(short(info.number), set()).update(words(info.name))
+        names.setdefault(box_number(info.number), set()).update(words(info.name))
     known = links(settings)
     found: dict[str, Link] = {}
     for item in items:
@@ -252,14 +247,14 @@ def _look(settings: Settings, number: str) -> Link:
 
 
 def _found(settings: Settings, number: str, link: Link) -> Link:
-    _put(settings, [(short(number), link)])
+    _put(settings, [(box_number(number), link)])
     return link
 
 
 def _missing(settings: Settings, number: str, attempts: int) -> Link:
     delay = PATIENCE if attempts < 2 else LONG_PATIENCE
     link = Link(attempts=attempts, next_at=_iso(_now() + delay))
-    _put(settings, [(short(number), link)])
+    _put(settings, [(box_number(number), link)])
     return link
 
 
@@ -267,18 +262,18 @@ def _missing(settings: Settings, number: str, attempts: int) -> Link:
 
 
 def _on_lego(info: SetInfo) -> bool:
-    return info.year >= LEGO_SINCE and short(info.number).isdigit()
+    return info.year >= LEGO_SINCE and box_number(info.number).isdigit()
 
 
 def queue(settings: Settings, sets: Sequence[SetInfo]) -> list[tuple[SetInfo, bool]]:
     """Sets à chercher maintenant : (set, pousser). Les jamais cherchés d'abord."""
     known, now = links(settings), _iso(_now())
     # Une notice déjà sur le Mac ne se cherche plus.
-    here = {short(number) for number in downloaded(settings)}
+    here = {box_number(number) for number in downloaded(settings)}
     first: dict[str, tuple[SetInfo, bool]] = {}
     again: dict[str, tuple[SetInfo, bool]] = {}
     for info in sets:
-        key = short(info.number)
+        key = box_number(info.number)
         link = known.get(key)
         if key in here or key in first or key in again:
             continue
@@ -314,7 +309,7 @@ def sweep(
     # Sets que LEGO n'a pas : la liste d'Internet Archive suffit au premier passage.
     until = _iso(_now() + PATIENCE)
     offline = [info.number for info, deep in todo if not deep and not _on_lego(info)]
-    _put(settings, ((short(n), Link(attempts=1, next_at=until)) for n in offline))
+    _put(settings, ((box_number(n), Link(attempts=1, next_at=until)) for n in offline))
     todo = [(info, deep) for info, deep in todo if deep or _on_lego(info)][:limit]
     failures = done = 0
     for rank, (info, deep) in enumerate(todo):

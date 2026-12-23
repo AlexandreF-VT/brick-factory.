@@ -550,10 +550,11 @@ def set_links(
         int | None, typer.Option(help="S'arrêter après ce nombre de sets.", min=1)
     ] = None,
 ) -> None:
-    """Cherche un lien vers la notice de chaque set du catalogue (long, reprend où il en est)."""
+    """Cherche les photos et les notices qui manquent au catalogue (long, reprend seul)."""
     from datetime import UTC, datetime
 
     from brick_factory.errors import BrickFactoryError
+    from brick_factory.guide import catalog as shelves
     from brick_factory.sources import notice_links
     from brick_factory.sources.rebrickable_catalog import Catalog, refresh
 
@@ -563,6 +564,7 @@ def set_links(
         if datetime.now(UTC) - catalog.snapshot()[1] > notice_links.INDEX_AGE:
             typer.echo("Mise à jour du catalogue des sets")
             refresh()  # en échec, l'ancien catalogue reste en service
+        shelves.find_photos(settings, typer.echo)
         notice_links.sweep(settings, catalog, limit=limit, say=typer.echo)
     except BrickFactoryError as error:
         typer.echo(str(error), err=True)
