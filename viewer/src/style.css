@@ -47,6 +47,7 @@ ul {
   list-style: none;
 }
 button,
+input[type="password"],
 select {
   font: inherit;
   color: inherit;
@@ -263,25 +264,52 @@ a {
   border-radius: 3px;
   border: 1px solid color-mix(in srgb, var(--ink) 30%, transparent);
 }
-#panel #approval {
+#panel #approval,
+#panel #print-approval {
   position: sticky;
   bottom: 0;
   background: var(--surface);
   border-top: 1px solid var(--line);
   border-bottom: 0;
 }
-#approval[data-status="valid"] #approval-status {
+#approval[data-status="valid"] #approval-status,
+#print-approval[data-status="valid"] #print-status {
   color: var(--ok);
 }
-#approval-error {
+#approval-error,
+#print-error,
+#print-approval[data-status="forged"] #print-status {
   color: var(--alert);
 }
-#approve {
+#approve,
+#print-approve {
   padding: 0.65rem 1rem;
   font-weight: 600;
   color: var(--on-action);
   background: var(--action);
   border-color: transparent;
+}
+
+#print-form,
+#plate-detail {
+  display: grid;
+  gap: 0.5rem;
+}
+#print-form label {
+  display: grid;
+  gap: 0.25rem;
+}
+.notes {
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+.notes:empty,
+#print-note:empty {
+  display: none;
+}
+#printer {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 760px) {

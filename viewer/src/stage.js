@@ -8,6 +8,8 @@ const LDU = 0.4; // mm
 const STUD = 8; // mm
 const CLICK_TOLERANCE = 5; // px : au-delà, c'est une rotation de la vue
 
+const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
+
 export class Stage {
   constructor(container, onSelect) {
     this.container = container;
@@ -104,7 +106,57 @@ export class Stage {
     this.recenter();
   }
 
+  // Plateau d'impression : les maillages du fichier à imprimer, à leur place.
+  showPlate({ kinds, places }, color, [width, depth]) {
+    this.closePlate();
+    this.select(null);
+    const group = new THREE.Group();
+    const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.55, flatShading: true });
+    const edge = new THREE.LineBasicMaterial({
+      color: new THREE.Color(color).getHSL({}).l < 0.25 ? 0xaab2b8 : 0x20262a,
+    });
+    const shapes = kinds.map(({ vertices, faces }) => {
+      const shape = new THREE.BufferGeometry();
+      shape.setAttribute("position", new THREE.BufferAttribute(new Float32Array(bytes(vertices)), 3));
+      shape.setIndex(new THREE.BufferAttribute(new Uint32Array(bytes(faces)), 1));
+      shape.computeVertexNormals();
+      return { shape, edges: new THREE.EdgesGeometry(shape, 35) };
+    });
+    for (const [kind, x, y] of places) {
+      const piece = new THREE.Group();
+      piece.add(new THREE.Mesh(shapes[kind].shape, paint));
+      piece.add(new THREE.LineSegments(shapes[kind].edges, edge));
+      piece.position.set(x, y, 0);
+      group.add(piece);
+    }
+    const bed = new THREE.Mesh(
+      new THREE.BoxGeometry(width, depth, 2),
+      new THREE.MeshStandardMaterial({ color: this.dark.matches ? 0x4a4f54 : 0xb9bfc4 }),
+    );
+    bed.position.set(width / 2, depth / 2, -1.05);
+    group.add(bed);
+    // Imprimante : Z vers le haut, Y vers le fond. Ici : Y vers le haut, le fond vers −Z.
+    group.rotation.x = -Math.PI / 2;
+    this.plate = group;
+    this.scene.add(group);
+    if (this.model) this.model.visible = this.grid.visible = false;
+    this.recenter();
+  }
+
+  closePlate() {
+    if (!this.plate) return;
+    this.scene.remove(this.plate);
+    this.plate.traverse((object) => {
+      object.geometry?.dispose();
+      object.material?.dispose();
+    });
+    this.plate = null;
+    if (this.model) this.model.visible = this.grid.visible = true;
+    this.recenter();
+  }
+
   clear() {
+    this.closePlate();
     this.booklet = null;
     this.unmark();
     this.select(null);
@@ -139,17 +191,21 @@ export class Stage {
   }
 
   recenter() {
-    if (!this.model) return;
-    this.model.updateMatrixWorld(true);
+    if (!this.model && !this.plate) return;
     const box = new THREE.Box3();
-    for (const { object } of this.pieces) if (object.visible) box.expandByObject(object);
+    if (this.plate) {
+      box.setFromObject(this.plate);
+    } else {
+      this.model.updateMatrixWorld(true);
+      for (const { object } of this.pieces) if (object.visible) box.expandByObject(object);
+    }
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     const vertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const half = Math.min(vertical, Math.atan(Math.tan(vertical) * this.camera.aspect));
     const distance = (sphere.radius * 1.15) / Math.sin(half);
     const direction = this.booklet
       ? new THREE.Vector3(...this.booklet.look).negate()
-      : new THREE.Vector3(-0.5, this.flat ? 1.6 : 0.6, 0.85).normalize();
+      : new THREE.Vector3(-0.5, this.flat || this.plate ? 1.6 : 0.6, 0.85).normalize();
     this.camera.position.copy(sphere.center).addScaledVector(direction, distance);
     this.camera.near = distance / 100;
     this.camera.far = distance * 20;
@@ -276,6 +332,7 @@ export class Stage {
   }
 
   pieceAt(raycaster) {
+    if (this.plate) return null;
     let best = null;
     for (const piece of this.pieces) {
       if (!piece.object.visible) continue;

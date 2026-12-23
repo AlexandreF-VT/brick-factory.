@@ -303,9 +303,11 @@ wheels = [
 
 [[package]]
 name = "brick-factory"
-version = "0.5.3"
+version = "0.6.0"
 source = { editable = "." }
 dependencies = [
+    { name = "cryptography", version = "48.0.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine == 'x86_64' and sys_platform == 'darwin'" },
+    { name = "cryptography", version = "51.0.1", source = { registry = "https://pypi.org/simple" }, marker = "platform_machine != 'x86_64' or sys_platform != 'darwin'" },
     { name = "fastapi" },
     { name = "httpx" },
     { name = "mcp" },
@@ -360,6 +362,7 @@ dev = [
 requires-dist = [
     { name = "brick-factory", extras = ["cad", "ldraw"], marker = "extra == 'all'" },
     { name = "cadquery", marker = "extra == 'cad'", specifier = ">=2.8" },
+    { name = "cryptography", specifier = ">=44" },
     { name = "fastapi", specifier = ">=0.115" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "lxml", marker = "extra == 'cad'", specifier = ">=5.3" },

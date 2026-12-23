@@ -1,5 +1,19 @@
 import "./style.css";
-import { approve, followView, listProjects, loadCheck, loadInstructions, loadModel, revoke } from "./api.js";
+import {
+  approve,
+  approvePlate,
+  createCode,
+  followView,
+  listProjects,
+  loadCheck,
+  loadInstructions,
+  loadModel,
+  loadPlate,
+  loadPlates,
+  loadPrinter,
+  revoke,
+  revokePlate,
+} from "./api.js";
 import { Stage } from "./stage.js";
 
 const $ = (id) => document.getElementById(id);
@@ -11,6 +25,9 @@ let current = null; // modèle affiché, tel que renvoyé par l'API
 let request = 0; // seule la dernière demande d'affichage compte
 let expiry = 0;
 let booklet = { steps: [] }; // notice de la version affichée
+let tray = { plates: [] }; // plateaux d'impression de la version affichée
+let plate = null; // plateau à l'écran, ou null
+let watching = 0;
 let page = null; // étape de la notice à l'écran, ou null hors de la notice
 
 const stage = createStage();
@@ -29,8 +46,8 @@ function showMessage(text) {
   $("message").hidden = !text;
 }
 
-function plural(count, word) {
-  return `${number.format(count)} ${word}${count > 1 ? "s" : ""}`;
+function plural(count, word, many = `${word}s`) {
+  return `${number.format(count)} ${count > 1 ? many : word}`;
 }
 
 async function display(view) {
@@ -48,6 +65,7 @@ async function display(view) {
     showPanel(model);
     showCheck(model, view.mode === "defects");
     showBooklet(model, view.mode === "instructions" ? (view.step ?? "") : null);
+    showPlates(model, view.mode === "plates" ? view.plate : null);
   } catch (error) {
     if (mine !== request) return;
     // Rien d'affiché : on ne laisse pas valider un modèle que l'écran ne montre pas.
@@ -149,10 +167,211 @@ function closeBooklet() {
 
 function showMode() {
   const reading = page !== null;
-  $("explode-field").hidden = reading;
-  $("step-field").hidden = reading || !current || current.steps < 2;
+  $("explode-field").hidden = reading || plate !== null;
+  $("step-field").hidden = reading || plate !== null || !current || current.steps < 2;
   $("booklet-moves").hidden = $("booklet-step").hidden = !reading;
   $("booklet-open").textContent = reading ? "Fermer la notice" : "Feuilleter en 3D";
+}
+
+// Plateaux d'impression : une couleur chacun, validés un par un avec le code d'Alexandre.
+async function showPlates(model, wanted) {
+  tray = { plates: [] };
+  plate = null;
+  clearInterval(watching);
+  $("plates").hidden = $("print-approval").hidden = true;
+  $("bom-title").textContent = "Liste de pièces";
+  if (model.project === undefined) return;
+  let found;
+  try {
+    found = await loadPlates(model);
+  } catch (error) {
+    if (model !== current) return;
+    $("plates").hidden = false;
+    $("plates-open").hidden = true;
+    $("plates-summary").textContent = `Plateaux illisibles : ${error.message}`;
+    return;
+  }
+  if (model !== current || !found.plates.length) return;
+  tray = found;
+  $("plates").hidden = $("plates-open").hidden = false;
+  const seconds = found.plates.reduce((sum, p) => sum + (p.seconds ?? 0), 0);
+  const cut = found.plates.filter((p) => p.seconds !== null).length;
+  const grams = found.plates.reduce((sum, p) => sum + p.grams, 0);
+  $("plates-summary").textContent =
+    `${plural(found.plates.length, "plateau", "plateaux")}, ` +
+    `${number.format(Math.round(grams))} g d'ABS` +
+    (cut === found.plates.length ? `, ${duration(seconds)} d'impression.` : `, ${cut} découpés.`);
+  $("plates-notes").replaceChildren(
+    ...found.warnings.map((text) => item(sentence(text))),
+    ...found.skipped.map((s) => item(`Non imprimable : ${s.count}× ${s.name}, ${s.color} (${s.reason})`)),
+  );
+  $("plate").replaceChildren(
+    ...found.plates.map((p) => new Option(`${p.number}, ${p.color}`, p.number)),
+  );
+  showPlateMode();
+  if (wanted !== null) openPlate(wanted ?? 1);
+}
+
+async function openPlate(rank) {
+  const model = current;
+  const next = tray.plates.find((p) => p.number === Number(rank));
+  if (!next) return;
+  if (page !== null) closeBooklet();
+  plate = next;
+  $("code").value = $("code-again").value = "";
+  showPlateMode();
+  try {
+    const shape = await loadPlate(model, next.number);
+    if (model !== current || plate !== next) return;
+    stage.showPlate(shape, next.color_value, tray.bed);
+    next.shown = true;
+    showMessage("");
+  } catch (error) {
+    if (model !== current || plate !== next) return;
+    stage.closePlate();
+    showMessage(`Plateau impossible à afficher : ${error.message}`);
+  }
+  showPrintApproval();
+}
+
+function closePlate() {
+  plate = null;
+  stage.closePlate();
+  showMessage("");
+  showPlateMode();
+}
+
+function showPlateMode() {
+  const open = plate !== null;
+  $("plates-open").textContent = open ? "Revenir au modèle" : "Voir les plateaux";
+  $("plate-field").hidden = $("plate-detail").hidden = !open;
+  $("print-approval").hidden = !open;
+  $("approval").hidden = open || current.project === undefined;
+  $("selection").hidden = $("booklet").hidden = open;
+  if (!open) $("booklet").hidden = !booklet.steps.length;
+  $("check").hidden = open || current.project === undefined;
+  $("bom-title").textContent = open ? "Pièces du plateau" : "Liste de pièces";
+  $("bom").replaceChildren(
+    ...(open
+      ? plate.parts.map((p) => bomRow({ ...p, color: plate.color, color_value: plate.color_value }))
+      : current.bom.map(bomRow)),
+  );
+  showMode();
+  clearInterval(watching);
+  $("printer").hidden = !open;
+  if (!open) return;
+  $("plate").value = plate.number;
+  showPlateFacts();
+  $("plate-warnings").replaceChildren(
+    ...[...plate.warnings, plate.error].filter(Boolean).map((text) => item(sentence(text))),
+  );
+  showPrintApproval();
+  watchPrinter();
+  watching = setInterval(watchPrinter, 3000);
+}
+
+function showPlateFacts() {
+  const facts = [
+    plural(plate.pieces, "pièce") + (plate.spares ? `, dont ${plate.spares} de rechange` : ""),
+    `couche de ${number.format(tray.layer_height)} mm`,
+    plate.supports ? "avec supports" : "sans supports",
+    `${number.format(plate.grams)} g`,
+    plate.seconds === null ? "durée inconnue : pas encore découpé" : duration(plate.seconds),
+  ];
+  if (plate.done) facts.push(`déjà imprimé ${plate.done} fois`);
+  $("plate-facts").textContent = `${facts.join(" · ")}.`;
+}
+
+async function watchPrinter() {
+  const shown = plate;
+  let text;
+  try {
+    const p = await loadPrinter();
+    const name = p.adapter === "simulated" ? "Imprimante simulée" : "Imprimante";
+    const progress = percent.format(p.progress);
+    text = {
+      idle: `${name} : libre.`,
+      preparing: `${name} : chauffe, buse à ${number.format(p.nozzle_temp_c)} °C.`,
+      printing: `${name} : ${progress}, reste ${duration(p.remaining_s)}.`,
+      paused: `${name} : en pause à ${progress}.`,
+      finished: `${name} : terminé, plateau à vider.`,
+      error: `${name} : ${p.errors.join(", ")}.`,
+      offline: `${name} : injoignable.`,
+    }[p.state];
+    // Une validation utilisée ou une impression finie se voit sans recharger la page.
+    if (p.state !== watchPrinter.last && shown) {
+      watchPrinter.last = p.state;
+      const fresh = await loadPlates(current);
+      if (shown !== plate) return;
+      for (const known of tray.plates) {
+        const same = fresh.plates.find((f) => f.number === known.number);
+        if (!same || same.sha256 !== known.sha256) continue;
+        known.approval = same.approval;
+        known.done = same.done;
+      }
+      showPlateFacts();
+      showPrintApproval();
+    }
+  } catch {
+    text = "État de l'imprimante inconnu.";
+  }
+  if (shown === plate) $("printer").textContent = text;
+}
+
+function showPrintApproval(error = "") {
+  if (!plate) return;
+  const { status, approved_at, expires_at } = plate.approval;
+  const first = !tray.code_created_at;
+  $("print-approval").dataset.status = status;
+  $("print-status").textContent = {
+    none: "Impression pas encore validée.",
+    valid: `Impression validée le ${format(approved_at)}, une seule fois, jusqu'au ${format(expires_at)}.`,
+    used: "Validation déjà utilisée. Valide encore pour réimprimer.",
+    expired: `La validation a expiré le ${format(expires_at)}.`,
+    revoked: "Validation retirée.",
+    modified: "Le plateau a changé depuis la validation.",
+    forged: "Attention : cette validation n'a pas été faite avec ton code. Elle est refusée.",
+  }[status];
+  // On ne valide que ce que l'écran montre, et qui a été découpé.
+  const ready = plate.sha256 !== null && plate.shown === true;
+  $("print-form").hidden = status === "valid" || !ready;
+  $("code-intro").hidden = $("code-again-field").hidden = !first;
+  $("code-again").required = first;
+  $("code-label").textContent = first ? "Nouveau code" : "Ton code";
+  $("print-approve").textContent = `Valider l'impression du plateau ${plate.number}`;
+  $("print-revoke").hidden = status !== "valid";
+  $("print-error").textContent = error;
+  $("print-error").hidden = !error;
+  $("print-note").textContent = first
+    ? ""
+    : `Code choisi le ${format(tray.code_created_at)}. Si cette date t'étonne, ne valide pas.`;
+  if (tray.printer === "simulated") {
+    $("print-note").textContent += " Imprimante simulée : rien ne sera réellement imprimé.";
+  }
+}
+
+async function changePrint(action) {
+  const [model, target] = [current, plate];
+  const buttons = [$("print-approve"), $("print-revoke")];
+  for (const button of buttons) button.disabled = true;
+  let error = "";
+  try {
+    target.approval = await action(model, target);
+  } catch (failure) {
+    error = failure.message;
+  }
+  for (const button of buttons) button.disabled = false;
+  $("code").value = $("code-again").value = "";
+  if (target === plate) showPrintApproval(error);
+}
+
+const sentence = (text) => text[0].toUpperCase() + text.slice(1);
+
+function duration(seconds) {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  const [days, hours] = [Math.floor(minutes / 1440), Math.floor((minutes % 1440) / 60)];
+  if (days) return `${days}\u00a0j ${hours}\u00a0h`;
+  return hours ? `${hours}\u00a0h\u00a0${String(minutes % 60).padStart(2, "0")}` : `${minutes}\u00a0min`;
 }
 
 // Contrôle du montage : demandé après l'affichage, car il peut prendre quelques secondes.
@@ -208,6 +427,7 @@ function problemRow(problem) {
 
 function focusPieces(numbers) {
   const some = Boolean(numbers?.length);
+  if (some && plate !== null) closePlate();
   if (some && page !== null) closeBooklet(); // ces pièces peuvent être posées plus tard
   stage.focus(some ? new Set(numbers.map((n) => n - 1)) : null);
   $("show-all").hidden = !some;
@@ -359,6 +579,23 @@ document.addEventListener("keydown", (event) => {
   const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
   if (move) turnTo(page + move);
 });
+$("plates-open").addEventListener("click", () => (plate === null ? openPlate(1) : closePlate()));
+$("plate").addEventListener("change", ({ target }) => openPlate(target.value));
+$("print-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const [code, again] = [$("code").value, $("code-again").value];
+  if (!tray.code_created_at && code !== again) {
+    showPrintApproval("Les deux codes sont différents.");
+    return;
+  }
+  changePrint(async (model, target) => {
+    if (!tray.code_created_at) {
+      tray.code_created_at = (await createCode(code)).code_created_at;
+    }
+    return approvePlate(model, target, code);
+  });
+});
+$("print-revoke").addEventListener("click", () => changePrint(revokePlate));
 $("show-all").addEventListener("click", () => focusPieces(null));
 $("recenter").addEventListener("click", () => stage.recenter());
 $("approve").addEventListener("click", () => change(approve));

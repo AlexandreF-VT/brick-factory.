@@ -29,6 +29,8 @@ part_app = typer.Typer(help="Pièces paramétriques : catalogue, génération, v
 calibration_app = typer.Typer(help="Calibration : éprouvettes M1 à M3.")
 set_app = typer.Typer(help="Sets LEGO existants : recherche et import (usage personnel).")
 model_app = typer.Typer(help="Modèles : décomposer une forme 3D en briques, contrôler.")
+printer_app = typer.Typer(help="Imprimante : état, envoi d'un plateau validé, arrêt.")
+app.add_typer(printer_app, name="printer")
 app.add_typer(set_app, name="set")
 app.add_typer(model_app, name="model")
 app.add_typer(setup_app, name="setup")
@@ -595,6 +597,140 @@ def notice_cmd(
             typer.echo(f"  ~ {label} : étape(s) {', '.join(steps)}")
     if show:
         typer.launch(done.pdf)
+
+
+@app.command("plates")
+def plates_cmd(
+    project: Annotated[
+        str, typer.Argument(help="Projet, ou numéro d'un set (889), importé au besoin.")
+    ],
+    version: Annotated[int | None, typer.Option(help="Version (la dernière par défaut).")] = None,
+    layer: Annotated[
+        float, typer.Option(help="Hauteur de couche en mm : 0.08, 0.12, 0.16 ou 0.20.")
+    ] = 0.12,
+    max_pieces: Annotated[
+        int | None, typer.Option(help="Pièces par plateau, au plus.", min=1)
+    ] = None,
+    spares: Annotated[bool, typer.Option(help="Ajouter 5 % de petites pièces.")] = True,
+    no_slice: Annotated[
+        bool, typer.Option("--no-slice", help="Préparer les plateaux sans les découper.")
+    ] = False,
+    keep: Annotated[
+        bool, typer.Option("--keep", help="Garder les plateaux déjà préparés, découper le reste.")
+    ] = False,
+    plate: Annotated[
+        list[int] | None, typer.Option(help="Découper seulement ce plateau (répétable).")
+    ] = None,
+    options: Annotated[str | None, typer.Option(help="Options (JSON).", hidden=True)] = None,
+    track: Annotated[bool, typer.Option("--track", help="Suivi pour Claude.", hidden=True)] = False,
+) -> None:
+    """Range les pièces sur des plateaux, une couleur par plateau, et les découpe.
+
+    N'imprime rien : un plateau se valide dans la visionneuse.
+    """
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.fabrication import build as fabrication
+    from brick_factory.fabrication.planning import Options
+    from brick_factory.instructions.build import find_version
+    from brick_factory.project.store import Store
+
+    store = Store(get_settings())
+    target = None
+
+    def progress(stage: str, done: int, total: int) -> None:
+        if track and target is not None:
+            fabrication.track(store, target, pid=os.getpid(), stage=stage, done=done, total=total)
+        elif not track:
+            typer.echo(f"  {stage} {done}/{total}")
+
+    try:
+        library = _ldraw_library()
+        target = find_version(store, project, version, library)
+        if not keep:
+            wanted = (
+                Options.model_validate_json(options)
+                if options
+                else Options(layer_height=layer, max_pieces=max_pieces, spares=spares)
+            )
+            plan = fabrication.make(store, target, library, wanted, progress)
+        if not no_slice:
+            plan = fabrication.slice_all(store, target, plate, progress)
+        elif keep:
+            plan = fabrication.require(store, target)
+    except (BrickFactoryError, ValueError) as error:
+        if track and target is not None:
+            fabrication.track(store, target, error=str(error))
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    if track:
+        fabrication.track(store, target, finished=True)
+        return
+    typer.echo(f"{len(plan.plates)} plateaux → {fabrication.folder(store, target)}")
+    for p in plan.plates:
+        cut = (
+            f"{fabrication.duration(p.sliced.seconds)}, {p.sliced.grams:.0f} g"
+            if p.sliced
+            else p.error or "pas découpé"
+        )
+        typer.echo(f"  {p.number:>3}. {p.color_name:<22} {len(p.items):>4} pièces  {cut}")
+    for lost in plan.skipped:
+        typer.echo(f"  ! {lost.count}× {lost.part} {lost.name}, {lost.color} : {lost.reason}")
+    for warning in plan.warnings:
+        typer.echo(f"  ~ {warning}")
+    if any(p.error for p in plan.plates):
+        raise typer.Exit(1)
+
+
+@printer_app.command("status")
+def printer_status() -> None:
+    """État de l'imprimante."""
+    from brick_factory.project.prints import PrintDesk
+    from brick_factory.project.store import Store
+
+    status = PrintDesk(Store(get_settings())).sync()
+    typer.echo(f"{status.adapter} : {status.state.value}, {status.progress:.0%} {status.job or ''}")
+    for error in status.errors:
+        typer.echo(f"  ! {error}")
+
+
+@printer_app.command("send")
+def printer_send(
+    project: Annotated[str, typer.Argument(help="Projet.")],
+    plate: Annotated[int, typer.Argument(help="Numéro du plateau.")],
+    version: Annotated[int | None, typer.Option(help="Version (la dernière par défaut).")] = None,
+    bed_is_clear: Annotated[
+        bool, typer.Option("--bed-is-clear", help="Le plateau de l'imprimante est vide.")
+    ] = False,
+) -> None:
+    """Imprime un plateau déjà validé dans la visionneuse."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.fabrication import build as fabrication
+    from brick_factory.project.prints import PrintDesk
+    from brick_factory.project.store import Store
+
+    store = Store(get_settings())
+    try:
+        plan = fabrication.require(store, store.version(project, version))
+        sent = PrintDesk(store).send(plan, plate, bed_is_clear)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    typer.echo(f"{sent['job']} : impression lancée ({sent['printer']})")
+
+
+@printer_app.command("stop")
+def printer_stop() -> None:
+    """Arrête l'impression en cours."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.project.prints import PrintDesk
+    from brick_factory.project.store import Store
+
+    try:
+        PrintDesk(Store(get_settings())).stop()
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    typer.echo("impression arrêtée")
 
 
 def _ldraw_library() -> LDrawLibrary | None:

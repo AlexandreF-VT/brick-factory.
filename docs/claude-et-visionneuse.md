@@ -42,7 +42,7 @@ transparentes).
 - « Écarter les pièces » : vue éclatée. « Étape » : montage pas à pas.
 - **Valider la version N** : ta validation, pour ces fichiers exactement et pour
   24 h. Un fichier modifié l'annule. Elle porte sur le modèle ; lancer une
-  impression demandera une validation à part (P6).
+  impression demande une validation à part, avec ton code ([fabrication.md](fabrication.md)).
 
 Avec la bibliothèque LDraw (`bf setup ldraw`), toutes les pièces LDraw sont
 affichables. Sans elle, les 106 pièces du catalogue sont dessinées depuis nos

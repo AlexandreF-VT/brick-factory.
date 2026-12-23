@@ -21,7 +21,7 @@ Git, pour un usage strictement personnel.
 
 ## Inventaire
 
-État au 22/12/2026. « Installé » = présent dans `pyproject.toml` / `uv.lock`
+État au 23/12/2026. « Installé » = présent dans `pyproject.toml` / `uv.lock`
 ou dans `scripts/setup_mac.sh`.
 
 | Projet | Licence | Reprise | Phase | État |
@@ -29,6 +29,7 @@ ou dans `scripts/setup_mac.sh`.
 | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (`mcp` 2.x) | MIT | Tel quel | P2 | installé |
 | [FastAPI](https://github.com/fastapi/fastapi), [Uvicorn](https://github.com/encode/uvicorn) | MIT / BSD-3 | Tel quel | P2 | installé |
 | [Typer](https://github.com/fastapi/typer), [Pydantic](https://github.com/pydantic/pydantic), [platformdirs](https://github.com/tox-dev/platformdirs) | MIT | Tel quel | P0 | installé |
+| [cryptography](https://github.com/pyca/cryptography) | Apache-2.0 / BSD-3 | Tel quel (signature des validations d'impression) | P6 | installé |
 | [CadQuery](https://github.com/CadQuery/cadquery) | Apache-2.0 | Tel quel | P1 | installé (extra `cad`) |
 | [trimesh](https://github.com/mikedh/trimesh) | MIT | Tel quel | P1/P4 | installé (extra `cad`) |
 | [manifold3d](https://github.com/elalish/manifold) | Apache-2.0 | Tel quel | P1/P4 | installé (extra `cad`) |
@@ -45,7 +46,7 @@ ou dans `scripts/setup_mac.sh`.
 | Modèles de sets de l'[OMR LDraw](https://library.ldraw.org/omr/sets) | CCAL 2.0 / CC BY (selon le fichier) | Tel quel (téléchargés un par un, hors Git, auteur cité dans le projet) | P3 | `bf set import` |
 | Notices d'origine du [site LEGO](https://www.lego.com/service/building-instructions) et d'[Internet Archive](https://archive.org/details/lego-set-instructions) | Droits réservés aux auteurs | Tel quel (téléchargées à la demande, hors Git, usage personnel) | P5 | `bf set manual` |
 | Catalogue [Rebrickable](https://rebrickable.com/api/) | Conditions de l'API (attribution, pas de revente) | Tel quel (téléchargé, hors Git) | P3 | `bf setup catalog` |
-| [Bambu Studio](https://github.com/bambulab/BambuStudio) (CLI) | AGPL-3.0 | Enveloppé | P6 | `setup_mac.sh` |
+| [Bambu Studio](https://github.com/bambulab/BambuStudio) (CLI) | AGPL-3.0 | Enveloppé (ses profils X2D et ABS sont lus dans l'application installée, jamais recopiés ici) | P6 | `setup_mac.sh` |
 | [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) (CLI, secours) | AGPL-3.0 | Enveloppé | P6 | optionnel |
 | [LeoCAD](https://github.com/leozide/leocad) | GPL-2.0 | Référence (peut ouvrir nos fichiers LDraw ; non appelé) | P5 | `setup_mac.sh` |
 | [LPub3D](https://github.com/trevorsandy/lpub3d) | GPL-3.0 | Référence (méta-commandes LPub écrites dans notre fichier à étapes ; non appelé) | P5 | optionnel, installation manuelle (docs) |
@@ -57,10 +58,10 @@ ou dans `scripts/setup_mac.sh`.
 | [BrickGPT](https://github.com/AvaLovelace1/BrickGPT) | MIT (hors sous-modules) | Référence (principes « défaire et refaire » et retenue d'un tenon de 0,98 N ; code écrit par nous, car le sien dépend de Gurobi et d'une petite grille) | P4 | fait (`engine/`, `checks/`) |
 | [StableLego](https://github.com/intelligent-control-lab/StableLego) | MIT | Référence (équilibre des forces, décrit dans l'article ; aucun code copié) | P4 | fait (`checks/stability.py`) |
 | [ImportLDraw](https://github.com/TobyLobster/ImportLDraw) | GPL | Non repris (servait à Blender) | P5 | — |
-| [bambulabs_api](https://github.com/BambuTools/bambulabs_api) | MIT | Adapté | P6/H1 | à venir |
+| [bambulabs_api](https://github.com/BambuTools/bambulabs_api) | MIT | Adapté | H1 | à venir |
 | bambu-printer-mcp, bambu-mcp, Kiln | variées | Référence | P2/P6 | — |
 | Bambuddy (maziggy) | libre | Référence / diagnostic | H1 | — |
-| bambulab-virtual-printer | à vérifier | À évaluer | P6 | — |
+| bambulab-virtual-printer | à vérifier | À évaluer pour le protocole réseau ; l'imprimante simulée de P6 est écrite par nous | H1 | — |
 | TRELLIS.2 (Microsoft), Space Hugging Face | service gratuit | Enveloppé | P7 | à venir |
 | Meshy, Tripo (offres gratuites) | conditions des services | Enveloppé (repli) | P7 | à venir |
 | [Tauri](https://github.com/tauri-apps/tauri) | MIT / Apache-2.0 | Tel quel | P8 | à venir |

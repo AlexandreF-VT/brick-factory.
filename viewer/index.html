@@ -67,6 +67,24 @@
           </div>
         </section>
 
+        <section id="plates" hidden>
+          <h3>Plateaux d'impression</h3>
+          <p id="plates-summary"></p>
+          <div class="row">
+            <button id="plates-open" type="button">Voir les plateaux</button>
+            <label id="plate-field" hidden>
+              Plateau
+              <select id="plate"></select>
+            </label>
+          </div>
+          <div id="plate-detail" hidden>
+            <p id="plate-facts"></p>
+            <ul id="plate-warnings" class="notes"></ul>
+          </div>
+          <p id="printer" role="status" hidden></p>
+          <ul id="plates-notes" class="notes"></ul>
+        </section>
+
         <section id="selection" aria-live="polite">
           <h3>Pièce sélectionnée</h3>
           <p id="selected">Clique sur une pièce du modèle.</p>
@@ -94,7 +112,7 @@
         </section>
 
         <section class="grow">
-          <h3>Liste de pièces</h3>
+          <h3 id="bom-title">Liste de pièces</h3>
           <ul id="bom" class="parts"></ul>
         </section>
 
@@ -104,8 +122,30 @@
           <button id="approve" type="button"></button>
           <button id="revoke" type="button">Retirer la validation</button>
           <p class="note">
-            Valide ce modèle pendant 24 h. L'impression aura sa propre validation.
+            Valide ce modèle pendant 24 h. Chaque plateau à imprimer a sa propre validation.
           </p>
+        </section>
+
+        <section id="print-approval" hidden>
+          <p id="print-status" role="status"></p>
+          <form id="print-form">
+            <p id="code-intro" class="note" hidden>
+              Choisis un code de validation, 6 caractères au moins. Il ne sera enregistré nulle
+              part : ne le donne à personne, pas même à Claude.
+            </p>
+            <label>
+              <span id="code-label">Ton code</span>
+              <input id="code" type="password" autocomplete="off" minlength="6" required />
+            </label>
+            <label id="code-again-field" hidden>
+              Le même code, encore une fois
+              <input id="code-again" type="password" autocomplete="off" minlength="6" />
+            </label>
+            <button id="print-approve" type="submit"></button>
+          </form>
+          <p id="print-error" role="alert" hidden></p>
+          <button id="print-revoke" type="button">Retirer la validation</button>
+          <p id="print-note" class="note"></p>
         </section>
       </aside>
     </main>

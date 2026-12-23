@@ -21,8 +21,8 @@ visionneuse 3D dans le navigateur pour voir et valider.
 | P2 | Serveur MCP + visionneuse + bouton Valider | terminée : projets, versions, affichage 3D, validation |
 | P3 | Sets existants (Rebrickable, LDraw OMR) | terminée : recherche, import, contrôle de l'inventaire, planche de pièces pour les sets sans modèle 3D |
 | P4 | Contrôles et moteur de décomposition | terminée : forme 3D → briques, contrôle des liaisons, collisions et stabilité, modifications ciblées |
-| **P5** | Notice de montage | **prête** : ordre de montage, sous-ensembles, PDF, étapes en 3D, retouches |
-| P6 | Fabrication, slicing, imprimante simulée | squelette de l'adaptateur prêt |
+| P5 | Notice de montage | terminée : ordre de montage, sous-ensembles, PDF, étapes en 3D, retouches |
+| **P6** | Fabrication, découpe, imprimante simulée | **prête** : plateaux d'une couleur, découpe par Bambu Studio, validation par code, impression simulée |
 | P7 | Photos → 3D (TRELLIS.2 en ligne) | à venir |
 | P8 | Finitions, app Mac (Tauri) | à venir |
 
@@ -73,6 +73,8 @@ uv run bf model generate maison --example maison   # forme 3D → briques (ou --
 uv run bf model check maison # emboîtement, collisions, stabilité
 uv run bf notice 889 --open  # notice d'un set : calculée, sinon celle d'origine
 uv run bf notice maison      # notice de montage en PDF (A4 paysage)
+uv run bf plates 889         # plateaux d'impression, une couleur chacun, découpés
+uv run bf printer status     # imprimante (simulée pour l'instant)
 uv run bf connect            # branche Claude Desktop
 uv run bf serve api          # API + visionneuse sur http://127.0.0.1:8765
 uv run bf serve mcp          # serveur MCP (lancé par Claude, pas à la main)
@@ -94,6 +96,7 @@ gardé à côté. Ensuite, demander par exemple :
 - « Importe le set 889 et montre-le-moi » (guide : [docs/sets-existants.md](docs/sets-existants.md))
 - « Transforme l'exemple maison en briques » ou « Transforme ~/Downloads/objet.stl en briques, 30 tenons de long » (guide : [docs/formes-en-briques.md](docs/formes-en-briques.md))
 - « Fais la notice de la petite maison » (guide : [docs/notice.md](docs/notice.md))
+- « Prépare les plateaux du set 889 et montre-les-moi » (guide : [docs/fabrication.md](docs/fabrication.md))
 
 ### Visionneuse
 
@@ -132,7 +135,7 @@ src/brick_factory/
   engine/         voxelisation, placement (P4)
   checks/         géométrie, assemblage, stabilité (P4)
   instructions/   ordre de montage, rendus, PDF (P5)
-  fabrication/    profils, lots de couleur, plateaux, slicing (P6)
+  fabrication/    profils, lots de couleur, plateaux, découpe (P6)
   printer/        adaptateurs : simulé, LAN X2D, Bambu Connect (P6, H1)
   calibration/    éprouvettes, mesures, profils calibrés (P1, H2)
   project/        projets, versions, validations, empreintes (P2)

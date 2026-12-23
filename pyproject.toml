@@ -1,6 +1,6 @@
 [project]
 name = "brick-factory"
-version = "0.5.3"
+version = "0.6.0"
 description = "Atelier personnel : briques compatibles LEGO imprimées en 3D (Bambu Lab X2D, ABS) et notices de montage, piloté par Claude via MCP."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -19,6 +19,7 @@ dependencies = [
     "mcp>=2.4,<3",
     "fastapi>=0.115",
     "uvicorn>=0.34",
+    "cryptography>=44",  # P6 : signature des validations d'impression
 ]
 
 [project.optional-dependencies]

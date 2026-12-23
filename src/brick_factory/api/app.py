@@ -4,7 +4,8 @@ Elle sert la page compilée (``viewer/dist``), les modèles au format LDraw, la 
 choisie par Claude (flux ``/api/events``) et reçoit les validations d'Alexandre.
 
 Sécurité : l'API n'écoute que sur le Mac, n'accepte que son propre nom d'hôte, et
-une validation exige un en-tête qu'une page d'un autre site ne peut pas envoyer.
+une validation exige un en-tête qu'une page d'un autre site ne peut pas envoyer. La
+validation d'une impression exige en plus le code d'Alexandre, qui la signe.
 """
 
 from __future__ import annotations
@@ -13,22 +14,29 @@ import asyncio
 import json
 import os
 from collections.abc import AsyncIterator
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from brick_factory import __version__, doctor
 from brick_factory.checks.report import check_version
 from brick_factory.config import Settings, get_settings
 from brick_factory.errors import ApprovalError, BrickFactoryError, NotFoundError
+from brick_factory.fabrication import build as fabrication
+from brick_factory.fabrication.planning import FabricationPlan, Plate
+from brick_factory.fabrication.plate_file import read_plate
+from brick_factory.fabrication.profiles import load_filament, load_printer
 from brick_factory.instructions import build as notices
 from brick_factory.parts.nominal import NOMINAL
+from brick_factory.project.hashing import file_sha256
 from brick_factory.project.model import Brick, BrickModel, place
+from brick_factory.project.prints import PrintDesk
 from brick_factory.project.store import Store
 from brick_factory.sources.ldraw_geometry import LDrawLibrary, open_library
 from brick_factory.sources.ldraw_pack import pack
@@ -41,6 +49,15 @@ KEEPALIVE_S = 15.0
 class ApprovalRequest(BaseModel):
     digest: str
     """Empreinte affichée à l'écran au moment du clic."""
+
+
+class CodeRequest(BaseModel):
+    code: SecretStr
+
+
+class PrintApprovalRequest(CodeRequest):
+    sha256: str
+    """Empreinte du plateau découpé affiché au moment du clic."""
 
 
 def _require_viewer(x_brick_factory: Annotated[str | None, Header()] = None) -> None:
@@ -186,6 +203,92 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def revoke(project: str, number: int) -> dict[str, Any]:
         store.revoke(store.version(project, number))
         return approval_dict(project, number)
+
+    # --- Fabrication -----------------------------------------------------------
+
+    def desk() -> PrintDesk:
+        return PrintDesk(store)
+
+    def plate_dict(plan: FabricationPlan, plate: Plate, office: PrintDesk) -> dict[str, Any]:
+        density = load_filament(plan.options.filament).density_g_cm3
+        kinds: dict[tuple[str, str], int] = {}
+        for item in plate.items:
+            kinds[item.part, item.name] = kinds.get((item.part, item.name), 0) + 1
+        return {
+            "number": plate.number,
+            "color": plate.color_name,
+            "color_value": plate.color_value,
+            "pieces": len(plate.items),
+            "spares": sum(i.spare for i in plate.items),
+            "supports": plate.supports,
+            "parts": [
+                {"part": part, "name": name, "count": count}
+                for (part, name), count in sorted(kinds.items(), key=lambda k: (-k[1], k[0]))
+            ],
+            "grams": fabrication.grams(plate, density),
+            "seconds": plate.sliced.seconds if plate.sliced else None,
+            "slicer": plate.sliced.slicer if plate.sliced else None,
+            "sha256": plate.sliced.sha256 if plate.sliced else None,
+            "warnings": plate.sliced.warnings if plate.sliced else [],
+            "error": plate.error,
+            "done": office.done(plan, plate.number),
+            "approval": office.approval_status(plan, plate),
+        }
+
+    @app.get("/api/projects/{project}/versions/{number}/plates")
+    def plates(project: str, number: int) -> dict[str, Any]:
+        """Plateaux d'impression, ou une liste vide s'ils ne sont pas préparés."""
+        version = store.version(project, number)
+        plan, office = fabrication.load(store, version), desk()
+        if plan is None:
+            return {"plates": []}
+        bed = load_printer(plan.options.printer).build_volume_mm
+        return {
+            "plates": [plate_dict(plan, p, office) for p in plan.plates],
+            "skipped": [s.model_dump() for s in plan.skipped],
+            "warnings": plan.warnings,
+            "layer_height": plan.options.layer_height,
+            "bed": [bed.x, bed.y],
+            "printer": office.printer.name,
+            "code_created_at": office.key.created_at,
+        }
+
+    @app.get("/api/projects/{project}/versions/{number}/plates/{plate}")
+    def plate_shape(project: str, number: int, plate: int) -> dict[str, Any]:
+        """Maillages du plateau, relus dans le fichier donné à la découpe."""
+        found = fabrication.require(store, store.version(project, number)).plate(plate)
+        path = Path(found.file)
+        if not path.is_file() or file_sha256(path) != found.sha256:
+            raise BrickFactoryError("le fichier du plateau a changé : refaire les plateaux")
+        return read_plate(path)
+
+    @app.post(
+        "/api/projects/{project}/versions/{number}/plates/{plate}/approval",
+        dependencies=[Depends(_require_viewer)],
+    )
+    def approve_plate(
+        project: str, number: int, plate: int, body: PrintApprovalRequest
+    ) -> dict[str, Any]:
+        plan = fabrication.require(store, store.version(project, number))
+        return desk().approve(plan, plate, body.sha256, body.code.get_secret_value())
+
+    @app.delete(
+        "/api/projects/{project}/versions/{number}/plates/{plate}/approval",
+        dependencies=[Depends(_require_viewer)],
+    )
+    def revoke_plate(project: str, number: int, plate: int) -> dict[str, Any]:
+        plan = fabrication.require(store, store.version(project, number))
+        return desk().revoke(plan, plate)
+
+    @app.post("/api/approval-code", dependencies=[Depends(_require_viewer)])
+    def create_code(body: CodeRequest) -> dict[str, Any]:
+        office = desk()
+        office.create_code(body.code.get_secret_value())
+        return {"code_created_at": office.key.created_at}
+
+    @app.get("/api/printer")
+    def printer() -> dict[str, Any]:
+        return asdict(desk().sync())
 
     if settings.viewer_dist.is_dir():
         app.mount("/", StaticFiles(directory=settings.viewer_dist, html=True), name="viewer")

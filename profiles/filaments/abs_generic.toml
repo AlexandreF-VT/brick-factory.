@@ -3,12 +3,15 @@
 id = "abs_generic"
 name = "ABS générique (départ)"
 material = "ABS"
+density_g_cm3 = 1.04
 status = "valeurs de départ, à calibrer"
 
 [temperatures_c]
-nozzle = 260
-bed = 100
-chamber = 62          # 60–65 °C
+# Pour information : la découpe utilise les valeurs du profil Bambu Studio ci-dessous,
+# celles-ci (relevées dans la version 2.9.2). Le plan v3 partait de 260 / 100 / 60–65 °C.
+nozzle = 270          # 260 pour la première couche
+bed = 90
+chamber = 65
 
 [layers_mm]
 default = 0.12
@@ -22,5 +25,16 @@ part_fan = "faible"   # évite fissures et déformation
 xy_percent = 0.65
 z_percent = 0.0
 
-[adhesion]
-brim_on_large_plates = true
+[slicer]
+# Profil fourni avec Bambu Studio, puis nos changements de réglages d'impression.
+preset = "Bambu ABS @BBL X2D 0.4 nozzle"
+
+[slicer.process]
+wall_loops = 3                  # solidité des tenons et des parois
+sparse_infill_density = "40%"
+brim_type = "auto_brim"         # bordure seulement là où l'ABS risque de se décoller
+# Ces deux corrections sont déjà dans nos maillages : ne pas les appliquer deux fois.
+elefant_foot_compensation = 0
+
+[slicer.filament]
+filament_shrink = "100%"
