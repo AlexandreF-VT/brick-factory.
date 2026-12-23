@@ -28,8 +28,8 @@ uv run bf set import 76968 --file ~/Downloads/mon-modele.io   # fichier à soi (
 La bibliothèque LDraw contient environ 1 500 sets (liste :
 <https://library.ldraw.org/omr/sets>). Pour les autres, l'import crée une **planche de
 pièces** : toutes les pièces de l'inventaire Rebrickable, posées à plat, une couleur par
-étape. On peut donc voir et fabriquer les pièces, puis monter le set avec la notice
-officielle, dont le lien est donné. L'assemblage en 3D, lui, n'est pas reconstitué :
+étape. On peut donc voir et fabriquer les pièces, puis monter le set avec sa notice
+d'origine, que Brick Factory [cherche et télécharge](notice.md). L'assemblage en 3D, lui, n'est pas reconstitué :
 un inventaire ne dit pas où vont les pièces.
 
 Pour avoir aussi le modèle assemblé, il faut un fichier fait par quelqu'un :

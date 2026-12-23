@@ -20,7 +20,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from brick_factory.config import REPO_ROOT
-from brick_factory.errors import BrickFactoryError, NotFoundError
+from brick_factory.errors import BrickFactoryError, NoModelError, NotFoundError
 from brick_factory.instructions.plan import (
     Adjustment,
     Plan,
@@ -32,6 +32,7 @@ from brick_factory.instructions.plan import (
     replay,
 )
 from brick_factory.instructions.structure import Node, read_structure
+from brick_factory.jobs import is_alive, places
 from brick_factory.project.store import Store, Version
 from brick_factory.sources.ldraw_geometry import LDrawLibrary
 
@@ -224,9 +225,10 @@ def check_ready(store: Store, version: Version, library: LDrawLibrary | None) ->
         raise BrickFactoryError("bibliothèque LDraw absente : lancer bf setup ldraw")
     inventory = load_check(store, version)
     if inventory is not None and inventory.layout == "parts":
-        raise BrickFactoryError(
+        raise NoModelError(
             "ce projet est une planche de pièces non assemblée : pas de notice à calculer. "
-            f"Notice officielle : {instructions_url(inventory.set_number)}"
+            f"Notice officielle : {instructions_url(inventory.set_number)}",
+            inventory.set_number,
         )
 
 
@@ -285,18 +287,11 @@ def start(
         command.append("--restart")
     if adjustments:
         command += ["--adjust", json.dumps([a.model_dump() for a in adjustments])]
-    settings = store.settings
-    places = {
-        f"BRICK_FACTORY_{name.upper()}": str(getattr(settings, name))
-        for name in ("data_dir", "cache_dir", "projects_dir")
-    }
-    if settings.ldraw_library is not None:
-        places["BRICK_FACTORY_LDRAW_LIBRARY"] = str(settings.ldraw_library)
     with (target / LOG_FILE).open("wb") as log:
         process = subprocess.Popen(
             command,
             cwd=REPO_ROOT,
-            env={**os.environ, **places},
+            env={**os.environ, **places(store.settings)},
             stdin=subprocess.DEVNULL,
             stdout=log,
             stderr=log,
@@ -320,29 +315,13 @@ def _state(store: Store, version: Version) -> dict[str, Any] | None:
         return {"status": "failed", "error": state["error"]}
     if state.get("finished"):
         return {"status": "ready"}
-    if not _alive(int(state["pid"])):
+    if not is_alive(int(state["pid"])):
         log = folder(store, version) / LOG_FILE
         return {"status": "failed", "error": f"calcul interrompu (détails : {log})"}
     result: dict[str, Any] = {"status": "running"}
     if state.get("total"):
         result["pages_done"], result["pages_total"] = state["done"], state["total"]
     return result
-
-
-def _alive(pid: int) -> bool:
-    try:
-        # Un enfant terminé reste visible tant qu'on ne l'a pas relevé.
-        if os.waitpid(pid, os.WNOHANG)[0] == pid:
-            return False
-    except ChildProcessError:
-        pass
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
 
 
 def status(store: Store, version: Version, wait_s: float = 0.0) -> dict[str, Any]:
