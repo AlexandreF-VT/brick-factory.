@@ -43,6 +43,7 @@ ou dans `scripts/setup_mac.sh`.
 | [Vite](https://github.com/vitejs/vite) | MIT | Tel quel | P2 | installé (`viewer/`) |
 | Bibliothèque de pièces [LDraw](https://library.ldraw.org) | CCAL 2.0 / CC BY 2.0 | Tel quel (téléchargée, hors Git) | P1/P3 | `bf setup ldraw` |
 | Modèles de sets de l'[OMR LDraw](https://library.ldraw.org/omr/sets) | CCAL 2.0 / CC BY (selon le fichier) | Tel quel (téléchargés un par un, hors Git, auteur cité dans le projet) | P3 | `bf set import` |
+| Notices d'origine du [site LEGO](https://www.lego.com/service/building-instructions) et d'[Internet Archive](https://archive.org/details/lego-set-instructions) | Droits réservés aux auteurs | Tel quel (téléchargées à la demande, hors Git, usage personnel) | P5 | `bf set manual` |
 | Catalogue [Rebrickable](https://rebrickable.com/api/) | Conditions de l'API (attribution, pas de revente) | Tel quel (téléchargé, hors Git) | P3 | `bf setup catalog` |
 | [Bambu Studio](https://github.com/bambulab/BambuStudio) (CLI) | AGPL-3.0 | Enveloppé | P6 | `setup_mac.sh` |
 | [OrcaSlicer](https://github.com/SoftFever/OrcaSlicer) (CLI, secours) | AGPL-3.0 | Enveloppé | P6 | optionnel |

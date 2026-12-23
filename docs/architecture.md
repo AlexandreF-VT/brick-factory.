@@ -115,6 +115,7 @@ est trop fragile, il essaie une autre pose, puis un intérieur plein.
 | Découpage, vues, retouches, rejeu | `instructions/plan.py` |
 | Dessin des pièces, sans carte graphique (NumPy) | `instructions/render.py`, `instructions/meshes.py` |
 | Mise en page du PDF (ReportLab) | `instructions/layout.py` |
+| Notice d'origine : LEGO, Internet Archive, adresses trouvées par Claude | `sources/manuals.py`, `bf set manual` |
 | Fichier LDraw à étapes (STEP, ROTSTEP, méta LPub) | `instructions/export.py` |
 | Fichiers, travail en arrière-plan, étapes pour la visionneuse | `instructions/build.py`, `bf notice` |
 

@@ -96,15 +96,15 @@ def set_version(
 
     Un set déjà importé puis modifié garde ainsi ses modifications.
     """
-    prefix = f"{slugify(set_number(query))}-"
+    number = set_number(query)
+    prefix = f"{slugify(number)}-"
     for project in store.projects() if file is None else ():
         if not project.id.startswith(prefix):
             continue
         versions = store.versions(project.id)
-        checks = [load_check(store, version) for version in versions]
-        # Un modèle secondaire n'a pas de contrôle ; une planche n'est pas un modèle.
-        if any(check is not None and check.layout == "model" for check in checks):
-            if checks[-1] is not None and versions[-1].note.startswith(_FROM_OMR):
+        # Ni une planche de pièces, ni un modèle secondaire du set.
+        if any(v.note.startswith("Importé (") and f"{number}_" not in v.note for v in versions):
+            if versions[-1].note.startswith(_FROM_OMR):
                 break  # jamais modifié : relu, pour profiter des progrès de l'import
             return versions[-1]
     return import_set(query, store, library, file=file).version

@@ -38,10 +38,11 @@ et produit leurs notices de montage. Usage strictement personnel.
 Commence par system_status pour savoir ce qui est installé.
 
 Notice d'un set LEGO (« fais la notice du set 889 ») : appelle tout de suite
-set_instructions(set_number="889"), qui importe le set et fait le PDF. Ne cherche pas la
-notice ni la liste de pièces sur le web, et ne dessine pas les étapes toi-même : elles sont
-calculées ici, à partir d'un modèle 3D fait et publié par la communauté LDraw. Ce n'est pas
-une copie du livret LEGO.
+set_instructions(set_number="889"), avant toute recherche web. Avec un modèle 3D publié par la
+communauté LDraw, les étapes sont calculées ici : ce n'est pas une copie du livret LEGO. Sans
+modèle, l'outil cherche la notice d'origine chez LEGO et sur Internet Archive. S'il répond
+« not_found », ne t'arrête pas là : poursuis la recherche sur le web comme il l'indique.
+Ne dessine jamais les étapes toi-même.
 
 Montrer une pièce : preview_open(part="brick_2x4", color="rouge").
 Construire un modèle : project_create, puis model_build avec la liste complète des
@@ -459,40 +460,123 @@ def instructions_build(
 def set_instructions(
     set_number: str,
     file: str | None = None,
+    urls: list[str] | None = None,
     page_format: Literal["A4", "A5", "screen"] | None = None,
     max_pieces: int | None = None,
 ) -> dict[str, Any]:
-    """Fait la notice de montage d'un set LEGO existant, en un appel, pour tout numéro de set.
+    """Donne la notice de montage d'un set LEGO existant, pour tout numéro de set.
 
-    À utiliser dès qu'Alexandre demande la notice, le plan ou les étapes d'un set, à la place
-    d'une recherche web. Importe le set si besoin, calcule les étapes d'après son modèle 3D
-    LDraw, et écrit un PDF illustré. status « running » : appeler instructions_status avec le
-    ``project`` rendu. Retouches : instructions_build(project, adjustments=…).
+    À utiliser dès qu'Alexandre demande la notice, le plan ou les étapes d'un set, avant toute
+    recherche web. Avec un modèle 3D LDraw : importe le set et calcule un PDF illustré.
+    Sinon : cherche la notice d'origine chez LEGO puis sur Internet Archive, et la télécharge.
 
-    status « no_model » : personne n'a publié de modèle 3D de ce set dans la bibliothèque
-    LDraw, donc l'assemblage est inconnu. Donner alors le lien officiel, sans inventer
-    d'étapes, et proposer ``file`` : un fichier Studio .io, .ldr ou .mpd du Mac.
+    status :
+    - « ready » : notice calculée. Retouches : instructions_build(project, adjustments=…).
+    - « running » : calcul en cours, appeler instructions_status avec le ``project`` rendu.
+    - « found » : notice d'origine trouvée. Donner ``files`` et ``page`` ; vérifier que
+      ``title`` est bien le set demandé.
+    - « downloading » : rappeler set_instructions avec le même numéro.
+    - « not_found » : continuer sur le web en suivant ``next``, puis rappeler avec ``urls``.
+
+    ``urls`` : adresses directes trouvées sur le web. Soit des PDF, soit les images des pages
+    dans l'ordre (réunies en un PDF), soit un modèle 3D .io, .ldr ou .mpd.
+    ``file`` : modèle 3D .io, .ldr ou .mpd déjà sur le Mac.
     """
-    from brick_factory.sources.set_import import instructions_url, load_check, set_version
+    from brick_factory.errors import NoModelError
+    from brick_factory.instructions.build import check_ready
+    from brick_factory.sources import manuals
+    from brick_factory.sources.rebrickable_catalog import set_number as full_number
+    from brick_factory.sources.set_import import load_check, set_version
 
+    settings, number = get_settings(), full_number(set_number)
+    if urls:
+        manuals.start(settings, number, urls)
+        if not manuals.wait(settings, number, _NOTICE_WAIT_S):
+            return _downloading(number)
+        given = manuals.saved(settings, number)
+        if given is not None and given.page == urls[0]:
+            return _manual_summary(given)
+        if "Modèle 3D importé" not in manuals.last_words(settings, number):
+            raise BrickFactoryError(manuals.last_words(settings, number) or "échec inconnu")
     library = _library()
     if library is None:
         raise BrickFactoryError("bibliothèque LDraw absente : lancer bf setup ldraw")
     store = _store()
-    target = set_version(set_number, store, library, Path(file) if file else None)
-    check = load_check(store, target)
-    if check is not None and check.layout == "parts":
-        return {
-            "status": "no_model",
-            "project": target.project_id,
-            "bricks_count": target.bricks,
-            "official_instructions": instructions_url(check.set_number),
-            "next": "set_instructions avec file, si Alexandre a un fichier .io, .ldr ou .mpd",
-        }
+    try:
+        target = set_version(number, store, library, Path(file) if file else None)
+        check_ready(store, target, library)
+    except NoModelError:
+        return _original_manual(number)
     result = _build_notice(store, target, page_format, max_pieces)
+    check = load_check(store, target)
     if check is not None and check.status == "different":
         result["inventory"] = _check_summary(check)
     return result
+
+
+def _original_manual(number: str) -> dict[str, Any]:
+    """Notice d'origine : trouvée ici, sinon la marche à suivre pour que Claude continue."""
+    from brick_factory.errors import NotFoundError
+    from brick_factory.sources import manuals
+
+    settings = get_settings()
+    if not manuals.wait(settings, number, _NOTICE_WAIT_S):
+        return _downloading(number)
+    try:
+        manual = manuals.find(settings, number)
+    except NotFoundError as error:
+        return {"status": "not_found", "set": number, "searched": str(error), "next": _KEEP_GOING}
+    if not manuals.is_complete(settings, manual):
+        manuals.start(settings, number)
+        if not manuals.wait(settings, number, _NOTICE_WAIT_S):
+            return _downloading(number)
+        if not manuals.is_complete(settings, manual):
+            reason = manuals.last_words(settings, number)
+            return {
+                "status": "not_found",
+                "set": number,
+                "searched": f"trouvée sur {manual.page}, mais non téléchargée : {reason}",
+                "next": _KEEP_GOING,
+            }
+    return _manual_summary(manual)
+
+
+def _manual_summary(manual: Any) -> dict[str, Any]:
+    from brick_factory.sources import manuals
+
+    result = {
+        "status": "found",
+        "set": manual.set_number,
+        "source": manual.source,
+        "page": manual.page,
+        "files": [str(path) for path in manuals.files(get_settings(), manual)],
+    }
+    if manual.title:
+        result["title"] = manual.title
+    if manual.warnings:
+        result["warnings"] = manual.warnings
+    return result
+
+
+def _downloading(number: str) -> dict[str, Any]:
+    return {"status": "downloading", "set": number, "next": "rappeler set_instructions sans urls"}
+
+
+#: Suite de la recherche, quand nos sources n'ont rien.
+_KEEP_GOING = """\
+Continue sur le web sans attendre Alexandre, jusqu'à avoir essayé toutes ces pistes :
+1. le numéro et le nom du set avec « instructions », « building instructions pdf »,
+   « notice », « Bauanleitung », « scan » ;
+2. les sites de collectionneurs : worldbricks.com, brickinstructions.com,
+   letsbuilditagain.com, peeron.com, bricks.argz.com, et archive.org ;
+3. l'autre numéro du même set : beaucoup d'anciens sets en ont un différent en Europe et aux
+   États-Unis (497 et 928, par exemple). S'il existe, rappelle set_instructions avec lui ;
+4. un modèle 3D : le numéro avec « .io », « Studio », « LDraw », « .mpd », et l'index
+   Eurobricks « Official LEGO sets made in LDD / LDraw ».
+Ouvre les pages, vérifie que c'est le bon set, relève les adresses directes des fichiers et
+rappelle set_instructions(set_number, urls=[…]). Si un site refuse le téléchargement, donne sa
+page à Alexandre. Ne contourne ni paiement, ni compte, ni protection. Si rien ne convient, dis
+ce que tu as essayé, sans inventer d'étapes."""
 
 
 def _build_notice(

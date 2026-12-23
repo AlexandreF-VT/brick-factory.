@@ -371,6 +371,65 @@ def set_import(
         typer.echo(f"  ~ {warning}")
 
 
+@set_app.command("manual")
+def set_manual(
+    number: Annotated[str, typer.Argument(help="Numéro du set (8860-1 ou 8860).")],
+    url: Annotated[
+        list[str] | None,
+        typer.Option(help="Adresse d'un PDF, d'un modèle 3D, ou de pages numérisées (répéter)."),
+    ] = None,
+    show: Annotated[bool, typer.Option("--open", help="Ouvrir le PDF à la fin.")] = False,
+) -> None:
+    """Cherche et télécharge la notice d'origine : site LEGO, puis Internet Archive."""
+    from brick_factory.errors import BrickFactoryError
+
+    try:
+        _get_manual(number, url or [], show)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+
+def _get_manual(number: str, urls: list[str], show: bool) -> None:
+    from brick_factory.sources import manuals
+
+    settings = get_settings()
+    if urls:
+        found = manuals.from_urls(settings, number, urls)
+        if isinstance(found, bytes):
+            _import_found(number, found)
+            return
+    else:
+        found = manuals.find(settings, number)
+    typer.echo(f"Notice trouvée : {found.source}, {found.title or found.set_number}")
+    typer.echo(f"  {found.page}")
+    for warning in found.warnings:
+        typer.echo(f"  ~ {warning}")
+    paths = manuals.download(settings, found, lambda name: typer.echo(f"  télécharge {name}"))
+    for path in paths:
+        typer.echo(f"  → {path}")
+        if show:
+            typer.launch(str(path))
+
+
+def _import_found(number: str, data: bytes) -> None:
+    """Le fichier trouvé n'est pas une notice : c'est peut-être un modèle 3D."""
+    import tempfile
+
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.project.store import Store
+    from brick_factory.sources.set_import import import_set
+
+    library = _ldraw_library()
+    if library is None:
+        raise BrickFactoryError("bibliothèque LDraw absente : lancer bf setup ldraw")
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "modele-du-web"
+        path.write_bytes(data)
+        done = import_set(number, Store(get_settings()), library, file=path)
+    typer.echo(f"Modèle 3D importé : projet {done.version.project_id}")
+
+
 @model_app.command("generate")
 def model_generate(
     project: Annotated[str, typer.Argument(help="Projet existant, ou nom d'un nouveau projet.")],
@@ -475,10 +534,13 @@ def notice_cmd(
     ] = None,
     track: Annotated[bool, typer.Option("--track", help="Suivi pour Claude.", hidden=True)] = False,
 ) -> None:
-    """Produit la notice de montage d'un projet ou d'un set, en PDF."""
+    """Produit la notice de montage d'un projet ou d'un set, en PDF.
+
+    Pour un set sans modèle 3D, cherche et télécharge sa notice d'origine.
+    """
     from pydantic import TypeAdapter, ValidationError
 
-    from brick_factory.errors import BrickFactoryError
+    from brick_factory.errors import BrickFactoryError, NoModelError
     from brick_factory.instructions import build as notices
     from brick_factory.instructions.plan import Adjustment
     from brick_factory.project.store import Store
@@ -495,7 +557,13 @@ def notice_cmd(
     try:
         changes = TypeAdapter(list[Adjustment]).validate_json(adjustments or "[]")
         library = _ldraw_library()
-        target = notices.find_version(store, project, version, library)
+        try:
+            target = notices.find_version(store, project, version, library)
+            notices.check_ready(store, target, library)
+        except NoModelError as error:
+            typer.echo(f"{error}\nRecherche de la notice d'origine…")
+            _get_manual(error.set_number, [], show)
+            return
         done = notices.build(
             store,
             target,

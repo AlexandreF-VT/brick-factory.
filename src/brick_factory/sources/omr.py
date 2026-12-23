@@ -13,7 +13,7 @@ from pathlib import Path
 
 import httpx
 
-from brick_factory.errors import BrickFactoryError, NotFoundError
+from brick_factory.errors import BrickFactoryError, NoModelError, NotFoundError
 
 BASE_URL = "https://library.ldraw.org/library/omr"
 SETS_URL = "https://library.ldraw.org/omr/sets"
@@ -45,10 +45,11 @@ def fetch(number: str, model_name: str | None, cache: Path) -> Found:
         raise BrickFactoryError(f"bibliothèque LDraw injoignable ({error})") from error
     if response.status_code == 404:
         wanted = f"le modèle « {model_name} » du set {number}" if model_name else f"le set {number}"
-        raise NotFoundError(
+        message = (
             f"{wanted} n'est pas dans l'OMR (liste : {SETS_URL}). "
             "On peut importer un fichier .ldr ou .mpd local avec file."
         )
+        raise NotFoundError(message) if model_name else NoModelError(message, number)
     if response.is_error:
         raise BrickFactoryError(f"la bibliothèque LDraw a répondu {response.status_code}")
     data = response.content

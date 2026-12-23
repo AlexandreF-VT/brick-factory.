@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -15,7 +16,7 @@ from brick_factory.config import Settings
 from brick_factory.errors import BrickFactoryError, NotFoundError
 from brick_factory.mcp_server.server import mcp
 from brick_factory.project.store import Store
-from brick_factory.sources import omr
+from brick_factory.sources import manuals, omr
 from brick_factory.sources.ldraw_geometry import LDrawLibrary
 from brick_factory.sources.set_import import import_set
 
@@ -217,9 +218,10 @@ def test_booklet_of_a_set_in_one_call(
         raise NotFoundError("pas dans l'OMR")
 
     monkeypatch.setattr(omr, "fetch", absent)
-    nothing = _use("set_instructions", set_number="9001")
-    assert nothing["status"] == "no_model"
-    assert nothing["official_instructions"].endswith("/9001")
+    monkeypatch.setattr(
+        manuals, "_transport", lambda: httpx.MockTransport(lambda _: httpx.Response(404))
+    )
+    assert _use("set_instructions", set_number="9001")["status"] == "not_found"
 
     # Avec un fichier, puis sans : le modèle importé sert encore.
     done = _use("set_instructions", set_number="9001", file=str(source))

@@ -28,6 +28,24 @@ C'est qu'il n'a pas Brick Factory sous la main, ou ne pense pas à s'en servir. 
 
 La commande `uv run bf notice 889 --open` donne le même PDF sans passer par Claude.
 
+## Quand le set n'a pas de modèle 3D
+
+La recherche continue toute seule, dans cet ordre, jusqu'à trouver :
+
+1. le site de LEGO : la plupart des sets depuis la fin des années 1990 ;
+2. Internet Archive : livrets numérisés, y compris pour des sets des années 1970 et 1980 ;
+3. le web : Claude visite les sites de collectionneurs, essaie l'autre numéro du set (le 497
+   européen est le 928, par exemple) et cherche un modèle 3D. Il rend à Brick Factory les
+   adresses trouvées, qui deviennent un PDF, même si le site ne donne que des images de pages.
+   Un modèle 3D trouvé donne une notice calculée.
+
+La notice d'origine est gardée dans `projects/_notices/<numéro>/`, avec sa source. Sans Claude,
+seules les étapes 1 et 2 se font : `uv run bf notice 8860 --open`. Pour une adresse trouvée à
+la main : `uv run bf set manual 8860 --url https://… --open`.
+
+Un site peut refuser le téléchargement, ou demander un compte ou un paiement : Claude donne
+alors la page sans forcer. Quelques sets n'ont de notice nulle part.
+
 ## Sans Claude
 
 ```bash
@@ -86,6 +104,5 @@ Une notice de set LEGO reste pour ton usage personnel : ce dossier n'est jamais 
 - « Pièce peu visible » vise une pièce cachée sous tous les angles essayés, comme un renfort
   au cœur du modèle. Couper ou tourner l'étape aide souvent.
 - Un set sans modèle 3D publié n'a pas de notice calculée : sa liste de pièces ne dit pas où
-  elles vont. Claude donne le lien de la notice officielle. Avec un fichier `.io`, `.ldr` ou
-  `.mpd` du set, la notice se fait normalement ([où en trouver](sets-existants.md)).
+  elles vont. C'est alors sa notice d'origine qui est cherchée (voir plus haut).
 - Le fichier LDraw est relu par nos tests, mais n'a pas encore été essayé dans LPub3D.
