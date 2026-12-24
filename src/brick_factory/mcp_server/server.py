@@ -101,8 +101,8 @@ de not_found. N'achète rien toi-même.
 
 Alexandre valide chaque plateau avec son code, dans la visionneuse. Ensuite seulement,
 demande-lui si le plateau de l'imprimante est vide, puis print_send. Suis avec
-printer_status. Si status vaut « running », rappelle fabrication_status. Tant que l'imprimante s'appelle « simulated »,
-dis clairement que rien n'est réellement imprimé.
+printer_status. Si status vaut « running », rappelle fabrication_status. Tant que l'imprimante
+s'appelle « simulated », dis clairement que rien n'est réellement imprimé.
 
 File d'impression : print_queue(add="889-1-radar-truck") y met les plateaux qui restent à
 imprimer, et dit pour chacun ce qui manque, l'ABS à racheter et ce qu'il reste pour finir chaque
