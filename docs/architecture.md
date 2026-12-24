@@ -70,6 +70,7 @@ tes droits pourrait appeler la route locale. Elle ne permet donc pas d'imprimer.
 | Élément | Fichier |
 |---|---|
 | Import d'un set, de bout en bout | `sources/set_import.py`, `bf set import` |
+| Parties d'un set (vaisseau, figurine…), projet à part | `sources/set_sections.py`, `bf set part` |
 | Téléchargement des modèles de l'OMR, gardés dans le cache | `sources/omr.py` |
 | Lecture d'un modèle LDraw complet (`.ldr`, `.mpd`) | `sources/ldraw_model.py`, `sources/ldraw_text.py` |
 | Lecture des fichiers BrickLink Studio (`.io`) | `sources/studio.py` |
@@ -214,7 +215,8 @@ déjà utilisées par Claude, s'arrête pour poser une question, et ne valide ja
 
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
 `part_build`, `calibration_generate`, `project_create/open/list`, `model_build`,
-`preview_open`, `approval_status`, `set_search`, `set_import`, `model_generate`,
+`preview_open`, `approval_status`, `set_search`, `set_import`, `set_part`,
+`model_generate`,
 `model_check`, `model_edit`, `set_instructions`, `instructions_build`,
 `instructions_status`, `fabrication_plan`, `slice_plates`, `fabrication_status`,
 `print_send`, `printer_status`, `inventory_update`, `photos_check`, `source_from_photos`,

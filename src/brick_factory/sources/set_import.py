@@ -85,7 +85,7 @@ def import_set(
 
     author = _AUTHOR.search(text)
     note = f"Importé ({origin})" + (f", modèle de {author[1]}" if author else "")
-    version = _save(store, title, result.model, library, note, text, check)
+    version = save_version(store, title, result.model, library, note, text, check)
     return SetImport(version, result.model, info, check, warnings)
 
 
@@ -129,7 +129,7 @@ def _import_parts(
     check.set_number, check.layout = info.number, "parts"
     note = "Planche de pièces, non assemblée : pas de modèle 3D dans l'OMR"
     source = result.model.to_ldraw(library)
-    version = _save(store, result.model.title, result.model, library, note, source, check)
+    version = save_version(store, result.model.title, result.model, library, note, source, check)
     return SetImport(version, result.model, info, check, warnings)
 
 
@@ -193,7 +193,7 @@ def _alternates(
     return found
 
 
-def _save(
+def save_version(
     store: Store,
     title: str,
     model: BrickModel,
