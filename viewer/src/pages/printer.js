@@ -2,6 +2,7 @@
 // Rien ne part d'ici sans une validation faite avec le code d'Alexandre, sur la page du plateau.
 import "./printer.css";
 import { loadPrinter, request, send } from "../api.js";
+import { offerLine } from "../shopping.js";
 import { count, date, duration, el, plural, sentence } from "../dom.js";
 
 const API = "/api/workshop";
@@ -320,6 +321,8 @@ function drawFilament() {
                   : f.missing
                     ? el("p", { class: "note" }, `Assez pour la file, mais il manque ${grams(f.missing)} pour finir tous tes sets.`)
                     : el("p", { class: "note" }, f.all ? `${grams(f.all)} à utiliser.` : "Aucun plateau en attente."),
+                offerLine("À acheter", f.buy.buy),
+                offerLine("Moins cher", f.buy.cheaper),
               ),
               el(
                 "div",

@@ -33,6 +33,7 @@ from brick_factory.checks.report import check_version
 from brick_factory.config import Settings, get_settings
 from brick_factory.errors import ApprovalError, BrickFactoryError, NotFoundError
 from brick_factory.fabrication import build as fabrication
+from brick_factory.fabrication import shopping
 from brick_factory.fabrication.planning import FabricationPlan, Plate
 from brick_factory.fabrication.plate_file import read_plate
 from brick_factory.fabrication.profiles import load_filament, load_printer
@@ -259,6 +260,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         bed = load_printer(plan.options.printer).build_volume_mm
         return {
             "plates": [plate_dict(plan, p, office) for p in plan.plates],
+            "shopping": shopping.for_plan(store, plan),
             "skipped": [s.model_dump() for s in plan.skipped],
             "warnings": plan.warnings,
             "layer_height": plan.options.layer_height,

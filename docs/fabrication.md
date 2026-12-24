@@ -57,6 +57,22 @@ le dossier de données s'il est ailleurs).
 Tout est dans `projects/<projet>/fabrication/vNNN/` : un 3MF par plateau, que tu peux ouvrir
 dans Bambu Studio, le même découpé (`.gcode.3mf`), et `liste-pieces.csv`.
 
+## Filament à acheter
+
+Dès que les plateaux sont prêts, et avant toute validation, tu as la liste d'achat : dans la page
+du modèle (« Filament à prévoir »), à la fin de `bf plates`, et dans la réponse de Claude. La page
+« Imprimante » propose le même achat pour les bobines qui manquent.
+
+- **Quantité** : poids des plateaux pas encore vraiment imprimés, plus 10 % pour les ratés et les
+  purges, moins ton stock. Avant la découpe, c'est une estimation haute.
+- **Filament conseillé** : d'abord la teinte la plus proche de LEGO, puis un ABS dont les réglages
+  X2D existent déjà dans Bambu Studio, puis le prix. Un choix moins cher est donné à côté s'il
+  existe ; « température et débit à régler » veut dire qu'il demandera des essais avant M1.
+- **Prix** : relevés à la main dans `profiles/shop/abs.toml`, à la date affichée, hors livraison.
+  Vérifie-les sur le site, ou demande à Claude de le faire.
+- Le stock est commun à tous tes projets : deux sets de la même couleur comptent chacun dessus.
+- Rien n'est commandé pour toi.
+
 ## Stock
 
 « J'ai 850 g d'ABS rouge et douze 2×4 rouges. » Claude le note (`inventory_update`), et peut
