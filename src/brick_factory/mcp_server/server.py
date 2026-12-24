@@ -99,9 +99,9 @@ cher, puis le total hors livraison. Dis quand le poids est estimé (estimated), 
 prices_checked : si tu as le web, revérifie prix et stock, cherche mieux, et cherche les couleurs
 de not_found. N'achète rien toi-même.
 
-Alexandre valide chaque plateau avec son code, dans la visionneuse. Ensuite seulement, demande-
-lui si le plateau de l'imprimante est vide, puis print_send. Suis avec printer_status. Si status
-vaut « running », rappelle fabrication_status. Tant que l'imprimante s'appelle « simulated »,
+Alexandre valide chaque plateau avec son code, dans la visionneuse. Ensuite seulement,
+demande-lui si le plateau de l'imprimante est vide, puis print_send. Suis avec
+printer_status. Si status vaut « running », rappelle fabrication_status. Tant que l'imprimante s'appelle « simulated »,
 dis clairement que rien n'est réellement imprimé.
 
 File d'impression : print_queue(add="889-1-radar-truck") y met les plateaux qui restent à
