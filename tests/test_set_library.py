@@ -17,9 +17,9 @@ from brick_factory.api.app import create_app
 from brick_factory.config import Settings
 from brick_factory.errors import BrickFactoryError, NotFoundError
 from brick_factory.guide import catalog as shelves
-from brick_factory.sources import manuals, notice_links
+from brick_factory.sources import manuals, notice_links, set_photos
 from brick_factory.sources.notice_links import State
-from brick_factory.sources.rebrickable_catalog import Catalog, box_number, set_number
+from brick_factory.sources.rebrickable_catalog import Catalog, Item, box_number, set_number
 
 from .catalog_fixture import build_catalog
 
@@ -258,6 +258,55 @@ def test_missing_photo_comes_from_another_site(
     assert shelves.without_photo(settings, 5)["left"] == 0
     with pytest.raises(BrickFactoryError, match="déjà"):
         shelves.add_photo(settings, "9003", "https://exemple.org/moulin.png")
+
+
+def test_photo_of_the_contents(
+    settings: Settings, site: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    brick, driver = f"{IMAGES}/brique.jpg", f"{IMAGES}/pilote.jpg"
+    plain = "https://cdn.rebrickable.com/media/parts/elements/300121.jpg"
+    extra: dict[str, list[tuple[Any, ...]]] = {
+        "parts": [("3001pr0001", "Brick 2 x 4 Print", 1, "Plastic")],
+        "elements": [("300121", "3001", 4, "")],
+        "sets": [("9010-1", "Lot de deux", 2001, 2, 0, "")],
+        "minifigs": [("fig-2", "Pilote", 1, driver)],
+        "inventories": [
+            (9, 1, "9010-1"),
+            (10, 1, "9002-1"),
+            (11, 2, "9002-1"),
+            (12, 1, "9001-2"),
+        ],
+        "inventory_sets": [(9, "9002-1", 2)],
+        "inventory_minifigs": [(11, "fig-2", 1)],
+        "inventory_parts": [
+            (10, "3024", 7, 50, "False", ""),
+            (11, "3001", 4, 3, "False", brick),
+            (11, "3001", 4, 1, "True", brick),
+            (11, "3024", 7, 5, "False", ""),
+            (12, "3001pr0001", 4, 1, "False", plain),
+        ],
+    }
+    catalog = build_catalog(tmp_path / "autre", extra)
+    monkeypatch.setattr(shelves, "_catalog", lambda: catalog)
+    # Le lot n'a pas de photo, sa boîte non plus : on montre ce qu'elle contient, deux fois.
+    items = catalog.contents("9010-1")
+    assert items == [Item(2, driver), Item(6, brick), Item(10, "")]
+    # La photo d'une brique unie n'est pas celle de la brique imprimée.
+    assert catalog.contents("9001-2") == [Item(1, "")]
+    assert catalog.contents("9003-1") == []
+
+    site["/media/thumbs/sets/pilote.jpg/250x250p.jpg"] = _image("green")
+    site["/media/thumbs/sets/brique.jpg/250x250p.jpg"] = _image("red")
+    # La 1.5.0 avait noté ce set sans photo : il est cherché à nouveau.
+    set_photos._put(settings, "9010-1", "")
+    shelves.find_photos(settings, lambda _: None, pause=0)
+    assert shelves.picture(settings, "9010", "large").read_bytes().startswith(b"\xff\xd8")
+    assert set_photos.known(settings)["9010-1"][0] == "contenu"
+    left = [s["number"] for s in shelves.without_photo(settings, 9)["sets"]]
+    assert "9010-1" not in left and "9001-2" in left
+    site["seen"].clear()
+    assert shelves.find_photos(settings, lambda _: None, pause=0) == 0
+    assert site["seen"] == []
 
 
 def test_photo_sweep(settings: Settings, site: dict[str, Any]) -> None:

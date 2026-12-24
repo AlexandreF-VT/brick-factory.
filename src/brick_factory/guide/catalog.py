@@ -229,7 +229,10 @@ def picture(settings: Settings, number: str, size: Size) -> Path:
     if path.is_file():
         return path
     try:
-        data = set_photos.fetch(url) if url else set_photos.find(settings, info)
+        if url:
+            data = set_photos.fetch(url)
+        else:
+            data = set_photos.find(settings, info, lambda: _catalog().contents(info.number))
     except httpx.HTTPError as error:
         raise BrickFactoryError(f"photo inaccessible ({error})") from error
     if data is None:
