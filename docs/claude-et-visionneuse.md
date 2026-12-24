@@ -22,6 +22,7 @@ Claude Code, copier la commande `claude mcp add …` affichée.
 | « Fais la notice » puis « Coupe l'étape 12 en deux » | `instructions_build`, `instructions_status`, `preview_open` ([guide](notice.md)) |
 | « Montre la version 1, éclatée » | `preview_open` |
 | « Importe le set 889 et montre-le-moi » | `set_import`, `preview_open` ([guide](sets-existants.md)) |
+| « Je veux seulement le vaisseau du set 7140 » | `set_import`, `set_part` ([guide](sets-existants.md)) |
 | « Avec Brick Factory, fais la notice du set 889 » | `set_instructions` |
 | « Sauvegarde mes projets » | `backup_create` ([guide](app-mac.md)) |
 | « Est-ce que j'ai validé ? » | `approval_status` |

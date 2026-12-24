@@ -52,6 +52,26 @@ jambes prennent la couleur de la pièce principale. Relancer
 Quand un set a plusieurs modèles dans l'OMR, l'import prend le principal ; `--model "Nom du modèle"` en choisit un autre, qui devient un
 projet à part, sans contrôle d'inventaire.
 
+## Une partie du set seulement
+
+- « Importe le set 7140 et montre-moi ses parties » → `set_import`, `set_part`
+- « Garde seulement le vaisseau, fais sa notice et ses plateaux » → `set_part`,
+  `instructions_build`, `fabrication_plan`, `slice_plates`
+
+La partie choisie devient un projet à part, avec sa notice et ses plateaux ; le projet du set
+entier ne change pas. Sans Claude :
+
+```bash
+uv run bf set part 7140-1-x-wing-fighter            # liste les parties
+uv run bf set part 7140-1-x-wing-fighter "Ship"     # par son nom ou son numéro
+```
+
+Les parties sont celles que l'auteur du modèle 3D a faites. Leurs noms sont souvent en
+anglais, parfois sans signification (« subModel-3 ») : le nombre de pièces et les couleurs
+aident à les reconnaître. Une planche de pièces, ou un modèle non divisé, n'en a pas : choisir
+alors par couleur ou par étapes, avec `model_edit`. Les parties sont lues dans le modèle tel
+qu'importé, sans les modifications faites ensuite.
+
 ## Lire le contrôle de l'inventaire
 
 Le modèle est comparé à la liste officielle de Rebrickable, sans les pièces de rechange.

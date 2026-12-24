@@ -525,6 +525,50 @@ def set_import(
         typer.echo(f"  ~ {warning}")
 
 
+@set_app.command("part")
+def set_part(
+    project: Annotated[str, typer.Argument(help="Projet du set importé.")],
+    part: Annotated[
+        str | None, typer.Argument(help="Nom ou numéro de la partie ; sans rien, les liste.")
+    ] = None,
+) -> None:
+    """Liste les parties d'un set importé, ou fait de l'une d'elles un projet à part."""
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.project.store import Store
+    from brick_factory.sources.ldraw_geometry import LDrawLibrary
+    from brick_factory.sources.set_sections import list_sections, make_part
+
+    root = doctor.ldraw_root()
+    if root is None:
+        typer.echo("bibliothèque LDraw absente : lancer uv run bf setup ldraw", err=True)
+        raise typer.Exit(1)
+    store, library = Store(get_settings()), LDrawLibrary(root)
+    try:
+        if part is None:
+            listed = list_sections(store, library, project)
+            for section in listed.sections:
+                inside = f", dans la partie {section.inside}" if section.inside else ""
+                copies = f", {section.copies} fois" if section.copies > 1 else ""
+                typer.echo(
+                    f"{section.number:3} {section.name} : {section.pieces} pièces "
+                    f"({', '.join(section.colors)}){copies}{inside}"
+                )
+            if not listed.sections:
+                typer.echo("Le modèle 3D de ce set n'est pas divisé en parties.")
+            warnings = listed.warnings
+        else:
+            done = make_part(store, library, project, part)
+            version = done.version
+            typer.echo(f"{done.model.title} → projet {version.project_id}, v{version.number}")
+            typer.echo(f"  {version.bricks} pièces, {done.model.steps} étapes")
+            warnings = done.warnings
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    for warning in warnings:
+        typer.echo(f"  ~ {warning}")
+
+
 @set_app.command("manual")
 def set_manual(
     number: Annotated[str, typer.Argument(help="Numéro du set (8860-1 ou 8860).")],

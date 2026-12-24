@@ -936,6 +936,7 @@ def set_import(
     modèle secondaire du set (library.ldraw.org/omr/sets), sinon le principal. Le
     contrôle vaut « exact » (mêmes numéros), « equivalent » (tout y est, avec les
     rapprochements listés) ou « different ». Usage strictement personnel. N'imprime rien.
+    Pour une partie du set seulement (le vaisseau, une figurine) : set_part ensuite.
     """
     from brick_factory.sources.set_import import import_set, instructions_url
 
@@ -958,6 +959,63 @@ def set_import(
         if done.check.layout == "parts":
             result["instructions"] = instructions_url(done.check.set_number)
     return {**result, "warnings": done.warnings, "next": "preview_open"}
+
+
+#: Parties montrées dans un résumé ; les autres restent accessibles par leur nom ou numéro.
+_SHOWN_SECTIONS = 40
+
+
+@tool
+def set_part(project: str, part: str | None = None, version: int | None = None) -> dict[str, Any]:
+    """Isole une partie d'un set importé par set_import : le vaisseau, une aile, une figurine.
+
+    Sans ``part`` : liste les parties du modèle 3D (numéro, nom, pièces, couleurs ; ``inside`` :
+    numéro de la partie qui la contient). Avec ``part``, nom ou numéro de la liste : crée un
+    projet à part, à passer à instructions_build et fabrication_plan ; le set entier ne change
+    pas. Les noms viennent de l'auteur du modèle, souvent en anglais : traduire la demande. S'ils
+    ne disent rien (subModel-3), montrer la liste à Alexandre et le laisser choisir.
+    N'imprime rien.
+    """
+    from brick_factory.sources.set_sections import list_sections, make_part
+
+    store, library = _store(), _library()
+    if library is None:
+        raise BrickFactoryError("bibliothèque LDraw absente : lancer uv run bf setup ldraw")
+    if part is None:
+        listed = list_sections(store, library, project, version)
+        # Les plus grandes d'abord quand il faut choisir, puis dans l'ordre du modèle.
+        largest = sorted(listed.sections, key=lambda s: -s.pieces)[:_SHOWN_SECTIONS]
+        result: dict[str, Any] = {
+            "project": listed.project,
+            "version": listed.version,
+            "parts_count": len(listed.sections),
+            "parts": [
+                {
+                    "number": s.number,
+                    "name": s.name,
+                    "pieces": s.pieces,
+                    "colors": s.colors,
+                    **({"copies": s.copies} if s.copies > 1 else {}),
+                    **({"inside": s.inside} if s.inside else {}),
+                }
+                for s in sorted(largest, key=lambda s: s.number)
+            ],
+            "warnings": listed.warnings,
+        }
+        if not listed.sections:
+            result["next"] = "modèle non divisé : model_edit, par étapes ou par couleur"
+        return result
+    done = make_part(store, library, project, part, version)
+    return {
+        "project": done.version.project_id,
+        "version": done.version.number,
+        "part": done.section.name,
+        "bricks_count": done.version.bricks,
+        "steps": done.model.steps,
+        "check": _check_result(store, done.version, library),
+        "warnings": done.warnings,
+        "next": "preview_open",
+    }
 
 
 @tool
