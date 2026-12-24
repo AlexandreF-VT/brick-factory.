@@ -267,7 +267,7 @@ function build(overview) {
       shelf,
       el("button", { type: "button", class: "more", hidden: true, onclick: () => load(true) }, "Afficher plus de sets"),
       el("p", { class: "row note search-state" }),
-      el("p", { class: "note" }, "Photos et fiches : Rebrickable. Photos manquantes : BrickLink et Brickset. Usage personnel.")),
+      el("p", { class: "note" }, "Photos et fiches : Rebrickable. Photos manquantes : BrickLink, Brickset et Google Livres, sinon le contenu du set. Usage personnel.")),
     viewer,
   );
   drawSearch(overview);

@@ -50,6 +50,15 @@ class SetInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class Item:
+    """Un élément d'un set : boîte, figurine ou pièce."""
+
+    quantity: int
+    image: str
+    """Adresse de sa photo, vide si Rebrickable n'en a pas."""
+
+
+@dataclass(frozen=True, slots=True)
 class SetSearch:
     sets: list[SetInfo]
     total: int
@@ -224,6 +233,15 @@ class Catalog:
             for number, name, year, theme, parts, image in rows
         ]
 
+    def contents(self, number: str) -> list[Item]:
+        """Contenu d'un set : ses boîtes, ses figurines, puis ses pièces, sans les rechanges.
+
+        Une boîte ou une figurine sans photo est remplacée par ce qu'elle contient.
+        """
+        path, _ = self.snapshot()
+        with closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True)) as db:
+            return _contents(db, number, 1, 0)
+
     def get_set(self, query: str) -> SetInfo:
         number = set_number(query)
 
@@ -374,6 +392,39 @@ class Catalog:
             return _run(work) if wanted else {}
         except RebrickableError as error:
             raise BrickFactoryError(f"API Rebrickable : {error}") from error
+
+
+def _contents(db: sqlite3.Connection, owner: str, times: int, depth: int) -> list[Item]:
+    found = db.execute(
+        "SELECT id FROM inventories WHERE owner_num = ? ORDER BY version DESC LIMIT 1", (owner,)
+    ).fetchone()
+    if found is None or depth > 3:
+        return []
+    items: list[Item] = []
+    for number, quantity, image in db.execute(
+        "SELECT i.set_num, i.quantity, COALESCE(s.image_url, '') FROM inventory_sets i"
+        " JOIN sets s USING (set_num) WHERE inventory_id = :id"
+        " UNION ALL SELECT i.fig_num, i.quantity, COALESCE(m.image_url, '')"
+        " FROM inventory_minifigs i JOIN minifigs m USING (fig_num) WHERE inventory_id = :id",
+        {"id": found[0]},
+    ).fetchall():
+        inside = [] if image else _contents(db, number, times * quantity, depth + 1)
+        items += inside or [Item(times * quantity, image)]
+    parts = db.execute(
+        "SELECT part_num, SUM(quantity), COALESCE(MAX(image_url), '') FROM inventory_parts"
+        " WHERE inventory_id = ? AND NOT is_spare GROUP BY part_num, color_id",
+        found,
+    ).fetchall()
+    return items + [Item(times * n, _own_photo(db, part, image)) for part, n, image in parts]
+
+
+def _own_photo(db: sqlite3.Connection, part: str, image: str) -> str:
+    """Rebrickable montre la pièce unie quand il n'a pas de photo de la pièce imprimée."""
+    name = image.rpartition("/")[2].partition(".")[0]
+    if "/elements/" in image:
+        shown = db.execute("SELECT part_num FROM elements WHERE element_id = ?", (name,)).fetchone()
+        name = shown[0] if shown else part
+    return "" if name != part and name == re.sub(r"(pr|pat)\d+$", "", part) else image
 
 
 async def _info(session: RebrickableSession, found: Any) -> SetInfo:
