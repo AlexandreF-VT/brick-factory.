@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 from brick_factory import __version__
 from brick_factory.config import REPO_ROOT
 from brick_factory.errors import BrickFactoryError, NotFoundError
+from brick_factory.fabrication import shopping
 from brick_factory.fabrication.planning import (
     FabricationPlan,
     Options,
@@ -292,16 +293,11 @@ def grams(plate: Plate, density: float) -> float:
 
 def summary(store: Store, version: Version, plan: FabricationPlan) -> dict[str, Any]:
     """Version courte pour Claude."""
-    from brick_factory.project.prints import PrintDesk, filament_stock
+    from brick_factory.project.prints import PrintDesk
 
     desk = PrintDesk(store)
     density = load_filament(plan.options.filament).density_g_cm3
     sliced = [p for p in plan.plates if p.sliced]
-    needs: dict[str, float] = {}
-    for plate in plan.plates:
-        needs[plate.color_name] = needs.get(plate.color_name, 0) + grams(plate, density)
-    spools = filament_stock(store)
-    codes = {p.color_name: p.color_code for p in plan.plates}
     result: dict[str, Any] = {
         "project": plan.project,
         "version": plan.version,
@@ -331,14 +327,7 @@ def summary(store: Store, version: Version, plan: FabricationPlan) -> dict[str, 
             }
             for p in plan.plates[:40]
         ],
-        "filament": [
-            {
-                "color": color,
-                "grams": round(need),
-                "in_stock": round(spools.get(codes[color], 0)),
-            }
-            for color, need in needs.items()
-        ],
+        "filament": shopping.for_plan(store, plan),
     }
     if len(sliced) == len(plan.plates) and sliced:
         result["total_duration"] = duration(sum(p.sliced.seconds for p in sliced if p.sliced))

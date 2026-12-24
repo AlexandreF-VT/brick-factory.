@@ -15,6 +15,7 @@ from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication import build as fabrication
 from brick_factory.fabrication.planning import FabricationPlan, Plate
 from brick_factory.fabrication.profiles import load_filament
+from brick_factory.fabrication.shopping import Need, load_catalog, shopping_list
 from brick_factory.parts.colors import palette, resolve_color
 from brick_factory.printer.base import PrinterState
 from brick_factory.project.prints import PrintDesk, _add, filament_stock
@@ -332,6 +333,7 @@ def _filament(
         if entry["color_code"] is not None:
             shown.setdefault(entry["color_code"], (entry["color"], entry["color_value"]))
     known = palette()
+    catalog = load_catalog()
     lines = []
     for code in {*stock, *total, *queue}:
         color = known.get(code)
@@ -350,6 +352,7 @@ def _filament(
                 "all": round(need),
                 "missing_queue": max(0, round(queue.get(code, 0.0) - have)),
                 "missing": max(0, round(need - have)),
+                "buy": shopping_list([Need(name, code, value, need)], stock, catalog)["lines"][0],
             }
         )
     return sorted(lines, key=lambda line: (-line["missing_queue"], -line["all"], line["color"]))

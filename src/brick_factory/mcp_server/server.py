@@ -92,10 +92,17 @@ autres étapes ne changent pas, mais leurs numéros peuvent se décaler.
 
 Imprimer : fabrication_plan range les pièces, une couleur par plateau ; slice_plates découpe
 avec Bambu Studio et donne durée et poids ; preview_open(project, mode="plates", plate=1)
-montre le plateau. Alexandre valide chaque plateau avec son code, dans la visionneuse. Ensuite
-seulement, demande-lui si le plateau de l'imprimante est vide, puis print_send. Suis avec
-printer_status. Si status vaut « running », rappelle fabrication_status. Tant que l'imprimante
-s'appelle « simulated », dis clairement que rien n'est réellement imprimé.
+montre le plateau. Avant toute validation, donne toujours à Alexandre la liste d'achat que
+renvoie « filament » : par couleur, grammes, bobines, filament conseillé, prix et lien, choix moins
+cher, puis le total hors livraison. Dis quand le poids est estimé (estimated), la teinte approchée
+(close_color faux) ou les réglages à faire (ready_settings faux). Les prix datent de
+prices_checked : si tu as le web, revérifie prix et stock, cherche mieux, et cherche les couleurs
+de not_found. N'achète rien toi-même.
+
+Alexandre valide chaque plateau avec son code, dans la visionneuse. Ensuite seulement, demande-
+lui si le plateau de l'imprimante est vide, puis print_send. Suis avec printer_status. Si status
+vaut « running », rappelle fabrication_status. Tant que l'imprimante s'appelle « simulated »,
+dis clairement que rien n'est réellement imprimé.
 
 File d'impression : print_queue(add="889-1-radar-truck") y met les plateaux qui restent à
 imprimer, et dit pour chacun ce qui manque, l'ABS à racheter et ce qu'il reste pour finir chaque
@@ -1160,7 +1167,7 @@ def slice_plates(
 
 @tool
 def fabrication_status(project: str, version: int | None = None) -> dict[str, Any]:
-    """Plateaux d'un projet : pièces, durée, poids, validation, impressions faites.
+    """Plateaux d'un projet : pièces, durée, poids, ABS à acheter, validation, impressions faites.
 
     status : none, running, ready ou failed. ``approval`` d'un plateau : none, valid, used
     (a déjà servi), expired, revoked, modified, ou forged (validation que le code

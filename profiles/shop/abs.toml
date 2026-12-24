@@ -1,0 +1,152 @@
+# Filaments ABS à proposer dans la liste d'achat (1,75 mm, prix TTC, hors livraison).
+# Relevés à la main sur les pages des boutiques : corriger `checked` avec les prix.
+#
+# level : 1 = réglages X2D fournis par Bambu Studio, ceux qu'emploie notre découpe ;
+#         2 = marque connue, mais température et débit à régler avant la calibration ;
+#         3 = pareil, sans marque annoncée.
+# match : codes couleur LDraw que cette teinte remplace bien ; near : de façon approchée.
+# Choisis d'après les teintes publiées (nuanciers, codes RAL), pas d'après une pièce imprimée.
+checked = 2026-12-24
+
+[[product]]
+name = "Bambu Lab ABS"
+shop = "Machines-3D"
+url = "https://www.machines-3d.com/en/bambu-lab-abs-filament-1kg-10-colors-xml-367_929_1099-6450.html"
+price = 19.92
+grams = 1000
+level = 1
+shades = [
+  { name = "Black (40101)", match = [0], near = [256] },
+  { name = "White (40100)", match = [15], near = [] },
+  { name = "Silver (40102)", match = [71], near = [7, 135, 179] },
+  { name = "Red (40200)", match = [4], near = [] },
+  { name = "Orange (40300)", match = [25], near = [] },
+  { name = "Tangerine Yellow (40402)", match = [14], near = [191] },
+  { name = "Bambu Green (40500)", match = [10], near = [2] },
+  { name = "Blue (40600)", match = [1], near = [] },
+  { name = "Azure (40601)", match = [73], near = [212, 321] },
+  { name = "Navy Blue (40602)", match = [272], near = [] },
+]
+
+[[product]]
+name = "Bambu Lab ABS"
+shop = "iGo3D"
+url = "https://www.igo3d.com/bambu-lab-abs-filament-175-mm-1000-g-en"
+price = 19.99
+grams = 1000
+level = 1
+shades = [
+  { name = "Beige (40401)", match = [19], near = [28] },
+  { name = "Olive (40502)", match = [], near = [330] },
+]
+
+[[product]]
+name = "SUNLU ABS"
+shop = "SUNLU France"
+url = "https://fr.store.sunlu.com/en/products/over-3kg-bundle-sale-abs-filament-1kg-roll"
+price = 12.39
+grams = 1000
+level = 2
+shades = [
+  { name = "Black", match = [0], near = [256] },
+  { name = "White", match = [15], near = [] },
+  { name = "Grey", match = [71], near = [7, 8, 72] },
+  { name = "Red", match = [4], near = [] },
+  { name = "Klein Blue", match = [1], near = [] },
+  { name = "Coffee Brown", match = [70], near = [6, 308] },
+  { name = "Olive Green", match = [], near = [330] },
+  { name = "Yellow", match = [], near = [14] },
+  { name = "Sunny Orange", match = [25], near = [] },
+  { name = "Cyan", match = [321], near = [3, 322] },
+  { name = "Magenta", match = [26, 5], near = [] },
+]
+
+[[product]]
+name = "eSUN ABS+"
+shop = "PentaPrint3D"
+url = "https://pentaprint3d.fr/produit/filament-esun-abs-1-75mm-1kg/"
+price = 21.90
+grams = 1000
+level = 2
+shades = [
+  { name = "Vert Pin", match = [], near = [288] },
+  { name = "Magenta", match = [26], near = [5] },
+  { name = "Marron", match = [70], near = [6, 308] },
+]
+
+[[product]]
+name = "ABS gris graphite (RAL 7024)"
+shop = "Grossiste3D"
+url = "https://www.grossiste3d.com/abs/1223-fil-3d-abs-1-kg-175-mm-dark-gris-3008800012312.html"
+price = 19.90
+grams = 1000
+level = 3
+shades = [
+  { name = "Dark Gris Anthracite", match = [72], near = [8] },
+]
+
+[[product]]
+name = "ABS brun noisette (RAL 8011)"
+shop = "Grossiste3D"
+url = "https://www.grossiste3d.com/abs/374-fil-3d-abs-1-kg-175-mm-marron.html"
+price = 19.90
+grams = 1000
+level = 3
+shades = [
+  { name = "Marron", match = [70], near = [6, 308] },
+]
+
+[[product]]
+name = "ABS rouge pourpre (RAL 3004)"
+shop = "Grossiste3D"
+url = "https://www.grossiste3d.com/abs/372-fil-3d-abs-1-kg-175-mm-dark-rouge.html"
+price = 19.90
+grams = 1000
+level = 3
+shades = [
+  { name = "Dark Rouge", match = [320], near = [] },
+]
+
+[[product]]
+name = "ABS vert jaune (RAL 6018)"
+shop = "Grossiste3D"
+url = "https://www.grossiste3d.com/abs/8-filament-3d-abs-1-kg-175-mm-vert.html"
+price = 19.90
+grams = 1000
+level = 3
+shades = [
+  { name = "Vert", match = [10], near = [2, 27] },
+]
+
+[[product]]
+name = "ABS violet pourpre (RAL 4007)"
+shop = "Grossiste3D"
+url = "https://www.grossiste3d.com/abs/9-filament-3d-abs-1-kg-175-mm-violet.html"
+price = 19.90
+grams = 1000
+level = 3
+shades = [
+  { name = "Violet", match = [], near = [22, 85] },
+]
+
+[[product]]
+name = "ABS rose"
+shop = "Grossiste3D"
+url = "https://www.grossiste3d.com/abs/12-fil-3d-abs-1-kg-175-mm-rose.html"
+price = 19.90
+grams = 1000
+level = 3
+shades = [
+  { name = "Rose", match = [], near = [13] },
+]
+
+[[product]]
+name = "ABS transparent"
+shop = "Grossiste3D"
+url = "https://www.grossiste3d.com/abs/130-fil-3d-abs-1-kg-175-mm-transparent-3008800001262.html"
+price = 19.90
+grams = 1000
+level = 3
+shades = [
+  { name = "Transparent", match = [47], near = [] },
+]

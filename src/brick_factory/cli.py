@@ -940,6 +940,7 @@ def plates_cmd(
     """
     from brick_factory.errors import BrickFactoryError
     from brick_factory.fabrication import build as fabrication
+    from brick_factory.fabrication import shopping
     from brick_factory.fabrication.planning import Options
     from brick_factory.instructions.build import find_version
     from brick_factory.project.store import Store
@@ -983,6 +984,8 @@ def plates_cmd(
             else p.error or "pas découpé"
         )
         typer.echo(f"  {p.number:>3}. {p.color_name:<22} {len(p.items):>4} pièces  {cut}")
+    for text in shopping.describe(shopping.for_plan(store, plan)):
+        typer.echo(text)
     for lost in plan.skipped:
         typer.echo(f"  ! {lost.count}× {lost.part} {lost.name}, {lost.color} : {lost.reason}")
     for warning in plan.warnings:

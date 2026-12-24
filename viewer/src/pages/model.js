@@ -14,6 +14,7 @@ import {
   revokePlate,
 } from "../api.js";
 import { date as format, duration, plural, sentence } from "../dom.js";
+import { shoppingList } from "../shopping.js";
 import { Stage } from "../stage.js";
 
 const $ = (id) => document.getElementById(id);
@@ -189,7 +190,7 @@ async function showPlates(model, wanted) {
   tray = { plates: [] };
   plate = null;
   clearInterval(watching);
-  $("plates").hidden = $("print-approval").hidden = true;
+  $("plates").hidden = $("print-approval").hidden = $("shopping").hidden = true;
   $("bom-title").textContent = "Liste de pièces";
   if (model.project === undefined) return;
   let found;
@@ -212,6 +213,8 @@ async function showPlates(model, wanted) {
     `${plural(found.plates.length, "plateau", "plateaux")}, ` +
     `${number.format(Math.round(grams))} g d'ABS` +
     (cut === found.plates.length ? `, ${duration(seconds)} d'impression.` : `, ${cut} découpés.`);
+  $("shopping").hidden = !found.shopping.lines.length;
+  $("shopping-list").replaceChildren(...shoppingList(found.shopping));
   showNotes("plates-notes", [
     ...found.warnings,
     ...found.skipped.map((s) => `Non imprimable : ${s.count}× ${s.name}, ${s.color} (${s.reason})`),
