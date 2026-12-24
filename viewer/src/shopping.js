@@ -25,6 +25,12 @@ export function offerLine(label, offer) {
   );
 }
 
+function shipping(order) {
+  if (order.shipping === null) return `port affiché dans le panier, gratuit dès ${euros.format(order.free_from)}`;
+  if (order.shipping === 0) return "livraison gratuite";
+  return `port ${order.shipping_from ? "à partir de " : ""}${euros.format(order.shipping)}`;
+}
+
 export function shoppingList(list) {
   const about = list.estimated ? "environ " : "";
   return [
@@ -55,12 +61,26 @@ export function shoppingList(list) {
       }),
     ),
     list.spools
-      ? el("p", {}, el("strong", {}, `Total : ${plural(list.spools, "bobine")}, ${euros.format(list.total)}`), " hors livraison.")
+      ? [
+          el(
+            "ul",
+            { class: "shopping-orders" },
+            list.orders.map((order) => el("li", {}, `${order.shop} : ${euros.format(order.amount)}, ${shipping(order)}`)),
+          ),
+          el(
+            "p",
+            {},
+            el("strong", {}, `Total livré en France : ${list.total_is_minimum ? "au moins " : ""}${euros.format(list.total)}`),
+            ` pour ${plural(list.spools, "bobine")}.`,
+          ),
+        ]
       : null,
     el(
       "p",
       { class: "note" },
       `10 % de marge compris. Prix relevés le ${day.format(new Date(list.prices_checked))}, à vérifier sur le site.`,
     ),
-  ].filter(Boolean);
+  ]
+    .flat()
+    .filter(Boolean);
 }

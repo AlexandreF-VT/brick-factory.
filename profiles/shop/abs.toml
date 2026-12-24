@@ -1,4 +1,4 @@
-# Filaments ABS à proposer dans la liste d'achat (1,75 mm, prix TTC, hors livraison).
+# Filaments ABS à proposer dans la liste d'achat (1,75 mm, prix TTC).
 # Relevés à la main sur les pages des boutiques : corriger `checked` avec les prix.
 #
 # level : 1 = réglages X2D fournis par Bambu Studio, ceux qu'emploie notre découpe ;
@@ -7,6 +7,31 @@
 # match : codes couleur LDraw que cette teinte remplace bien ; near : de façon approchée.
 # Choisis d'après les teintes publiées (nuanciers, codes RAL), pas d'après une pièce imprimée.
 checked = 2026-12-24
+
+# Livraison vers la France métropolitaine, par commande. shipping : frais en euros, absent si la
+# boutique ne les affiche que dans le panier ; from = true : « à partir de » ; free_from : montant
+# de commande à partir duquel c'est gratuit.
+[[shop]]
+name = "Machines-3D"
+shipping = 8.20
+from = true
+
+[[shop]]
+name = "SUNLU France"
+shipping = 0.0
+
+[[shop]]
+name = "iGo3D"
+shipping = 9.90
+free_from = 199.0
+
+[[shop]]
+name = "Grossiste3D"
+free_from = 69.0
+
+[[shop]]
+name = "PentaPrint3D"
+free_from = 59.0
 
 [[product]]
 name = "Bambu Lab ABS"

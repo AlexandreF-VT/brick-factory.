@@ -94,7 +94,8 @@ Imprimer : fabrication_plan range les pièces, une couleur par plateau ; slice_p
 avec Bambu Studio et donne durée et poids ; preview_open(project, mode="plates", plate=1)
 montre le plateau. Avant toute validation, donne toujours à Alexandre la liste d'achat que
 renvoie « filament » : par couleur, grammes, bobines, filament conseillé, prix et lien, choix moins
-cher, puis le total hors livraison. Dis quand le poids est estimé (estimated), la teinte approchée
+cher, puis le port de chaque boutique et le total livré en France. Dis quand le total est un
+minimum (total_is_minimum), le poids est estimé (estimated), la teinte approchée
 (close_color faux) ou les réglages à faire (ready_settings faux). Les prix datent de
 prices_checked : si tu as le web, revérifie prix et stock, cherche mieux, et cherche les couleurs
 de not_found. N'achète rien toi-même.

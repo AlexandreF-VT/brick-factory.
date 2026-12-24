@@ -68,8 +68,10 @@ du modèle (« Filament à prévoir »), à la fin de `bf plates`, et dans la r�
 - **Filament conseillé** : d'abord la teinte la plus proche de LEGO, puis un ABS dont les réglages
   X2D existent déjà dans Bambu Studio, puis le prix. Un choix moins cher est donné à côté s'il
   existe ; « température et débit à régler » veut dire qu'il demandera des essais avant M1.
-- **Prix** : relevés à la main dans `profiles/shop/abs.toml`, à la date affichée, hors livraison.
+- **Prix** : relevés à la main dans `profiles/shop/abs.toml`, à la date affichée.
   Vérifie-les sur le site, ou demande à Claude de le faire.
+- **Livraison** : vers la France, une fois par boutique. Certaines ne donnent leurs frais que dans
+  le panier : le total est alors annoncé « au moins ».
 - Le stock est commun à tous tes projets : deux sets de la même couleur comptent chacun dessus.
 - Rien n'est commandé pour toi.
 

@@ -17,3 +17,8 @@
 .shopping-offer {
   overflow-wrap: anywhere;
 }
+.shopping-orders {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}

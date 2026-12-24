@@ -43,8 +43,18 @@ class Product(BaseModel):
     shades: list[Shade]
 
 
+class Shop(BaseModel):
+    """Livraison vers la France : ``shipping`` vide si elle n'est connue que dans le panier."""
+
+    name: str
+    shipping: float | None = Field(None, ge=0)
+    starts_at: bool = Field(False, alias="from")
+    free_from: float | None = None
+
+
 class Catalog(BaseModel):
     checked: dt.date
+    shop: list[Shop]
     product: list[Product]
 
 
@@ -99,6 +109,32 @@ def _offer(match: _Match, missing: float) -> dict[str, Any]:
     }
 
 
+def _orders(offers: list[dict[str, Any]], catalog: Catalog) -> list[dict[str, Any]]:
+    """Une commande par boutique, avec ses frais de port.
+
+    ``shipping`` : None si la boutique ne les donne que dans le panier ; ``shipping_from`` :
+    ils peuvent être plus élevés.
+    """
+    amounts: dict[str, float] = {}
+    for offer in offers:
+        amounts[offer["shop"]] = amounts.get(offer["shop"], 0.0) + offer["price"]
+    shops = {shop.name: shop for shop in catalog.shop}
+    orders = []
+    for name, amount in amounts.items():
+        shop = shops[name]
+        free = shop.free_from is not None and round(amount, 2) >= shop.free_from
+        orders.append(
+            {
+                "shop": name,
+                "amount": round(amount, 2),
+                "shipping": 0.0 if free else shop.shipping,
+                "shipping_from": shop.starts_at and not free,
+                "free_from": shop.free_from,
+            }
+        )
+    return orders
+
+
 def shopping_list(
     needs: Iterable[Need], stock: dict[int, float], catalog: Catalog | None = None
 ) -> dict[str, Any]:
@@ -128,10 +164,15 @@ def shopping_list(
         lines.append(line)
     lines.sort(key=lambda line: (-line["missing"], line["color"]))
     bought = [line["buy"] for line in lines if line["buy"]]
+    orders = _orders(bought, catalog)
+    products = sum(b["price"] for b in bought)
     return {
         "lines": lines,
         "spools": sum(b["spools"] for b in bought),
-        "total": round(sum(b["price"] for b in bought), 2),
+        "orders": orders,
+        "products_total": round(products, 2),
+        "total": round(products + sum(o["shipping"] or 0.0 for o in orders), 2),
+        "total_is_minimum": any(o["shipping"] is None or o["shipping_from"] for o in orders),
         "prices_checked": catalog.checked.isoformat(),
         "not_found": [line["color"] for line in lines if line["missing"] and not line["buy"]],
     }
@@ -185,10 +226,22 @@ def describe(result: dict[str, Any]) -> list[str]:
     for color in result["not_found"]:
         told.append(f"  ! {color} : aucun ABS assez proche dans le catalogue")
     if result["spools"]:
+        for order in result["orders"]:
+            told.append(f"  {order['shop']} : {order['amount']:.2f} €, {_shipping(order)}")
+        least = "au moins " if result["total_is_minimum"] else ""
         told.append(
-            f"  Total : {result['total']:.2f} € hors livraison, prix du {result['prices_checked']}"
+            f"  Total livré en France : {least}{result['total']:.2f} €, "
+            f"prix du {result['prices_checked']}"
         )
     return told
+
+
+def _shipping(order: dict[str, Any]) -> str:
+    if order["shipping"] is None:
+        return f"port affiché dans le panier (gratuit dès {order['free_from']:.0f} €)"
+    if order["shipping"] == 0:
+        return "livraison gratuite"
+    return f"port {'à partir de ' if order['shipping_from'] else ''}{order['shipping']:.2f} €"
 
 
 def _remarks(offer: dict[str, Any]) -> str:

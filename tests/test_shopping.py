@@ -27,7 +27,9 @@ def _need(code: int, grams: float) -> Need:
 
 def test_catalog_is_usable() -> None:
     catalog = shopping.load_catalog()
+    shops = {shop.name for shop in catalog.shop}
     for product in catalog.product:
+        assert product.shop in shops
         assert product.url.startswith("https://")
         assert product.shades
         for shade in product.shades:
@@ -48,7 +50,21 @@ def test_spools_margin_and_cheaper_choice() -> None:
     assert not red["cheaper"]["ready_settings"]
     assert (white["missing"], white["buy"], white["cheaper"]) == (0, None, None)
     assert result["spools"] == 2
-    assert result["total"] == red["buy"]["price"] == round(2 * red["buy"]["price_each"], 2)
+    assert result["products_total"] == round(2 * red["buy"]["price_each"], 2)
+
+
+def test_shipping_is_counted_once_per_shop() -> None:
+    result = shopping.shopping_list([_need(4, 100), _need(15, 100), _need(72, 100)], {})
+    orders = {order["shop"]: order for order in result["orders"]}
+    assert (orders["Machines-3D"]["shipping"], orders["Machines-3D"]["shipping_from"]) == (
+        8.2,
+        True,
+    )
+    assert orders["Grossiste3D"]["shipping"] is None
+    assert result["total"] == round(result["products_total"] + 8.2, 2)
+    assert result["total_is_minimum"]
+    many = shopping.shopping_list([_need(72, 3500)], {})  # 4 bobines : port offert
+    assert (many["orders"][0]["shipping"], many["total_is_minimum"]) == (0, False)
 
 
 def test_faithful_color_wins_over_price_and_unknown_is_told() -> None:
@@ -96,3 +112,4 @@ def test_shown_everywhere_before_printing(store: Store, plan: FabricationPlan) -
     assert shown.exit_code == 0, shown.output
     assert "rouge : 22 g, 5 g en stock" in shown.output
     assert told["lines"][0]["buy"]["url"] in shown.output
+    assert "Total livré en France : au moins 28.12 €" in shown.output
