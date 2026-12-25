@@ -1,15 +1,20 @@
 """Liste d'achat : grammes par couleur, bobines, filament conseillé et lien."""
 
+import datetime as dt
+import json
+from typing import Any
+
 import pytest
 from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from brick_factory.api.app import create_app
 from brick_factory.cli import app
+from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication import build as fabrication
 from brick_factory.fabrication import shopping
 from brick_factory.fabrication.planning import FabricationPlan
-from brick_factory.fabrication.shopping import Need
+from brick_factory.fabrication.shopping import Catalog, Need, Offer
 from brick_factory.parts.colors import palette
 from brick_factory.project import queue as printing
 from brick_factory.project.prints import PrintDesk, set_stock
@@ -41,39 +46,115 @@ def test_catalog_is_usable() -> None:
         assert line["buy"]["close_color"], line["color"]
 
 
-def test_spools_margin_and_cheaper_choice() -> None:
+def _found(**changes: Any) -> Offer:
+    values: dict[str, Any] = {
+        "color": "rouge", "product": "Marque ABS", "shade": "Rouge", "close_color": True,
+        "shop": "Boutique", "url": "https://exemple.fr/abs-rouge", "price_ttc": 10.0,
+        "grams": 1000, "shipping": 0.0, "tolerance_mm": 0.02, "nozzle_max_c": 270,
+    }  # fmt: skip
+    return Offer.model_validate(values | changes)
+
+
+def test_spools_margin_and_bambu_reference() -> None:
     result = shopping.shopping_list([_need(4, 950), _need(15, 100)], {15: 500.0})
     red, white = result["lines"]
     assert (red["with_margin"], red["missing"], red["buy"]["spools"]) == (1045, 1045, 2)
-    assert red["buy"]["ready_settings"]
-    assert red["cheaper"]["price"] < red["buy"]["price"]
-    assert not red["cheaper"]["ready_settings"]
-    assert (white["missing"], white["buy"], white["cheaper"]) == (0, None, None)
+    assert red["buy"]["equivalent"] and not red["buy"]["bambu"]
+    assert red["bambu"]["bambu"] and red["bambu"]["price"] > red["buy"]["price"]
+    assert (white["missing"], white["buy"], white["bambu"]) == (0, None, None)
     assert result["spools"] == 2
     assert result["products_total"] == round(2 * red["buy"]["price_each"], 2)
 
 
-def test_shipping_is_counted_once_per_shop() -> None:
-    result = shopping.shopping_list([_need(4, 100), _need(15, 100), _need(72, 100)], {})
-    orders = {order["shop"]: order for order in result["orders"]}
-    assert (orders["Machines-3D"]["shipping"], orders["Machines-3D"]["shipping_from"]) == (
-        8.2,
-        True,
+def _catalog(*products: tuple[str, float, int, bool], shops: dict[str, float | None]) -> Catalog:
+    return Catalog.model_validate(
+        {
+            "checked": "2026-12-25",
+            "shop": [{"name": n, "shipping": s, "free_from": 69} for n, s in shops.items()],
+            "product": [
+                {
+                    "name": f"ABS {shop}", "shop": shop, "url": "https://exemple.fr",
+                    "price": price, "grams": 1000, "equivalent": good,
+                    "shades": [{"name": "x", "match": [code], "near": []}],
+                }
+                for shop, price, code, good in products
+            ],
+        }
+    )  # fmt: skip
+
+
+def test_delivered_total_decides_not_the_shelf_price() -> None:
+    catalog = _catalog(
+        ("A", 15, 4, True), ("A", 15, 15, True), ("B", 12, 4, True), shops={"A": 5, "B": 9}
     )
-    assert orders["Grossiste3D"]["shipping"] is None
-    assert result["total"] == round(result["products_total"] + 8.2, 2)
-    assert result["total_is_minimum"]
-    many = shopping.shopping_list([_need(72, 3500)], {})  # 4 bobines : port offert
-    assert (many["orders"][0]["shipping"], many["total_is_minimum"]) == (0, False)
+    both = shopping.shopping_list([_need(4, 10), _need(15, 10)], {}, catalog)
+    assert [o["shop"] for o in both["orders"]] == ["A"]  # le rouge de B ajouterait 9 € de port
+    assert both["total"] == 35
+    many = shopping.shopping_list([_need(4, 3500), _need(15, 10)], {}, catalog)
+    assert {o["shop"]: o["shipping"] for o in many["orders"]} == {"A": 0}  # 5 bobines, port offert
+
+
+def test_unverified_quality_is_only_a_fallback() -> None:
+    catalog = _catalog(
+        ("A", 5, 4, False), ("B", 20, 4, True), ("A", 5, 15, False), shops={"A": 0, "B": None}
+    )
+    red, white = shopping.shopping_list([_need(4, 20), _need(15, 10)], {}, catalog)["lines"]
+    assert (red["buy"]["shop"], red["buy"]["equivalent"]) == ("B", True)
+    assert (white["buy"]["shop"], white["buy"]["equivalent"]) == ("A", False)
 
 
 def test_faithful_color_wins_over_price_and_unknown_is_told() -> None:
     dark_grey = shopping.shopping_list([_need(72, 10)], {})["lines"][0]
-    assert dark_grey["buy"]["close_color"]
-    assert dark_grey["cheaper"] is None  # le gris moins cher n'est qu'approchant
+    assert dark_grey["buy"]["close_color"]  # le gris moins cher n'est qu'approchant
     nothing = shopping.shopping_list([Need("chrome", 383, "#E0E0E0", 10)], {})
     assert nothing["not_found"] == ["chrome"]
     assert (nothing["spools"], nothing["total"]) == (0, 0)
+
+
+def test_web_offers_are_used_then_expire(
+    store: Store, plan: FabricationPlan, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    before = shopping.for_plan(store, plan)
+    assert before["search_needed"] == ["rouge"]
+    shopping.record_offers(store, [_found()], [4, 15])
+    after = shopping.for_plan(store, plan)
+    assert after["search_needed"] == []
+    assert after["lines"][0]["buy"]["url"] == "https://exemple.fr/abs-rouge"
+    assert after["total"] == 10
+    assert after["prices_checked"] == dt.date.today().isoformat()
+    # Une nouvelle recherche remplace l'ancienne, même si elle ne trouve rien de mieux.
+    shopping.record_offers(store, [], [4])
+    assert shopping.for_plan(store, plan)["lines"][0]["buy"] == before["lines"][0]["buy"]
+    shopping.record_offers(store, [_found()], [])
+    path = store.settings.data_dir / shopping.OFFERS_FILE
+    for days, searched, kept in ((8, False, True), (15, False, False)):
+        day = (dt.date.today() - dt.timedelta(days=days)).isoformat()
+        saved = json.loads(path.read_text())
+        saved["searched"]["4"] = saved["offers"][0]["checked"] = day
+        path.write_text(json.dumps(saved))
+        late = shopping.for_plan(store, plan)
+        assert (late["search_needed"] == []) is searched
+        assert (late["lines"][0]["buy"]["shop"] == "Boutique") is kept
+    path.write_text("abîmé")
+    assert shopping.for_plan(store, plan)["lines"][0]["buy"] == before["lines"][0]["buy"]
+
+
+def test_reread_page_replaces_the_catalog_price(store: Store) -> None:
+    known = next(p for p in shopping.load_catalog().product if p.name == "SUNLU ABS")
+    shopping.record_offers(
+        store, [_found(product=known.name, shop=known.shop, url=known.url, price_ttc=15.5)], []
+    )
+    line = shopping.for_colors(store, [_need(4, 10)], {})["lines"][0]
+    assert line["buy"]["price"] == 15.5
+
+
+@pytest.mark.parametrize(
+    ("changes", "why"), [({"tolerance_mm": 0.05}, "tolérance"), ({"nozzle_max_c": 250}, "250 °C")]
+)
+def test_lower_quality_is_refused(store: Store, changes: dict[str, Any], why: str) -> None:
+    with pytest.raises(BrickFactoryError, match=why):
+        shopping.record_offers(store, [_found(**changes)], [])
+    assert not (store.settings.data_dir / shopping.OFFERS_FILE).exists()
 
 
 def test_only_real_prints_reduce_the_list(
@@ -112,4 +193,4 @@ def test_shown_everywhere_before_printing(store: Store, plan: FabricationPlan) -
     assert shown.exit_code == 0, shown.output
     assert "rouge : 22 g, 5 g en stock" in shown.output
     assert told["lines"][0]["buy"]["url"] in shown.output
-    assert "Total livré en France : au moins 28.12 €" in shown.output
+    assert "Total livré en France : 12.39 €" in shown.output

@@ -219,7 +219,7 @@ En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalo
 `model_generate`,
 `model_check`, `model_edit`, `set_instructions`, `instructions_build`,
 `instructions_status`, `fabrication_plan`, `slice_plates`, `fabrication_status`,
-`print_send`, `printer_status`, `inventory_update`, `photos_check`, `source_from_photos`,
+`print_send`, `printer_status`, `inventory_update`, `filament_offers`, `photos_check`, `source_from_photos`,
 `photos_status`, `backup_create`.
 
 Prévu (plan v3, section 5.1) : `calibration_record`.

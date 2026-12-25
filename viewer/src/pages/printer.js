@@ -322,7 +322,7 @@ function drawFilament() {
                     ? el("p", { class: "note" }, `Assez pour la file, mais il manque ${grams(f.missing)} pour finir tous tes sets.`)
                     : el("p", { class: "note" }, f.all ? `${grams(f.all)} à utiliser.` : "Aucun plateau en attente."),
                 offerLine("À acheter", f.buy.buy),
-                offerLine("Moins cher", f.buy.cheaper),
+                offerLine("En Bambu Lab", f.buy.bambu),
               ),
               el(
                 "div",

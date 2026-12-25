@@ -1,12 +1,13 @@
 # Filaments ABS à proposer dans la liste d'achat (1,75 mm, prix TTC).
+# Point de départ : les offres que Claude trouve sur le web (outil filament_offers) s'y ajoutent.
 # Relevés à la main sur les pages des boutiques : corriger `checked` avec les prix.
 #
-# level : 1 = réglages X2D fournis par Bambu Studio, ceux qu'emploie notre découpe ;
-#         2 = marque connue, mais température et débit à régler avant la calibration ;
-#         3 = pareil, sans marque annoncée.
+# equivalent : qualité vérifiée comme équivalente au Bambu Lab ABS (voir docs/fabrication.md) ;
+#              les autres ne servent que si aucun ABS équivalent n'existe dans la couleur.
+# bambu : ABS de Bambu Lab, la référence, celle dont notre découpe emploie les réglages.
 # match : codes couleur LDraw que cette teinte remplace bien ; near : de façon approchée.
 # Choisis d'après les teintes publiées (nuanciers, codes RAL), pas d'après une pièce imprimée.
-checked = 2026-12-24
+checked = 2026-12-25
 
 # Livraison vers la France métropolitaine, par commande. shipping : frais en euros, absent si la
 # boutique ne les affiche que dans le panier ; from = true : « à partir de » ; free_from : montant
@@ -39,7 +40,8 @@ shop = "Machines-3D"
 url = "https://www.machines-3d.com/en/bambu-lab-abs-filament-1kg-10-colors-xml-367_929_1099-6450.html"
 price = 19.92
 grams = 1000
-level = 1
+equivalent = true
+bambu = true
 shades = [
   { name = "Black (40101)", match = [0], near = [256] },
   { name = "White (40100)", match = [15], near = [] },
@@ -59,7 +61,8 @@ shop = "iGo3D"
 url = "https://www.igo3d.com/bambu-lab-abs-filament-175-mm-1000-g-en"
 price = 19.99
 grams = 1000
-level = 1
+equivalent = true
+bambu = true
 shades = [
   { name = "Beige (40401)", match = [19], near = [28] },
   { name = "Olive (40502)", match = [], near = [330] },
@@ -71,7 +74,7 @@ shop = "SUNLU France"
 url = "https://fr.store.sunlu.com/en/products/over-3kg-bundle-sale-abs-filament-1kg-roll"
 price = 12.39
 grams = 1000
-level = 2
+equivalent = true  # ±0,03 mm, buse 240–270 °C (page du produit, 25/12/2026)
 shades = [
   { name = "Black", match = [0], near = [256] },
   { name = "White", match = [15], near = [] },
@@ -92,7 +95,7 @@ shop = "PentaPrint3D"
 url = "https://pentaprint3d.fr/produit/filament-esun-abs-1-75mm-1kg/"
 price = 21.90
 grams = 1000
-level = 2
+equivalent = false
 shades = [
   { name = "Vert Pin", match = [], near = [288] },
   { name = "Magenta", match = [26], near = [5] },
@@ -105,7 +108,7 @@ shop = "Grossiste3D"
 url = "https://www.grossiste3d.com/abs/1223-fil-3d-abs-1-kg-175-mm-dark-gris-3008800012312.html"
 price = 19.90
 grams = 1000
-level = 3
+equivalent = false
 shades = [
   { name = "Dark Gris Anthracite", match = [72], near = [8] },
 ]
@@ -116,7 +119,7 @@ shop = "Grossiste3D"
 url = "https://www.grossiste3d.com/abs/374-fil-3d-abs-1-kg-175-mm-marron.html"
 price = 19.90
 grams = 1000
-level = 3
+equivalent = false
 shades = [
   { name = "Marron", match = [70], near = [6, 308] },
 ]
@@ -127,7 +130,7 @@ shop = "Grossiste3D"
 url = "https://www.grossiste3d.com/abs/372-fil-3d-abs-1-kg-175-mm-dark-rouge.html"
 price = 19.90
 grams = 1000
-level = 3
+equivalent = false
 shades = [
   { name = "Dark Rouge", match = [320], near = [] },
 ]
@@ -138,7 +141,7 @@ shop = "Grossiste3D"
 url = "https://www.grossiste3d.com/abs/8-filament-3d-abs-1-kg-175-mm-vert.html"
 price = 19.90
 grams = 1000
-level = 3
+equivalent = false
 shades = [
   { name = "Vert", match = [10], near = [2, 27] },
 ]
@@ -149,7 +152,7 @@ shop = "Grossiste3D"
 url = "https://www.grossiste3d.com/abs/9-filament-3d-abs-1-kg-175-mm-violet.html"
 price = 19.90
 grams = 1000
-level = 3
+equivalent = false
 shades = [
   { name = "Violet", match = [], near = [22, 85] },
 ]
@@ -160,7 +163,7 @@ shop = "Grossiste3D"
 url = "https://www.grossiste3d.com/abs/12-fil-3d-abs-1-kg-175-mm-rose.html"
 price = 19.90
 grams = 1000
-level = 3
+equivalent = false
 shades = [
   { name = "Rose", match = [], near = [13] },
 ]
@@ -171,7 +174,7 @@ shop = "Grossiste3D"
 url = "https://www.grossiste3d.com/abs/130-fil-3d-abs-1-kg-175-mm-transparent-3008800001262.html"
 price = 19.90
 grams = 1000
-level = 3
+equivalent = false
 shades = [
   { name = "Transparent", match = [47], near = [] },
 ]

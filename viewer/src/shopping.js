@@ -1,4 +1,4 @@
-// Filament à acheter avant d'imprimer : conseillé, moins cher, prix et lien vers la boutique.
+// Filament à acheter avant d'imprimer : meilleur prix trouvé, Bambu Lab pour comparer, et liens.
 import "./shopping.css";
 import { count, el, plural, sentence } from "./dom.js";
 
@@ -9,7 +9,7 @@ export function offerLine(label, offer) {
   if (!offer) return null;
   const remarks = [
     offer.close_color ? "" : "teinte approchée",
-    offer.ready_settings ? "" : "température et débit à régler",
+    offer.equivalent ? "" : "qualité non vérifiée",
   ].filter(Boolean);
   return el(
     "p",
@@ -26,7 +26,9 @@ export function offerLine(label, offer) {
 }
 
 function shipping(order) {
-  if (order.shipping === null) return `port affiché dans le panier, gratuit dès ${euros.format(order.free_from)}`;
+  if (order.shipping === null) {
+    return "port affiché dans le panier" + (order.free_from ? `, gratuit dès ${euros.format(order.free_from)}` : "");
+  }
   if (order.shipping === 0) return "livraison gratuite";
   return `port ${order.shipping_from ? "à partir de " : ""}${euros.format(order.shipping)}`;
 }
@@ -53,7 +55,7 @@ export function shoppingList(list) {
             line.missing ? "" : ", rien à acheter",
           ),
           offerLine("À acheter", line.buy),
-          offerLine("Moins cher", line.cheaper),
+          offerLine("En Bambu Lab", line.bambu),
           line.missing && !line.buy
             ? el("p", { class: "note" }, "Aucun ABS assez proche dans le catalogue : demande à Claude d'en chercher un.")
             : null,
@@ -80,6 +82,13 @@ export function shoppingList(list) {
       { class: "note" },
       `10 % de marge compris. Prix relevés le ${day.format(new Date(list.prices_checked))}, à vérifier sur le site.`,
     ),
+    list.search_needed.length
+      ? el(
+          "p",
+          { class: "shopping-search" },
+          `Prix à rechercher sur le web : ${list.search_needed.join(", ")}. Demande à Claude « cherche le meilleur prix du filament ».`,
+        )
+      : null,
   ]
     .flat()
     .filter(Boolean);

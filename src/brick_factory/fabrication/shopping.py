@@ -1,12 +1,16 @@
 """Liste d'achat avant d'imprimer : grammes par couleur, bobines à acheter, prix et lien.
 
-Le catalogue (``profiles/shop/abs.toml``) est relevé à la main : ni prix ni stock ne sont lus
-en direct. Rien n'est jamais commandé d'ici, Alexandre achète lui-même.
+Règle d'Alexandre : le meilleur prix, livré en France, pour une qualité équivalente à l'ABS de
+Bambu Lab. Claude cherche sur le web et note ce qu'il trouve (``record_offers``) ; le catalogue
+(``profiles/shop/abs.toml``) sert de point de départ. L'app ne lit aucun site elle-même et rien
+n'est jamais commandé d'ici : Alexandre achète.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import itertools
+import json
 import math
 import tomllib
 from collections.abc import Iterable
@@ -14,9 +18,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from brick_factory.config import get_settings
+from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication.profiles import load_filament
 
 if TYPE_CHECKING:
@@ -25,6 +30,18 @@ if TYPE_CHECKING:
 
 MARGIN = 0.10
 """Ratés, purges et amorces de bobine, en plus du poids des plateaux."""
+SEARCH_DAYS = 7
+"""Au-delà, Claude refait la recherche de prix d'une couleur."""
+OFFER_DAYS = 14
+"""Au-delà, une offre trouvée sur le web n'est plus proposée."""
+UNKNOWN_SHIPPING = 8.0
+"""Port supposé, seulement pour comparer, quand la boutique ne l'affiche que dans le panier."""
+TOLERANCE_MM = 0.03
+"""Tolérance de diamètre de l'ABS de Bambu Lab."""
+NOZZLE_C = 270
+"""Température de buse de notre découpe (profil « Bambu ABS »)."""
+MAX_SHOPS = 10
+OFFERS_FILE = "filament_offers.json"
 
 
 class Shade(BaseModel):
@@ -39,8 +56,11 @@ class Product(BaseModel):
     url: str
     price: float = Field(gt=0)
     grams: int = Field(gt=0)
-    level: int = Field(ge=1, le=3)
+    equivalent: bool
+    bambu: bool = False
     shades: list[Shade]
+    checked: dt.date | None = None
+    """Date de l'offre trouvée sur le web ; vide pour le catalogue."""
 
 
 class Shop(BaseModel):
@@ -51,11 +71,36 @@ class Shop(BaseModel):
     starts_at: bool = Field(False, alias="from")
     free_from: float | None = None
 
+    def cost(self, amount: float) -> float | None:
+        if self.free_from is not None and round(amount, 2) >= self.free_from:
+            return 0.0
+        return self.shipping
+
 
 class Catalog(BaseModel):
     checked: dt.date
     shop: list[Shop]
     product: list[Product]
+
+
+class Offer(BaseModel):
+    """Offre d'ABS 1,75 mm trouvée sur le web, vérifiée sur la page de la boutique."""
+
+    color: str | int = Field(description="Couleur LEGO à remplacer : nom français ou code LDraw")
+    product: str = Field(min_length=2, description="Marque et gamme, sans la couleur")
+    shade: str = Field(min_length=1, description="Nom de la teinte dans la boutique")
+    close_color: bool = Field(description="false si la teinte n'est qu'approchante")
+    shop: str = Field(min_length=2)
+    url: str = Field(pattern=r"^https://[^\s]+$", description="Page exacte du produit")
+    price_ttc: float = Field(gt=0, le=200, description="Prix d'une bobine en euros, TVA comprise")
+    grams: int = Field(ge=250, le=10_000, description="Poids de filament par bobine")
+    shipping: float | None = Field(
+        description="Port vers la France, TTC ; null si la boutique ne le dit que dans le panier"
+    )
+    free_from: float | None = Field(None, gt=0, description="Port gratuit dès ce montant")
+    tolerance_mm: float = Field(gt=0, description="Tolérance de diamètre annoncée, en mm")
+    nozzle_max_c: int = Field(description="Température de buse maximale annoncée")
+    bambu: bool = Field(False, description="true pour l'ABS de Bambu Lab lui-même")
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,32 +125,185 @@ def load_catalog(profiles_dir: Path | None = None) -> Catalog:
         return Catalog.model_validate(tomllib.load(handle))
 
 
+def _saved(store: Store) -> dict[str, Any]:
+    try:
+        saved = json.loads((store.settings.data_dir / OFFERS_FILE).read_text(encoding="utf-8"))
+        return {"searched": dict(saved["searched"]), "offers": list(saved["offers"])}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"searched": {}, "offers": []}
+
+
+def _age(day: str) -> int:
+    """Jours écoulés ; une date illisible ou à venir compte comme périmée."""
+    try:
+        age = (dt.date.today() - dt.date.fromisoformat(day)).days
+    except ValueError:
+        return OFFER_DAYS + 1
+    return age if age >= 0 else OFFER_DAYS + 1
+
+
+def record_offers(store: Store, offers: list[Offer], searched: list[int]) -> None:
+    """Garde le résultat d'une recherche : il remplace les offres de ces couleurs.
+
+    ``searched`` : codes des couleurs cherchées, même sans rien trouver de mieux.
+    """
+    from brick_factory.fabrication.build import write_text
+    from brick_factory.parts.colors import resolve_color
+
+    today = dt.date.today().isoformat()
+    fresh = []
+    for offer in offers:
+        what = f"{offer.product} ({offer.shop})"
+        if offer.tolerance_mm > TOLERANCE_MM:
+            raise BrickFactoryError(
+                f"{what} : tolérance de ±{offer.tolerance_mm} mm, moins bonne que Bambu Lab "
+                f"(±{TOLERANCE_MM} mm)"
+            )
+        if offer.nozzle_max_c < NOZZLE_C:
+            raise BrickFactoryError(
+                f"{what} : prévu jusqu'à {offer.nozzle_max_c} °C, notre découpe monte à "
+                f"{NOZZLE_C} °C"
+            )
+        code = resolve_color(offer.color, store.settings.ldraw_library).code
+        fresh.append({**offer.model_dump(), "color": code, "checked": today})
+    done = {*searched, *(line["color"] for line in fresh)}
+    saved = _saved(store)
+    kept = [
+        o for o in saved["offers"] if o["color"] not in done and _age(o["checked"]) <= OFFER_DAYS
+    ]
+    searches = {**saved["searched"], **{str(code): today for code in done}}
+    store.settings.data_dir.mkdir(parents=True, exist_ok=True)
+    write_text(
+        store.settings.data_dir / OFFERS_FILE,
+        json.dumps({"searched": searches, "offers": kept + fresh}, ensure_ascii=False, indent=1),
+    )
+
+
+def current_catalog(store: Store) -> Catalog:
+    """Catalogue complété par les offres récentes trouvées sur le web, port compris."""
+    catalog = load_catalog(store.settings.profiles_dir)
+    shops = {shop.name.casefold(): shop for shop in catalog.shop}
+    products = []
+    for line in _saved(store)["offers"]:
+        try:
+            offer, day = Offer.model_validate(line), dt.date.fromisoformat(line["checked"])
+        except (ValidationError, ValueError, KeyError, TypeError):
+            continue
+        if _age(day.isoformat()) > OFFER_DAYS:
+            continue
+        code = int(offer.color)
+        shop = Shop(name=offer.shop, shipping=offer.shipping, free_from=offer.free_from)
+        known = shops.get(offer.shop.casefold())
+        if known is not None:
+            shop.name = known.name
+        shops[offer.shop.casefold()] = shop
+        products.append(
+            Product(
+                name=offer.product,
+                shop=shop.name,
+                url=offer.url,
+                price=offer.price_ttc,
+                grams=offer.grams,
+                equivalent=True,
+                bambu=offer.bambu,
+                shades=[
+                    Shade(
+                        name=offer.shade,
+                        match=[code] if offer.close_color else [],
+                        near=[] if offer.close_color else [code],
+                    )
+                ],
+                checked=day,
+            )
+        )
+    # Une page relue sur le web remplace son ancien prix.
+    renewed = {(p.url, code) for p in products for s in p.shades for code in (*s.match, *s.near)}
+    old = []
+    for product in catalog.product:
+        shades = [
+            Shade(
+                name=s.name,
+                match=[c for c in s.match if (product.url, c) not in renewed],
+                near=[c for c in s.near if (product.url, c) not in renewed],
+            )
+            for s in product.shades
+        ]
+        old.append(product.model_copy(update={"shades": shades}))
+    return Catalog(checked=catalog.checked, shop=list(shops.values()), product=products + old)
+
+
 def _matches(code: int, catalog: Catalog) -> list[_Match]:
-    """Filaments possibles, le meilleur d'abord : teinte, puis réglages prêts, puis prix."""
-    found = [
+    return [
         _Match(product, shade.name, code in shade.match)
         for product in catalog.product
         for shade in product.shades
         if code in shade.match or code in shade.near
     ]
-    return sorted(
-        found, key=lambda m: (not m.close, m.product.level, m.product.price / m.product.grams)
-    )
 
 
-def _offer(match: _Match, missing: float) -> dict[str, Any]:
-    spools = math.ceil(missing / match.product.grams)
+def _best(matches: list[_Match]) -> list[_Match]:
+    """Ceux entre lesquels seul le prix décide : la teinte passe d'abord, puis la qualité."""
+    top = max(((m.close, m.product.equivalent) for m in matches), default=None)
+    return [m for m in matches if (m.close, m.product.equivalent) == top]
+
+
+def _spools(match: _Match, missing: float) -> int:
+    return math.ceil(missing / match.product.grams)
+
+
+def _price(match: _Match, missing: float) -> float:
+    return _spools(match, missing) * match.product.price
+
+
+def _basket(wanted: list[tuple[int, list[_Match]]], catalog: Catalog) -> list[_Match]:
+    """Un filament par couleur, au total le plus bas une fois livré.
+
+    Chaque ``wanted`` : grammes manquants et filaments possibles. Le port se paie une fois par
+    boutique, donc tout prendre au même endroit peut coûter moins cher.
+    """
+    shops = {shop.name: shop for shop in catalog.shop}
+    names = sorted({m.product.shop for _, matches in wanted for m in matches})
+    if len(names) > MAX_SHOPS:  # trop de combinaisons : le moins cher de chaque couleur
+        return [min(matches, key=lambda m: _price(m, missing)) for missing, matches in wanted]
+    best: tuple[float, list[_Match]] | None = None
+    for size in range(1, len(names) + 1):
+        for allowed in itertools.combinations(names, size):
+            chosen: list[_Match] = []
+            amounts: dict[str, float] = {}
+            for missing, matches in wanted:
+                here = [m for m in matches if m.product.shop in allowed]
+                if not here:
+                    break
+                pick = min(here, key=lambda m: _price(m, missing))
+                chosen.append(pick)
+                shop = pick.product.shop
+                amounts[shop] = amounts.get(shop, 0.0) + _price(pick, missing)
+            if len(chosen) < len(wanted):
+                continue
+            total = 0.0
+            for name, amount in amounts.items():
+                cost = shops[name].cost(amount)
+                total += amount + (UNKNOWN_SHIPPING if cost is None else cost)
+            if best is None or total < best[0] - 0.005:
+                best = (total, chosen)
+    return best[1] if best else []
+
+
+def _offer(match: _Match, missing: float, catalog: Catalog) -> dict[str, Any]:
+    product = match.product
     return {
-        "product": match.product.name,
+        "product": product.name,
         "shade": match.shade,
         "close_color": match.close,
-        "ready_settings": match.product.level == 1,
-        "shop": match.product.shop,
-        "url": match.product.url,
-        "spools": spools,
-        "spool_grams": match.product.grams,
-        "price_each": match.product.price,
-        "price": round(spools * match.product.price, 2),
+        "bambu": product.bambu,
+        "equivalent": product.equivalent,
+        "shop": product.shop,
+        "url": product.url,
+        "spools": _spools(match, missing),
+        "spool_grams": product.grams,
+        "price_each": product.price,
+        "price": round(_price(match, missing), 2),
+        "checked": (product.checked or catalog.checked).isoformat(),
     }
 
 
@@ -122,13 +320,13 @@ def _orders(offers: list[dict[str, Any]], catalog: Catalog) -> list[dict[str, An
     orders = []
     for name, amount in amounts.items():
         shop = shops[name]
-        free = shop.free_from is not None and round(amount, 2) >= shop.free_from
+        cost = shop.cost(amount)
         orders.append(
             {
                 "shop": name,
                 "amount": round(amount, 2),
-                "shipping": 0.0 if free else shop.shipping,
-                "shipping_from": shop.starts_at and not free,
+                "shipping": cost,
+                "shipping_from": shop.starts_at and cost != 0,
                 "free_from": shop.free_from,
             }
         )
@@ -136,33 +334,52 @@ def _orders(offers: list[dict[str, Any]], catalog: Catalog) -> list[dict[str, An
 
 
 def shopping_list(
-    needs: Iterable[Need], stock: dict[int, float], catalog: Catalog | None = None
+    needs: Iterable[Need],
+    stock: dict[int, float],
+    catalog: Catalog | None = None,
+    searched: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Une ligne par couleur, avec ce qui manque, l'achat conseillé et un choix moins cher."""
+    """Une ligne par couleur : ce qui manque, l'achat conseillé, et Bambu Lab pour comparer.
+
+    ``searched`` : date de la dernière recherche de prix, par code couleur.
+    ``search_needed`` : couleurs à acheter dont Claude doit (re)chercher le prix.
+    """
     catalog = catalog or load_catalog()
-    lines = []
-    for need in needs:
+    lines: list[dict[str, Any]] = []
+    wanted: list[tuple[int, list[_Match]]] = []
+    to_buy: list[dict[str, Any]] = []
+    search = []
+    for need in sorted(needs, key=lambda n: n.color):
         have = stock.get(need.code, 0.0)
-        wanted = math.ceil(need.grams * (1 + MARGIN))
-        missing = max(0, math.ceil(wanted - have))
+        total = math.ceil(need.grams * (1 + MARGIN))
+        missing = max(0, math.ceil(total - have))
         line: dict[str, Any] = {
             "color": need.color,
             "color_value": need.value,
             "grams": round(need.grams, 1),
-            "with_margin": wanted,
+            "with_margin": total,
             "in_stock": round(have),
             "missing": missing,
             "buy": None,
-            "cheaper": None,
+            "bambu": None,
         }
-        if missing and (matches := _matches(need.code, catalog)):
-            best = line["buy"] = _offer(matches[0], missing)
-            others = [_offer(m, missing) for m in matches[1:] if m.close or not matches[0].close]
-            cheaper = min(others, key=lambda o: o["price"], default=None)
-            if cheaper and cheaper["price"] < best["price"]:
-                line["cheaper"] = cheaper
         lines.append(line)
-    lines.sort(key=lambda line: (-line["missing"], line["color"]))
+        if not missing:
+            continue
+        if _age((searched or {}).get(str(need.code), "")) > SEARCH_DAYS:
+            search.append(need.color)
+        matches = _matches(need.code, catalog)
+        if matches:
+            wanted.append((missing, _best(matches)))
+            to_buy.append(line)
+        if reference := [m for m in matches if m.product.bambu and m.close]:
+            cheapest = min(reference, key=lambda m: _price(m, missing))
+            line["bambu"] = _offer(cheapest, missing, catalog)
+    for line, (missing, _), match in zip(to_buy, wanted, _basket(wanted, catalog), strict=True):
+        line["buy"] = _offer(match, missing, catalog)
+        if match.product.bambu:
+            line["bambu"] = None
+    lines.sort(key=lambda line: -line["missing"])
     bought = [line["buy"] for line in lines if line["buy"]]
     orders = _orders(bought, catalog)
     products = sum(b["price"] for b in bought)
@@ -173,9 +390,15 @@ def shopping_list(
         "products_total": round(products, 2),
         "total": round(products + sum(o["shipping"] or 0.0 for o in orders), 2),
         "total_is_minimum": any(o["shipping"] is None or o["shipping_from"] for o in orders),
-        "prices_checked": catalog.checked.isoformat(),
+        "prices_checked": min((b["checked"] for b in bought), default=catalog.checked.isoformat()),
         "not_found": [line["color"] for line in lines if line["missing"] and not line["buy"]],
+        "search_needed": search,
     }
+
+
+def for_colors(store: Store, needs: Iterable[Need], stock: dict[int, float]) -> dict[str, Any]:
+    """Liste d'achat avec les dernières offres trouvées sur le web."""
+    return shopping_list(needs, stock, current_catalog(store), _saved(store)["searched"])
 
 
 def for_plan(store: Store, plan: FabricationPlan) -> dict[str, Any]:
@@ -200,7 +423,7 @@ def for_plan(store: Store, plan: FabricationPlan) -> dict[str, Any]:
             (before.grams if before else 0.0) + grams(plate, density),
         )
     return {
-        **shopping_list(needs.values(), filament_stock(store)),
+        **for_colors(store, needs.values(), filament_stock(store)),
         "estimated": any(p.sliced is None for p in left),
     }
 
@@ -216,7 +439,7 @@ def describe(result: dict[str, Any]) -> list[str]:
         if line["in_stock"]:
             head += f", {line['in_stock']} g en stock"
         told.append(head if line["missing"] else f"{head}, rien à acheter")
-        for label, offer in (("acheter", line["buy"]), ("moins cher", line["cheaper"])):
+        for label, offer in (("acheter", line["buy"]), ("en Bambu Lab", line["bambu"])):
             if offer:
                 told.append(
                     f"    {label} : {offer['spools']} × {offer['product']}, {offer['shade']}, "
@@ -233,12 +456,19 @@ def describe(result: dict[str, Any]) -> list[str]:
             f"  Total livré en France : {least}{result['total']:.2f} €, "
             f"prix du {result['prices_checked']}"
         )
+    if result["search_needed"]:
+        told.append(
+            "  Prix à rechercher : demande à Claude « cherche le meilleur prix du filament » ("
+            + ", ".join(result["search_needed"])
+            + ")"
+        )
     return told
 
 
 def _shipping(order: dict[str, Any]) -> str:
     if order["shipping"] is None:
-        return f"port affiché dans le panier (gratuit dès {order['free_from']:.0f} €)"
+        free = f" (gratuit dès {order['free_from']:.0f} €)" if order["free_from"] else ""
+        return f"port affiché dans le panier{free}"
     if order["shipping"] == 0:
         return "livraison gratuite"
     return f"port {'à partir de ' if order['shipping_from'] else ''}{order['shipping']:.2f} €"
@@ -248,6 +478,6 @@ def _remarks(offer: dict[str, Any]) -> str:
     notes = []
     if not offer["close_color"]:
         notes.append("teinte approchée")
-    if not offer["ready_settings"]:
-        notes.append("température et débit à régler")
+    if not offer["equivalent"]:
+        notes.append("qualité non vérifiée")
     return f" ({', '.join(notes)})" if notes else ""
