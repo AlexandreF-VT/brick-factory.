@@ -167,6 +167,7 @@ vraie imprimante.
 | Poussière, rotation, proportions, socle | `engine/adjust.py` |
 | Remplissage d'une surface trouée ou en coquille (`seal`) | `engine/form.py` |
 | Objet décrit par des volumes simples | `engine/sketch.py` |
+| Forme lisse, imprimée sans briques | `shapes.py` |
 
 Un service local (TRELLIS.2 sur Apple Silicon) demandera une classe de plus dans
 `reconstruct.py` (`missing`, `run`) et une ligne dans `services` : le reste ne change pas.

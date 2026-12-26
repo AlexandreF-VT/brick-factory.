@@ -1,0 +1,23 @@
+.print-fields {
+  display: grid;
+  gap: var(--f13);
+  max-width: 377px;
+}
+.print-fields .row {
+  flex-wrap: nowrap;
+}
+.print-fields .swatch {
+  flex: none;
+  width: var(--f21);
+  height: var(--f21);
+}
+.print-fields select {
+  flex: 1;
+}
+.choices.two {
+  grid-template-columns: repeat(2, minmax(0, 377px));
+  grid-template-rows: 144px;
+}
+.choices.two .about {
+  max-width: 144px;
+}

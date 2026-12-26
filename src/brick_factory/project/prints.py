@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from brick_factory.errors import ApprovalError, BrickFactoryError
-from brick_factory.fabrication.planning import COUPON_PREFIX
+from brick_factory.fabrication.planning import NOT_BRICKS
 from brick_factory.printer import get_printer
 from brick_factory.printer.base import (
     PrintApproval,
@@ -331,7 +331,7 @@ class PrintDesk:
                 _add(db, "filament", "", row["color"], -row["grams"] * share)
                 if result == "done":
                     for part, count in json.loads(row["parts"]).items():
-                        if part.startswith(COUPON_PREFIX):
+                        if part.startswith(NOT_BRICKS):
                             continue
                         _add(db, "part", part, row["color"], count)
         return status

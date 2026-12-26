@@ -53,6 +53,9 @@
 .choice-file a {
   padding: var(--f13) var(--f21);
 }
+.choice-idea .about {
+  max-width: 144px;
+}
 .choice-file .about {
   max-width: 89px;
 }

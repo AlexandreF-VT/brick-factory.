@@ -243,3 +243,8 @@ progress::-webkit-progress-value {
     padding-inline: var(--f8);
   }
 }
+@media (max-width: 843px) {
+  nav a {
+    font-size: var(--t13);
+  }
+}

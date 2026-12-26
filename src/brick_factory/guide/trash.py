@@ -35,7 +35,7 @@ def _check_idle(store: Store, project: Project) -> None:
     if PrintDesk(store).is_printing(project.id):
         raise BrickFactoryError("ce projet est en cours d'impression : attendre la fin")
     if any(
-        j.project == project.id and journeys.is_running(store.settings, j.id)
+        j.owner == project.id and journeys.is_running(store.settings, j.id)
         for j in journeys.listing(store.settings)
     ) or any(
         work.status(store, version)["status"] == "running"
@@ -62,7 +62,7 @@ def erase(store: Store, project: str) -> None:
     """Efface pour de bon un projet de la corbeille, avec ses parcours."""
     store.erase(project)
     for journey in journeys.listing(store.settings):
-        if journey.project == project:
+        if journey.owner == project:
             journeys.forget(store.settings, journey.id)
 
 

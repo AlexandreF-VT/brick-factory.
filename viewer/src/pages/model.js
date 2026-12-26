@@ -12,11 +12,13 @@ import {
   loadPlate,
   loadPlates,
   loadPrinter,
+  loadShape,
   loadView,
   revoke,
   revokePlate,
 } from "../api.js";
 import { date as format, duration, plural, sentence } from "../dom.js";
+import { bricksForm, printForm } from "../shape-form.js";
 import { shoppingList } from "../shopping.js";
 import { go, isShown } from "../router.js";
 import { Stage } from "../stage.js";
@@ -58,6 +60,17 @@ async function display(view) {
   showMessage("Chargement…");
   try {
     const model = await loadModel(view);
+    if (model.shape) {
+      const shape = await loadShape(model);
+      if (mine !== request) return;
+      current = model;
+      stage.showShape(shape);
+      showMessage("");
+      showPanel(model);
+      showBooklet(model, null);
+      showPlates(model, view.mode === "plates" ? view.plate : null);
+      return;
+    }
     const scene = await stage.load(model.ldraw, model.bricks);
     if (mine !== request) return;
     current = model;
@@ -84,6 +97,7 @@ function showPanel(model) {
   $("title").textContent = model.title;
   const count = plural(model.bricks.length, "pièce");
   $("summary").textContent = model.note ? `${count}. ${model.note}` : count;
+  showShapePanel(model.shape);
   $("explode").value = stage.explosion;
 
   const step = $("step");
@@ -91,14 +105,18 @@ function showPanel(model) {
   step.value = model.steps;
   showStep();
 
-  showNotes("warnings", model.warnings);
+  showNotes("warnings", [...model.warnings, ...(model.shape?.warnings ?? [])]);
   $("bom").replaceChildren(...model.bom.map(bomRow));
 
   const isProject = model.project !== undefined;
-  $("version-field").hidden = $("approval").hidden = !isProject;
+  $("version-field").hidden = !isProject;
+  $("approval").hidden = !isProject || Boolean(model.shape);
+  const home = model.shape ? "formes" : "projets";
+  $("back").href = `#${home}`;
+  $("back").textContent = model.shape ? "Formes 3D" : "Mes projets";
   $("discard").replaceChildren(
     ...(isProject
-      ? [trashButton({ id: model.project, name: model.title }, () => isShown("modele") && go("projets"))]
+      ? [trashButton({ id: model.project, name: model.title }, () => isShown("modele") && go(home))]
       : []),
   );
   if (isProject) {
@@ -108,6 +126,17 @@ function showPanel(model) {
     showApproval();
   }
   showInventory(model.inventory);
+}
+
+// Forme lisse : ses cotes, puis ses deux suites. Rien de ce qui concerne des briques.
+function showShapePanel(shape) {
+  $("shape").hidden = !shape;
+  $("selection").hidden = $("bom").parentElement.hidden = $("check").hidden = Boolean(shape);
+  if (!shape) return;
+  const sides = shape.size_mm.map((mm) => number.format(mm / 10)).join(" × ");
+  $("summary").textContent = `Forme lisse, ${sides} cm.${shape.description ? ` ${shape.description}` : ""}`;
+  $("shape-print").replaceChildren(printForm(shape));
+  $("shape-bricks").replaceChildren(bricksForm(shape));
 }
 
 // Remarques repliées : leur nombre se voit, leur texte se lit au besoin.
@@ -187,7 +216,7 @@ function closeBooklet() {
 
 function showMode() {
   const reading = page !== null;
-  $("explode-field").hidden = reading || plate !== null;
+  $("explode-field").hidden = reading || plate !== null || Boolean(current?.shape);
   $("step-field").hidden = reading || plate !== null || !current || current.steps < 2;
   $("booklet-moves").hidden = $("booklet-close").hidden = $("sheet").hidden = !reading;
   $("plate-moves").hidden = plate === null;
@@ -216,6 +245,7 @@ async function showPlates(model, wanted) {
   if (model !== current) return;
   // Des pièces de calibration se préparent sur leur page, et une ancienne version ne se prépare pas.
   $("prepare").hidden =
+    Boolean(model.shape) ||
     found.plates.length > 0 ||
     model.project.startsWith("calibration-") ||
     model.version !== Math.max(...model.versions);
@@ -277,11 +307,15 @@ function showPlateMode() {
   $("plates-open").textContent = open ? "Revenir au modèle" : "Voir les plateaux";
   $("plate-field").hidden = $("plate-detail").hidden = !open;
   $("print-approval").hidden = !open;
-  $("approval").hidden = open || current.project === undefined;
+  const shape = Boolean(current.shape);
+  $("approval").hidden = open || shape || current.project === undefined;
   $("shopping").hidden = open || !tray.shopping.lines.length;
-  $("selection").hidden = $("booklet").hidden = open;
+  $("shape").hidden = open || !shape;
+  $("booklet").hidden = open;
+  $("selection").hidden = open || shape;
+  $("bom").parentElement.hidden = shape;
   if (!open) $("booklet").hidden = !booklet.steps.length;
-  $("check").hidden = open || current.project === undefined;
+  $("check").hidden = open || shape || current.project === undefined;
   $("bom-title").textContent = open ? "Pièces du plateau" : "Liste de pièces";
   $("bom").replaceChildren(
     ...(open

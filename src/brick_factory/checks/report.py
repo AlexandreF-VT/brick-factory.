@@ -159,12 +159,14 @@ def check_version(
     store: Store, version: Version, library: LDrawLibrary | None = None
 ) -> ModelCheck:
     """Contrôle d'une version enregistrée. Une version ne change pas : le bilan est gardé."""
+    from brick_factory import shapes
     from brick_factory.sources.set_import import load_check
 
     if importlib.util.find_spec("scipy") is None:
         raise BrickFactoryError(
             "contrôle impossible : bibliothèques manquantes (uv sync --all-extras)"
         )
+    shapes.require_bricks(store, version)
     key = (store.current_digest(version), None if library is None else str(library.root))
     if key not in _KEPT:
         model = store.load_model(version)

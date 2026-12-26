@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from brick_factory import shapes
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication import build as fabrication
 from brick_factory.guide.journey import listing
@@ -44,7 +45,7 @@ def _built(store: Store) -> dict[str, str]:
 def shelf(store: Store) -> list[dict[str, Any]]:
     """Tous les projets, le plus récemment modifié d'abord."""
     built, desk = _built(store), PrintDesk(store)
-    open_journeys = {j.project: j for j in listing(store.settings) if j.project and j.current}
+    open_journeys = {j.owner: j for j in listing(store.settings) if j.owner and j.current}
     rows = []
     for project in store.projects():
         journey = open_journeys.get(project.id)
@@ -64,6 +65,7 @@ def _entry(store: Store, desk: PrintDesk, project: Project, built: str | None) -
         "id": project.id,
         "name": project.name,
         "calibration": project.id.startswith(CALIBRATION),
+        "shape": False,
         "version": project.latest,
         "changed_at": project.created_at,
         "bricks": 0,
@@ -76,6 +78,8 @@ def _entry(store: Store, desk: PrintDesk, project: Project, built: str | None) -
         return {**entry, "stage": "empty"}
     version = store.version(project.id)
     entry |= {"changed_at": version.created_at, "bricks": version.bricks}
+    if shapes.is_shape(store, version):
+        entry |= {"shape": True, "name": shapes.name_of(project)}
     try:
         entry["notice"] = _notice(store, version)
         entry["plates"] = _plates(store, desk, version)

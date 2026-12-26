@@ -13,7 +13,7 @@ from typing import Any
 
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication import build as fabrication
-from brick_factory.fabrication.planning import FabricationPlan, Plate
+from brick_factory.fabrication.planning import NOT_BRICKS, FabricationPlan, Plate
 from brick_factory.fabrication.profiles import load_filament
 from brick_factory.fabrication.shopping import Need, current_catalog, shopping_list
 from brick_factory.parts.colors import palette, resolve_color
@@ -308,7 +308,7 @@ def _projects(store: Store, desk: PrintDesk) -> list[dict[str, Any]]:
 
 def _outdated(store: Store, plan: FabricationPlan) -> bool:
     """Plateaux préparés avant le dernier changement de calibration."""
-    if plan.fabrication is None or plan.plates[0].items[0].part.startswith("eprouvette:"):
+    if plan.fabrication is None or plan.plates[0].items[0].part.startswith(NOT_BRICKS):
         return False
     if plan.options.calibration == fabrication.NO_CALIBRATION and not store.active_calibration():
         return False

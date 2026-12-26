@@ -9,9 +9,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from brick_factory import doctor, jobs
+from brick_factory import doctor, jobs, shapes
 from brick_factory.api.app import create_app
 from brick_factory.config import Settings
+from brick_factory.engine.sketch import Volume
 from brick_factory.errors import BrickFactoryError, NotFoundError
 from brick_factory.fabrication import build as fabrication
 from brick_factory.guide import help as troubleshooting
@@ -76,30 +77,43 @@ def quick(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
 # --- Parcours -----------------------------------------------------------------------------
 
 
-def test_idea_waits_for_claude_then_finishes(
+def _lighthouse(settings: Settings, name: str = "Phare breton") -> None:
+    base = Volume(shape="box", size=(32, 32, 20), color="blanc")
+    top = Volume(shape="box", size=(16, 16, 21), at=(0, 0, 19), color="rouge")
+    shapes.create(Store(settings), name, volumes=[base, top], size_mm=64)
+
+
+def test_idea_is_drawn_smooth_then_built_in_bricks(
     settings: Settings, launched: list[list[str]], quick: dict[str, Any]
 ) -> None:
     made = journeys.create(settings, "idea", " Phare  breton ", text="Un phare rouge et blanc")
-    assert (made.title, made.project, launched) == ("Phare breton", "phare-breton", [])
+    assert (made.title, made.project, launched) == ("Phare breton", None, [])
     shown = journeys.describe(settings, made)
-    assert shown["ask"] == "claude"
-    assert "« phare-breton »" in shown["request"]
-    assert "Un phare rouge et blanc" in shown["request"]
-    with pytest.raises(BrickFactoryError, match="pas encore construit"):
+    assert (shown["ask"], shown["drawing"]) == ("claude", None)
+    for told in ("questions", "« Phare breton »", "shape_build", "Un phare rouge et blanc"):
+        assert told in shown["request"]
+    with pytest.raises(BrickFactoryError, match="pas encore dessiné"):
         journeys.advance(settings, made.id, "next")
 
-    model = place("Phare", [Brick(part="3001")])
-    Store(settings).add_version("phare-breton", model, model.to_ldraw())
-    assert journeys.describe(settings, journeys.load(settings, made.id))["ask"] == "model"
+    _lighthouse(settings)
+    shown = journeys.describe(settings, journeys.load(settings, made.id))
+    assert (shown["ask"], shown["drawing"]["project"]) == ("object", "forme-phare-breton")
     with pytest.raises(BrickFactoryError, match="demander la correction"):
         journeys.advance(settings, made.id, "redo")
-    journeys.advance(settings, made.id, "next")
+    with pytest.raises(BrickFactoryError, match="existe déjà"):
+        journeys.create(settings, "idea", "Phare breton", text="Un autre")
+    journeys.advance(settings, made.id, "next", size=8)
     assert launched == [["guide", "run", made.id]]
 
+    found = journeys.run(settings, made.id)
+    assert journeys.describe(settings, found)["ask"] == "model"
+    assert found.project == "phare-breton"
+    assert Store(settings).version("phare-breton").bricks > 0
+    journeys.advance(settings, made.id, "next")
     done = journeys.run(settings, made.id)
     assert done.current is None
-    assert [s.detail for s in done.steps] == [
-        "1 pièce",
+    assert done.steps[0].detail == "5,1 × 5,1 × 6,4 cm"
+    assert [s.detail for s in done.steps][2:] == [
         "2 étapes sur 4 pages",
         "1 plateau, 1 couleur",
         "1 h 00 d'impression, 12 g d'ABS",
@@ -107,6 +121,59 @@ def test_idea_waits_for_claude_then_finishes(
     assert journeys.describe(settings, done)["state"] == "done"
     with pytest.raises(BrickFactoryError, match="terminé"):
         journeys.advance(settings, made.id, "next")
+
+
+def test_idea_can_stop_at_the_smooth_shape(
+    settings: Settings,
+    launched: list[list[str]],
+    quick: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked: list[Any] = []
+    start = fabrication.start
+
+    def note(store: Store, version: Any, options: Any = None) -> None:
+        if options is not None:
+            asked.append((version.project_id, options))
+        start(store, version, options=options)
+
+    monkeypatch.setattr(fabrication, "start", note)
+    made = journeys.create(settings, "idea", "Phare breton", text="Un phare", goal="shape")
+    assert [s.key for s in made.steps] == ["object", "plates", "slice"]
+    assert "sans briques" in (journeys.describe(settings, made)["request"] or "")
+    _lighthouse(settings)
+    with pytest.raises(BrickFactoryError, match="couche"):
+        journeys.advance(settings, made.id, "next", layer_height=0.3)
+    journeys.advance(settings, made.id, "next", size_mm=120, color="Rouge")
+    done = journeys.run(settings, made.id)
+    assert done.current is None
+    ((project, options),) = asked
+    assert project == "forme-phare-breton"
+    assert (options.size_mm, options.color, options.layer_height) == (120, "rouge", 0.2)
+    assert [p.id for p in Store(settings).projects()] == ["forme-phare-breton"]
+
+    journeys.forget(settings, made.id)  # l'identifiant est à la seconde près
+    # Depuis l'app : la même forme, à une autre taille, puis en briques.
+    again = journeys.create(settings, "project", "forme-phare-breton", size_mm=50)
+    assert (again.goal, [s.key for s in again.steps]) == ("shape", ["plates", "slice"])
+    journeys.run(settings, again.id)
+    assert asked[-1][1].size_mm == 50
+    journeys.forget(settings, again.id)
+    bricks = journeys.create(settings, "shape", "forme-phare-breton", size=8)
+    assert (bricks.title, bricks.steps[0].key) == ("Phare breton", "model")
+    assert journeys.run(settings, bricks.id).project == "phare-breton"
+
+
+def test_a_photo_or_a_set_cannot_skip_the_bricks(
+    settings: Settings, launched: list[list[str]]
+) -> None:
+    for source, title in (("set", "889"), ("photo", "Tasse")):
+        files = [("a.jpg", b"x")] if source == "photo" else []
+        with pytest.raises(BrickFactoryError, match="sans briques"):
+            journeys.create(settings, source, title, files=files, goal="shape")  # type: ignore[arg-type]
+    _tower(settings)
+    with pytest.raises(BrickFactoryError, match="en briques"):
+        journeys.create(settings, "project", "tour", goal="shape")
 
 
 def test_slicing_failure_can_be_retried(
@@ -413,8 +480,9 @@ def test_erasing_removes_files_and_journeys_only_from_the_trash(
     store = _tower(settings)
     _tower(settings, "Pont")
     made = journeys.create(settings, "idea", "Phare", text="un phare")
+    store.create_project("Forme Phare")  # la forme dessinée par Claude pour ce parcours
     assert client.delete("/api/trash/tour", headers=VIEWER).status_code == 404
-    for project in ("tour", "phare"):
+    for project in ("tour", "forme-phare"):
         client.delete(f"/api/projects/{project}", headers=VIEWER)
     assert client.get("/api/journeys").json() == []
     assert (settings.projects_dir / "tour").is_dir()

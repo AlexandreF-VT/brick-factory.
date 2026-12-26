@@ -215,8 +215,10 @@ def find_version(
 
 def check_ready(store: Store, version: Version, library: LDrawLibrary | None) -> None:
     """Refuse tout de suite ce qui ne peut pas donner de notice."""
+    from brick_factory import shapes
     from brick_factory.sources.set_import import instructions_url, load_check
 
+    shapes.require_bricks(store, version)
     if any(importlib.util.find_spec(name) is None for name in ("scipy", "reportlab", "PIL")):
         raise BrickFactoryError(
             "notice impossible : bibliothèques manquantes (uv sync --all-extras)"

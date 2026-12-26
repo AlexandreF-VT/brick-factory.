@@ -42,7 +42,7 @@ function facts(project) {
   const { plates } = project;
   if (project.problem) return project.problem;
   if (project.stage === "empty") return "Pas encore de modèle";
-  const rows = [plural(project.bricks, "pièce")];
+  const rows = [project.shape ? "Forme lisse" : plural(project.bricks, "pièce")];
   if (plates) {
     rows.push(
       plates.printed
@@ -60,6 +60,7 @@ function nextAction(project, reload) {
   if (project.journey && ["empty", "model", "plates"].includes(stage)) {
     return el("a", { class: "button", href: `#parcours/${project.journey}` }, project.preparing ? "Suivre" : "Reprendre");
   }
+  if (project.shape && stage === "model") return shapeLink(project);
   if (stage === "model" || stage === "plates") {
     return el("button", {
       type: "button",
@@ -77,7 +78,7 @@ function nextAction(project, reload) {
   if (["to_approve", "ready", "printing"].includes(stage)) {
     return el("a", { class: "button", href: modelLink(project, `plates/${plates.next}`) }, `Voir le plateau ${plates.next}`);
   }
-  if (stage === "printed" || stage === "built") {
+  if (!project.shape && (stage === "printed" || stage === "built")) {
     return el("button", {
       type: "button",
       onclick: async ({ target }) => {
@@ -89,6 +90,9 @@ function nextAction(project, reload) {
   }
   return null;
 }
+
+const shapeLink = (project) =>
+  el("a", { class: "button", href: modelLink(project) }, "Voir la forme");
 
 export function card(project, reload) {
   const shown = project.version > 0;
@@ -140,7 +144,8 @@ function trashBox() {
 function draw() {
   if (!projects) return;
   const wanted = query.toLowerCase();
-  const mine = projects.filter((p) => !p.calibration);
+  // Les formes lisses ont leur onglet.
+  const mine = projects.filter((p) => !p.calibration && !p.shape);
   const shown = mine.filter((p) => FILTERS[filter][1](p) && p.name.toLowerCase().includes(wanted));
   const calibration = projects.filter((p) => p.calibration && !wanted && filter === 0);
   root.querySelector(".filters").replaceChildren(

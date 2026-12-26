@@ -65,12 +65,13 @@ def slice_plate(
     layer_height: float,
     source: Path,
     target: Path,
+    infill: int | None = None,
 ) -> Sliced:
     """Découpe ``source`` et écrit ``target`` (``.gcode.3mf``)."""
     with tempfile.TemporaryDirectory(prefix="brick-factory-") as temporary:
         work = Path(temporary)
         machine, process, material = write_presets(
-            slicer.presets, printer, filament, layer_height, plate.supports, work
+            slicer.presets, printer, filament, layer_height, plate.supports, work, infill
         )
         command = [
             str(slicer.program),

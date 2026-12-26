@@ -186,21 +186,31 @@ def generate_version(
     file: Path | None = None,
     example: str | None = None,
     volumes: Sequence[Volume] | None = None,
+    shape: Version | None = None,
     label: str | None = None,
     library: LDrawLibrary | None = None,
 ) -> tuple[Version, Generated]:
-    """Décompose un fichier, un exemple ou des volumes simples, et l'enregistre.
+    """Décompose un fichier, un exemple, des volumes simples ou une forme, et l'enregistre.
 
     ``project`` est créé au besoin. ``label`` : origine du fichier, à noter dans la version.
     """
     import hashlib
     import json
 
+    from brick_factory import shapes
     from brick_factory.engine.samples import sample
     from brick_factory.engine.sketch import build
 
-    if sum(x is not None for x in (file, example, volumes)) != 1:
-        raise BrickFactoryError("donner une seule source : fichier, exemple, photos ou volumes")
+    if sum(x is not None for x in (file, example, volumes, shape)) != 1:
+        raise BrickFactoryError(
+            "donner une seule source : fichier, exemple, photos, volumes ou forme"
+        )
+    try:
+        found = store.project(project)
+    except NotFoundError:
+        found = None
+    if found is not None and found.latest:
+        shapes.require_bricks(store, store.version(found.id))
     source: dict[str, object]
     if file is not None:
         result = generate_file(file, options)
@@ -210,13 +220,18 @@ def generate_version(
         result = generate(build(volumes), options)
         source = {"volumes": [v.model_dump(mode="json") for v in volumes]}
         origin = f"description, {len(volumes)} volumes"
+    elif shape is not None:
+        about = shapes.recipe(store, shape)
+        result = generate(
+            shapes.meshes(store, shape), options.model_copy(update={"seal": about.scan})
+        )
+        source = {"shape": shape.project_id, "version": shape.number}
+        origin = f"{shape.project_id}, version {shape.number}"
     else:
         assert example is not None
         result = generate(sample(example), options)
         source, origin = {"example": example}, f"exemple « {example} »"
-    try:
-        found = store.project(project)
-    except NotFoundError:
+    if found is None:
         found = store.create_project(project)
     model = place(found.name, result.bricks, library, library.root if library else None)
     details = {

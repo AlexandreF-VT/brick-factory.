@@ -62,6 +62,16 @@ def folder(store: Store, version: Version) -> Path:
     return root / f"v{version.number:03d}"
 
 
+def clean_folder(store: Store, version: Version) -> Path:
+    """Dossier des plateaux, vidé du plan précédent."""
+    target = folder(store, version)
+    if target.exists():
+        for old in (*target.glob("*.3mf"), target / PLAN_FILE):
+            old.unlink(missing_ok=True)
+    target.mkdir(parents=True, exist_ok=True)
+    return target
+
+
 def load(store: Store, version: Version) -> FabricationPlan | None:
     """Plan de cette version, s'il existe et décrit toujours ses fichiers."""
     try:
@@ -90,6 +100,7 @@ def make(
     progress: Progress | None = None,
 ) -> FabricationPlan:
     """Répartit les pièces sur les plateaux et écrit les 3MF. Rien n'est découpé."""
+    from brick_factory import shapes
     from brick_factory.fabrication.meshes import PartMeshes
     from brick_factory.fabrication.plate_file import write_plate
     from brick_factory.geometry.fabrication import resolve
@@ -97,6 +108,8 @@ def make(
     from brick_factory.sources.ldraw_geometry import OverlayLibrary
 
     check_ready(store, version)
+    if shapes.is_shape(store, version):
+        return shapes.make_plan(store, version, options, progress)
     options = options or Options()
     model = store.load_model(version)
     printer = load_printer(options.printer)
@@ -120,11 +133,7 @@ def make(
         stock=stock_of(store) if options.use_stock else None,
         progress=(lambda done, total: progress("pièces", done, total)) if progress else None,
     )
-    target = folder(store, version)
-    if target.exists():
-        for old in (*target.glob("*.3mf"), target / PLAN_FILE):
-            old.unlink(missing_ok=True)
-    target.mkdir(parents=True, exist_ok=True)
+    target = clean_folder(store, version)
     for plate in plates:
         stem = f"{version.project_id}-v{version.number:03d}-p{plate.number:02d}"
         path = target / f"{stem}-{slugify(plate.color_name)}.3mf"
@@ -176,6 +185,7 @@ def slice_all(
             plate.sliced = slice_plate(
                 slicer, printer, filament, plate, plan.options.layer_height, source,
                 source.with_name(source.name.removesuffix(".3mf") + ".gcode.3mf"),
+                plan.options.infill,
             )  # fmt: skip
         except BrickFactoryError as error:
             plate.error = str(error)  # les autres plateaux continuent

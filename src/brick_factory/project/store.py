@@ -291,7 +291,7 @@ class Store:
         model: BrickModel,
         ldraw: str,
         note: str = "",
-        files: Mapping[str, str] | None = None,
+        files: Mapping[str, str | bytes] | None = None,
     ) -> Version:
         """Enregistre une version. ``files`` : fichiers joints (source et contrôle d'un set)."""
         found = self.project(project)
@@ -309,8 +309,9 @@ class Store:
             folder.mkdir(parents=True)
             (folder / "model.json").write_text(model.model_dump_json(indent=1), encoding="utf-8")
             (folder / "model.ldr").write_text(ldraw, encoding="utf-8")
-            for name, text in (files or {}).items():
-                (folder / name).write_text(text, encoding="utf-8", newline="")
+            for name, content in (files or {}).items():
+                data = content if isinstance(content, bytes) else content.encode("utf-8")
+                (folder / name).write_bytes(data)
             version = Version(
                 found.id, number, note, version_digest(folder), len(model.bricks), _iso(_now())
             )
