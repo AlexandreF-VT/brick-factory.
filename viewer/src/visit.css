@@ -1,0 +1,70 @@
+.visit {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+}
+.visit::backdrop {
+  background: transparent;
+}
+/* La lumière laisse voir ce dont on parle ; son ombre couvre tout le reste. */
+.visit-light {
+  position: absolute;
+  border: 2px solid var(--new);
+  border-radius: var(--f8);
+  box-shadow: 0 0 0 200vmax rgba(10, 18, 26, 0.6);
+}
+.visit-card {
+  position: absolute;
+  display: grid;
+  gap: var(--f13);
+  width: min(33.75rem, calc(100vw - 2 * var(--f13)));
+  max-height: calc(100vh - 2 * var(--f13));
+  overflow-y: auto;
+  padding: var(--f21);
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--f8);
+}
+.visit-page {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 8rem;
+  gap: var(--f21);
+}
+.visit-rank {
+  font-size: var(--t55);
+  line-height: 1;
+  font-weight: 700;
+}
+.visit-text {
+  display: grid;
+  gap: var(--f8);
+  align-content: start;
+}
+.visit-page .scene {
+  align-self: end;
+  width: 100%;
+}
+.visit-card .row {
+  justify-content: flex-end;
+}
+.visit-card .row button {
+  padding-block: var(--f8);
+}
+.visit-count {
+  margin-right: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .visit-light {
+    transition: 0.2s ease-out;
+    transition-property: left, top, width, height;
+  }
+}
