@@ -19,7 +19,7 @@ import {
 } from "../api.js";
 import { date as format, duration, plural, sentence } from "../dom.js";
 import { bricksForm, printForm } from "../shape-form.js";
-import { shoppingList } from "../shopping.js";
+import { costText, shoppingList } from "../shopping.js";
 import { go, isShown } from "../router.js";
 import { Stage } from "../stage.js";
 import { GONE, trashButton } from "../trash.js";
@@ -259,7 +259,8 @@ async function showPlates(model, wanted) {
   $("plates-summary").textContent =
     `${plural(found.plates.length, "plateau", "plateaux")}, ` +
     `${number.format(Math.round(grams))} g d'ABS` +
-    (cut === found.plates.length ? `, ${duration(seconds)} d'impression.` : `, ${cut} découpés.`);
+    (cut === found.plates.length ? `, ${duration(seconds)} d'impression.` : `, ${cut} découpés.`) +
+    ` Coût ${costText(found.cost)}.`;
   $("shopping-list").replaceChildren(...shoppingList(found.shopping));
   showNotes("plates-notes", [
     ...found.warnings,

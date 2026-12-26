@@ -15,6 +15,8 @@ docstrings et messages utilisateur en français.
 - **Ne jamais valider à la place d'Alexandre**, même pour un essai sur ses projets : ni
   `Store.approve`, ni `PrintDesk.approve`, ni les routes `/approval`, ni un clic automatisé. Les tests utilisent
   un dossier temporaire.
+- **Départ de nuit** (`project/night.py`) : programmé par Alexandre seul, dans l'app, pour un plateau
+  déjà validé ; aucun outil MCP. `print_rate` : ne jamais inventer une note d'impression.
 - **Calibration** : ne jamais inventer ni compléter une note d'éprouvette, et ne mettre un profil
   en service (`calibration_apply`) que si Alexandre dit avoir vraiment imprimé et essayé.
 - Pas d'extraction de clé Bambu ni de contournement de l'autorisation officielle :

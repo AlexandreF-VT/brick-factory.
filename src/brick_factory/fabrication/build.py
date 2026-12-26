@@ -104,6 +104,7 @@ def make(
     from brick_factory.fabrication.meshes import PartMeshes
     from brick_factory.fabrication.plate_file import write_plate
     from brick_factory.geometry.fabrication import resolve
+    from brick_factory.project import quality
     from brick_factory.project.prints import stock_of
     from brick_factory.sources.ldraw_geometry import OverlayLibrary
 
@@ -121,7 +122,8 @@ def make(
         )
     profile = calibration_for(store, options)
     options = options.model_copy(update={"calibration": profile.id if profile else NO_CALIBRATION})
-    fab = profile.fabrication if profile else resolve(filament=options.filament)
+    base = profile.fabrication if profile else resolve(filament=options.filament)
+    fab, fit_level = quality.tuned_fit(store, base)
     meshes = PartMeshes(store.settings, fab, library, model.embedded)
     bed = printer.build_volume_mm
     plates, skipped, taken = make_plates(
@@ -150,6 +152,8 @@ def make(
         warnings=_advice(plates, profile),
         from_stock=taken,
         fabrication=fab,
+        fit_base=quality.fit_base(base),
+        fit_level=fit_level,
         app=__version__,
     )
     _write_parts(plan, target / PARTS_FILE)
@@ -165,6 +169,7 @@ def slice_all(
 ) -> FabricationPlan:
     """Découpe les plateaux demandés, ou tous ceux qui ne le sont pas encore."""
     from brick_factory.fabrication.slicing import find_slicer, slice_plate
+    from brick_factory.project import quality
 
     plan = require(store, version)
     printer = load_printer(plan.options.printer)
@@ -173,6 +178,7 @@ def slice_all(
     todo = [p for p in chosen if p.sliced is None or not Path(p.sliced.file).is_file()]
     if not todo:
         return plan
+    tuning = quality.tuning(store)
     slicer = find_slicer(store.settings, printer.slicer.machine)
     for done, plate in enumerate(todo):
         if progress:
@@ -185,7 +191,7 @@ def slice_all(
             plate.sliced = slice_plate(
                 slicer, printer, filament, plate, plan.options.layer_height, source,
                 source.with_name(source.name.removesuffix(".3mf") + ".gcode.3mf"),
-                plan.options.infill,
+                plan.options.infill, tuning,
             )  # fmt: skip
         except BrickFactoryError as error:
             plate.error = str(error)  # les autres plateaux continuent
@@ -303,6 +309,7 @@ def grams(plate: Plate, density: float) -> float:
 
 def summary(store: Store, version: Version, plan: FabricationPlan) -> dict[str, Any]:
     """Version courte pour Claude."""
+    from brick_factory.project import costs
     from brick_factory.project.prints import PrintDesk
 
     desk = PrintDesk(store)
@@ -337,6 +344,7 @@ def summary(store: Store, version: Version, plan: FabricationPlan) -> dict[str, 
             }
             for p in plan.plates[:40]
         ],
+        "cost_eur": costs.for_plan(store, plan),
         "filament": shopping.for_plan(store, plan),
     }
     if len(sliced) == len(plan.plates) and sliced:

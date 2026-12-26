@@ -12,6 +12,7 @@ import tempfile
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 from xml.etree import ElementTree
 
 from brick_factory.config import Settings, find_tool
@@ -20,6 +21,9 @@ from brick_factory.fabrication.planning import Plate, Sliced
 from brick_factory.fabrication.presets import PresetLibrary, find_library, write_presets
 from brick_factory.fabrication.profiles import FilamentProfile, PrinterProfile
 from brick_factory.project.hashing import file_sha256
+
+if TYPE_CHECKING:
+    from brick_factory.project.quality import Tuning
 
 TIMEOUT_S = 3600.0
 _INFO = "Metadata/slice_info.config"
@@ -66,12 +70,21 @@ def slice_plate(
     source: Path,
     target: Path,
     infill: int | None = None,
+    tuning: Tuning | None = None,
 ) -> Sliced:
     """Découpe ``source`` et écrit ``target`` (``.gcode.3mf``)."""
     with tempfile.TemporaryDirectory(prefix="brick-factory-") as temporary:
         work = Path(temporary)
         machine, process, material = write_presets(
-            slicer.presets, printer, filament, layer_height, plate.supports, work, infill
+            slicer.presets,
+            printer,
+            filament,
+            layer_height,
+            plate.supports,
+            work,
+            infill,
+            tuning.process() if tuning else None,
+            tuning.filament() if tuning else None,
         )
         command = [
             str(slicer.program),
@@ -114,6 +127,7 @@ def slice_plate(
         grams=grams,
         slicer=slicer.name,
         warnings=warnings,
+        tuning=dict(tuning.levels) if tuning else {},
     )
 
 

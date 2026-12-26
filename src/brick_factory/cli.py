@@ -943,6 +943,7 @@ def plates_cmd(
     from brick_factory.fabrication import shopping
     from brick_factory.fabrication.planning import Options
     from brick_factory.instructions.build import find_version
+    from brick_factory.project import costs
     from brick_factory.project.store import Store
 
     store = Store(get_settings())
@@ -984,6 +985,7 @@ def plates_cmd(
             else p.error or "pas découpé"
         )
         typer.echo(f"  {p.number:>3}. {p.color_name:<22} {len(p.items):>4} pièces  {cut}")
+    typer.echo(f"Coût : {costs.describe(costs.for_plan(store, plan))}")
     for text in shopping.describe(shopping.for_plan(store, plan)):
         typer.echo(text)
     for lost in plan.skipped:
