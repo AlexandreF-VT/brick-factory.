@@ -1,4 +1,4 @@
-// Filament à acheter avant d'imprimer : conseillé, moins cher, prix et lien vers la boutique.
+// Filament à acheter avant d'imprimer : meilleur prix trouvé, Bambu Lab pour comparer, et liens.
 import "./shopping.css";
 import { count, el, plural, sentence } from "./dom.js";
 
@@ -9,7 +9,7 @@ export function offerLine(label, offer) {
   if (!offer) return null;
   const remarks = [
     offer.close_color ? "" : "teinte approchée",
-    offer.ready_settings ? "" : "température et débit à régler",
+    offer.equivalent ? "" : "qualité non vérifiée",
   ].filter(Boolean);
   return el(
     "p",
@@ -23,6 +23,14 @@ export function offerLine(label, offer) {
     ` chez ${offer.shop}, ${plural(offer.spools, "bobine")} de ${count(offer.spool_grams / 1000)} kg, ${euros.format(offer.price)}`,
     remarks.length ? el("span", { class: "note" }, ` (${remarks.join(", ")})`) : null,
   );
+}
+
+function shipping(order) {
+  if (order.shipping === null) {
+    return "port affiché dans le panier" + (order.free_from ? `, gratuit dès ${euros.format(order.free_from)}` : "");
+  }
+  if (order.shipping === 0) return "livraison gratuite";
+  return `port ${order.shipping_from ? "à partir de " : ""}${euros.format(order.shipping)}`;
 }
 
 export function shoppingList(list) {
@@ -47,7 +55,7 @@ export function shoppingList(list) {
             line.missing ? "" : ", rien à acheter",
           ),
           offerLine("À acheter", line.buy),
-          offerLine("Moins cher", line.cheaper),
+          offerLine("En Bambu Lab", line.bambu),
           line.missing && !line.buy
             ? el("p", { class: "note" }, "Aucun ABS assez proche dans le catalogue : demande à Claude d'en chercher un.")
             : null,
@@ -55,12 +63,33 @@ export function shoppingList(list) {
       }),
     ),
     list.spools
-      ? el("p", {}, el("strong", {}, `Total : ${plural(list.spools, "bobine")}, ${euros.format(list.total)}`), " hors livraison.")
+      ? [
+          el(
+            "ul",
+            { class: "shopping-orders" },
+            list.orders.map((order) => el("li", {}, `${order.shop} : ${euros.format(order.amount)}, ${shipping(order)}`)),
+          ),
+          el(
+            "p",
+            {},
+            el("strong", {}, `Total livré en France : ${list.total_is_minimum ? "au moins " : ""}${euros.format(list.total)}`),
+            ` pour ${plural(list.spools, "bobine")}.`,
+          ),
+        ]
       : null,
     el(
       "p",
       { class: "note" },
       `10 % de marge compris. Prix relevés le ${day.format(new Date(list.prices_checked))}, à vérifier sur le site.`,
     ),
-  ].filter(Boolean);
+    list.search_needed.length
+      ? el(
+          "p",
+          { class: "shopping-search" },
+          `Prix à rechercher sur le web : ${list.search_needed.join(", ")}. Demande à Claude « cherche le meilleur prix du filament ».`,
+        )
+      : null,
+  ]
+    .flat()
+    .filter(Boolean);
 }

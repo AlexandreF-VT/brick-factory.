@@ -65,11 +65,18 @@ du modèle (« Filament à prévoir »), à la fin de `bf plates`, et dans la r�
 
 - **Quantité** : poids des plateaux pas encore vraiment imprimés, plus 10 % pour les ratés et les
   purges, moins ton stock. Avant la découpe, c'est une estimation haute.
-- **Filament conseillé** : d'abord la teinte la plus proche de LEGO, puis un ABS dont les réglages
-  X2D existent déjà dans Bambu Studio, puis le prix. Un choix moins cher est donné à côté s'il
-  existe ; « température et débit à régler » veut dire qu'il demandera des essais avant M1.
-- **Prix** : relevés à la main dans `profiles/shop/abs.toml`, à la date affichée, hors livraison.
-  Vérifie-les sur le site, ou demande à Claude de le faire.
+- **Filament conseillé** : la teinte la plus proche de LEGO, puis une qualité équivalente à l'ABS
+  de Bambu Lab, puis le total le plus bas une fois livré. Le prix en Bambu Lab est donné à côté.
+- **Qualité équivalente** : ABS non chargé d'une marque connue, diamètre à ±0,03 mm ou mieux, buse
+  jusqu'à 270 °C (celle de notre découpe). Ce sont les chiffres des fabricants, pas des essais :
+  refais la plaque M1 quand tu changes de marque. « Qualité non vérifiée » : aucun ABS équivalent
+  n'est connu dans cette couleur.
+- **Prix** : Claude les cherche sur le web avant de te donner la liste, puis de nouveau si la
+  recherche a plus de 7 jours. L'app montre ce qu'il a trouvé, avec la date, et dit quand il faut
+  chercher. Une offre de plus de 14 jours n'est plus proposée. Point de départ :
+  `profiles/shop/abs.toml`.
+- **Livraison** : vers la France, une fois par boutique. Certaines ne donnent leurs frais que dans
+  le panier : le total est alors annoncé « au moins ».
 - Le stock est commun à tous tes projets : deux sets de la même couleur comptent chacun dessus.
 - Rien n'est commandé pour toi.
 

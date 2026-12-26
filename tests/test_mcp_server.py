@@ -169,3 +169,12 @@ def test_generate_check_edit_workflow(
     assert store.view()["mode"] == "defects"
     with pytest.raises(ToolError, match="une seule source"):
         _use("model_generate", project="Cube")
+
+
+def test_filament_offers_tool(settings: Settings) -> None:
+    offer = {
+        "color": "rouge", "product": "Marque ABS", "shade": "Rouge", "close_color": True,
+        "shop": "Boutique", "url": "https://exemple.fr/abs", "price_ttc": 10, "grams": 1000,
+        "shipping": None, "tolerance_mm": 0.02, "nozzle_max_c": 270,
+    }  # fmt: skip
+    assert _use("filament_offers", offers=[offer], searched_colors=["blanc"]) == {"offers_saved": 1}

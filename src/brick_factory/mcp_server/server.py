@@ -29,6 +29,7 @@ from brick_factory.config import REPO_ROOT, get_settings
 from brick_factory.engine.sketch import Volume
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication.profiles import list_profiles, load_filament, load_printer
+from brick_factory.fabrication.shopping import Offer
 from brick_factory.instructions.plan import Adjustment
 from brick_factory.parts.nominal import NOMINAL
 from brick_factory.project.edit import Edit
@@ -92,12 +93,22 @@ autres étapes ne changent pas, mais leurs numéros peuvent se décaler.
 
 Imprimer : fabrication_plan range les pièces, une couleur par plateau ; slice_plates découpe
 avec Bambu Studio et donne durée et poids ; preview_open(project, mode="plates", plate=1)
-montre le plateau. Avant toute validation, donne toujours à Alexandre la liste d'achat que
-renvoie « filament » : par couleur, grammes, bobines, filament conseillé, prix et lien, choix moins
-cher, puis le total hors livraison. Dis quand le poids est estimé (estimated), la teinte approchée
-(close_color faux) ou les réglages à faire (ready_settings faux). Les prix datent de
-prices_checked : si tu as le web, revérifie prix et stock, cherche mieux, et cherche les couleurs
-de not_found. N'achète rien toi-même.
+montre le plateau.
+
+Filament, avant toute validation : donne toujours à Alexandre la liste d'achat, que renvoie
+« filament » (fabrication_status). Si search_needed n'est pas vide, cherche d'abord sur le web le
+meilleur prix de ces couleurs, sans attendre qu'il le demande : ABS 1,75 mm, qualité équivalente
+à Bambu Lab ABS (diamètre à ±0,03 mm ou mieux, buse jusqu'à 270 °C, marque connue, pas d'ABS
+chargé), livré en France, port compris. Compare plusieurs boutiques et un comparateur
+(filamentradar.eu), puis ouvre la page du produit : prix TTC (des comparateurs donnent le hors
+taxe, par exemple pour Atome3D), stock, teinte, port. Note le résultat avec filament_offers, qui
+renvoie la liste à jour. N'invente aucune valeur : une donnée introuvable écarte l'offre. Sans
+accès au web, dis que les prix ne sont pas à jour.
+
+Donne ensuite, par couleur : grammes, bobines, filament, prix et lien, et l'écart avec Bambu Lab
+(bambu) ; puis le port par boutique et le total livré. Signale un total minimum
+(total_is_minimum), un poids estimé (estimated), une teinte approchée (close_color faux), une
+qualité non vérifiée (equivalent faux) et les couleurs de not_found. N'achète rien toi-même.
 
 Alexandre valide chaque plateau avec son code, dans la visionneuse. Ensuite seulement,
 demande-lui si le plateau de l'imprimante est vide, puis print_send. Suis avec
@@ -1278,6 +1289,38 @@ def inventory_update(
             for color, grams in sorted(filament_stock(store).items())
         },
     }
+
+
+@tool
+def filament_offers(
+    offers: list[Offer],
+    searched_colors: list[str | int] | None = None,
+    project: str | None = None,
+    version: int | None = None,
+) -> dict[str, Any]:
+    """Note les meilleurs prix d'ABS que tu viens de trouver sur le web. N'achète rien.
+
+    Seulement des offres lues sur la page de la boutique : prix TTC, en stock, livrées en France,
+    de qualité équivalente à Bambu Lab ABS. Refusé si la tolérance dépasse ±0,03 mm ou si la buse
+    est limitée sous 270 °C. ``searched_colors`` : toutes les couleurs cherchées, même sans rien
+    trouver de mieux ; les offres remplacent celles déjà notées pour ces couleurs. Avec
+    ``project``, renvoie sa liste d'achat à jour. Une offre sert 14 jours.
+    """
+    from brick_factory.fabrication import build as fabrication
+    from brick_factory.fabrication import shopping
+    from brick_factory.parts.colors import resolve_color
+
+    store, library = _store(), _library()
+    root = library.root if library else None
+    plan = None
+    if project is not None:
+        plan = fabrication.require(store, store.version(project, version))
+    codes = [resolve_color(color, root).code for color in searched_colors or []]
+    shopping.record_offers(store, offers, codes)
+    result: dict[str, Any] = {"offers_saved": len(offers)}
+    if plan is not None:
+        result["filament"] = shopping.for_plan(store, plan)
+    return result
 
 
 def _run_summary(report: dict[str, Any]) -> dict[str, Any]:
