@@ -28,6 +28,11 @@ class Color:
     alpha: int = 255
 
     @property
+    def rgb(self) -> tuple[int, int, int]:
+        text = self.value.lstrip("#")
+        return int(text[:2], 16), int(text[2:4], 16), int(text[4:6], 16)
+
+    @property
     def ldraw_line(self) -> str:
         """Définition au format LDraw (méta-commande ``!COLOUR``)."""
         line = f"0 !COLOUR {self.ldraw_name} CODE {self.code} VALUE {self.value} EDGE {self.edge}"

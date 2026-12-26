@@ -212,13 +212,32 @@ Une visionneuse plus récente que le programme qui la cherche reste en place : a
 Un parcours est écrit dans `projects/_parcours/<id>/parcours.json`. Il enchaîne les fonctions
 déjà utilisées par Claude, s'arrête pour poser une question, et ne valide jamais rien.
 
+## Créer autrement
+
+| Élément | Fichier |
+|---|---|
+| Trois versions d'une forme | `engine/variants.py` |
+| Remplacement des couleurs | `project/palettes.py` |
+| Modèle fait avec le stock | `engine/stock.py`, `engine/reuse.py` |
+| Mécanismes, et ce qui bouge (`motion.json`) | `engine/motion.py` |
+| Mosaïque (`mosaic.json`), minifig (`minifig.json`) | `engine/mosaic.py`, `engine/minifig.py` |
+| Calculs longs, un par projet (`bf remix run`) | `remix.py` |
+| Routes | `api/creation.py` |
+| Écrans | `viewer/src/remix.js`, `viewer/src/pages/mosaic.js`, `viewer/src/pages/minifig.js` |
+
+`generation.json` garde la source et les réglages d'une version : c'est ce qui permet de la
+refaire. Un changement de couleur s'y ajoute (`recolor`), et survit donc aux versions suivantes.
+Les pièces d'un mécanisme sont posées d'abord ; le moteur remplit autour sans entrer dans leur
+débattement.
+
 ## Outils MCP
 
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
 `part_build`, `calibration_generate`, `project_create/open/list`, `model_build`,
 `preview_open`, `approval_status`, `set_search`, `set_import`, `set_part`,
 `model_generate`,
-`model_check`, `model_edit`, `set_instructions`, `instructions_build`,
+`model_check`, `model_edit`, `model_variants`, `model_recolor`, `model_from_stock`,
+`model_animate`, `model_progress`, `mosaic_create`, `minifig_create`, `set_instructions`, `instructions_build`,
 `instructions_status`, `fabrication_plan`, `slice_plates`, `fabrication_status`,
 `print_send`, `printer_status`, `inventory_update`, `filament_offers`, `photos_check`, `source_from_photos`,
 `photos_status`, `backup_create`.

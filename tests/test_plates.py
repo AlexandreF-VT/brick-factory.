@@ -183,6 +183,17 @@ def test_model_to_sliced_plates(project: tuple[Store, Version], slicer: Path) ->
     assert not list(fabrication.folder(store, version).glob("*.gcode.3mf"))
 
 
+def test_fine_nozzle_uses_its_own_presets(project: tuple[Store, Version], slicer: Path) -> None:
+    store, version = project
+    plan = fabrication.make(store, version, None, Options(nozzle=0.2, layer_height=0.08))
+    assert any("0,2 mm" in w for w in plan.warnings)
+    plan = fabrication.slice_all(store, version, [1])
+    assert plan.plates[0].sliced is not None, plan.plates[0].error
+    seen = json.loads((slicer / "seen.json").read_text())
+    assert seen["machine"]["nozzle"] == ["0.2"]
+    assert (seen["process"]["layer_height"], seen["process"]["wall_loops"]) == ("0.08", "6")
+
+
 def test_slicer_failure_and_modified_plate(project: tuple[Store, Version], slicer: Path) -> None:
     store, version = project
     fabrication.make(store, version, None)

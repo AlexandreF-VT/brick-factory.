@@ -98,7 +98,10 @@ export class Stage {
     // Un groupe par brique, dans l'ordre du fichier.
     this.pieces = group.children
       .filter((child) => child.isGroup)
-      .map((object, index) => ({ object, index, brick: bricks[index], home: object.position.clone() }));
+      .map((object, index) => ({
+        object, index, brick: bricks[index],
+        home: object.position.clone(), upright: object.quaternion.clone(),
+      }));
     group.updateMatrixWorld(true);
     this.bounds = new THREE.Box3().setFromObject(group);
     this.layoutCenter = this.bounds.getCenter(new THREE.Vector3());
@@ -186,6 +189,7 @@ export class Stage {
     this.unmark();
     this.select(null);
     this.focus(null);
+    this.tint(null);
     if (!this.model) return;
     this.scene.remove(this.model);
     this.model.traverse((object) => {
@@ -241,17 +245,81 @@ export class Stage {
     this.render();
   }
 
+  lookFrom(position, target) {
+    this.camera.position.copy(position);
+    this.controls.target.copy(target);
+    this.controls.update();
+    this.render();
+  }
+
+  // Presque de face, à hauteur d'yeux : un visage.
+  face() {
+    const { target } = this.controls;
+    const distance = this.camera.position.distanceTo(target);
+    const direction = new THREE.Vector3(-0.35, 0.15, 1).normalize();
+    this.lookFrom(target.clone().addScaledVector(direction, distance), target.clone());
+  }
+
   // Écarte les pièces depuis le centre ; la hauteur s'ouvre plus que les côtés,
   // pour voir les tenons entre deux couches.
   setExplosion(amount) {
     this.explosion = amount;
     const floor = Math.max(0, ...this.pieces.map((p) => p.home.y));
-    for (const { object, home } of this.pieces) {
+    for (const { object, home, upright } of this.pieces) {
+      object.quaternion.copy(upright);
       object.position.set(
         home.x + (home.x - this.layoutCenter.x) * amount * 0.8,
         home.y + (home.y - floor) * amount * 1.5,
         home.z + (home.z - this.layoutCenter.z) * amount * 0.8,
       );
+    }
+    this.render();
+  }
+
+  // Fait tourner les pièces mobiles autour de leur axe (repère LDraw, comme les pièces).
+  pose({ parts }, degrees) {
+    if (this.explosion) this.setExplosion(0);
+    for (const { origin, axis, pieces } of parts) {
+      const center = new THREE.Vector3(...origin);
+      const turn = new THREE.Quaternion().setFromAxisAngle(
+        new THREE.Vector3(...axis).normalize(), THREE.MathUtils.degToRad(degrees),
+      );
+      for (const index of pieces) {
+        const { object, home, upright } = this.pieces[index];
+        object.position.copy(home).sub(center).applyQuaternion(turn).add(center);
+        object.quaternion.multiplyQuaternions(turn, upright);
+      }
+    }
+    this.render();
+  }
+
+  // Essaie d'autres couleurs sur l'image seulement : { code: "#rrggbb" }, ou `null` pour revenir.
+  tint(changes) {
+    this.select(null);
+    this.focus(null);
+    for (const [mesh, material] of this.tinted ?? []) mesh.material = material;
+    for (const copy of this.paints?.values() ?? []) copy.dispose();
+    this.tinted = new Map();
+    this.paints = new Map();
+    const painted = (material, code) => {
+      if (String(material.userData.code) !== code) return material;
+      if (!this.paints.has(material)) {
+        const copy = material.clone();
+        copy.color.set(changes[code]);
+        this.paints.set(material, copy);
+      }
+      return this.paints.get(material);
+    };
+    for (const { object, brick } of changes ? this.pieces : []) {
+      const code = String(brick.color_code);
+      if (!(code in changes)) continue;
+      object.traverse((mesh) => {
+        if (!mesh.isMesh) return;
+        this.tinted.set(mesh, mesh.material);
+        mesh.material = Array.isArray(mesh.material)
+          ? mesh.material.map((one) => painted(one, code))
+          : painted(mesh.material, code);
+      });
     }
     this.render();
   }

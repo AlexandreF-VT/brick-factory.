@@ -1,5 +1,6 @@
 // Accueil : quatre façons de commencer, puis ce qui attend et les derniers projets.
 import "./home.css";
+import "../shape-form.css";
 import { listJourneys, loadHelp, loadLibrary } from "../api.js";
 import { scene } from "../bricks.js";
 import { el } from "../dom.js";
@@ -12,6 +13,11 @@ const CHOICES = [
   ["photo", "Un objet en photo", "Une seule bonne photo suffit."],
   ["idea", "Une idée", "Claude te questionne, puis la dessine."],
   ["file", "Un fichier 3D", "Scan, STL, GLB…"],
+];
+
+const FUN = [
+  ["mosaique", "mosaic", "Une mosaïque", "Un portrait en petits plots ronds."],
+  ["minifig", "minifig", "Une minifig", "Coiffure, visage, tenue, accessoire."],
 ];
 
 let body;
@@ -80,6 +86,14 @@ export default {
           { class: "choices" },
           CHOICES.map(([id, title, text]) =>
             el("li", { class: `choice-${id}` }, el("a", { class: "box", href: `#nouveau/${id}` }, scene(id),
+              el("span", { class: "about" }, el("strong", {}, title), el("span", { class: "note" }, text)))),
+          ),
+        ),
+        el(
+          "ul",
+          { class: "choices two" },
+          FUN.map(([page, drawing, title, text]) =>
+            el("li", {}, el("a", { class: "box", href: `#${page}` }, scene(drawing),
               el("span", { class: "about" }, el("strong", {}, title), el("span", { class: "note" }, text)))),
           ),
         ),

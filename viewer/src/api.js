@@ -108,6 +108,32 @@ export const pictureUrl = (project, version) =>
 export const loadHelp = () => request("/api/help");
 export const startRepair = (name) => send(`/api/help/${name}`, "POST");
 
+// Création : refaire un modèle autrement, mosaïque, minifig.
+const projectUrl = (project) => `/api/projects/${encodeURIComponent(project)}`;
+export const loadRemix = (model, apart) =>
+  request(`${projectUrl(model.project)}/versions/${model.version}/remix?take_apart=${apart}`);
+export const loadVariants = (project) => request(`${projectUrl(project)}/variants`);
+export const loadRemixJob = (project) => request(`${projectUrl(project)}/remix`);
+export const startRemix = (project, wish) => send(`${projectUrl(project)}/remix`, "POST", wish);
+export const forgetRemix = (project) => send(`${projectUrl(project)}/remix`, "DELETE");
+export const recolor = (model, body) =>
+  send(`${projectUrl(model.project)}/versions/${model.version}/recolor`, "POST", body);
+export const keepVersion = (project, version) =>
+  send(`${projectUrl(project)}/versions/${version}/keep`, "POST");
+
+function sendPhoto(url, photo, options, title) {
+  const body = new FormData();
+  body.append("photo", photo, "photo");
+  body.append("options", JSON.stringify(options));
+  if (title) body.append("title", title);
+  return request(url, { method: "POST", headers: { "X-Brick-Factory": "viewer" }, body });
+}
+export const previewMosaic = (photo, options) => sendPhoto("/api/mosaics/preview", photo, options);
+export const createMosaic = (photo, options, title) => sendPhoto("/api/mosaics", photo, options, title);
+export const loadMinifigChoices = () => request("/api/minifigs/choices");
+export const previewMinifig = (minifig) => send("/api/minifigs/preview", "POST", minifig);
+export const createMinifig = (title, minifig) => send("/api/minifigs", "POST", { title, minifig });
+
 // Tous les sets LEGO : photos et notices.
 const setUrl = (number) => `/api/catalog/${encodeURIComponent(number)}`;
 export const browseSets = (filters) => request(`/api/catalog?${new URLSearchParams(filters)}`);

@@ -28,9 +28,11 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from brick_factory import __version__, doctor, shapes
 from brick_factory.api import workshop
+from brick_factory.api.creation import creation_router
 from brick_factory.api.guide import guide_router
 from brick_factory.checks.report import check_version
 from brick_factory.config import Settings, get_settings
+from brick_factory.engine import mosaic, motion
 from brick_factory.errors import ApprovalError, BrickFactoryError, NotFoundError
 from brick_factory.fabrication import build as fabrication
 from brick_factory.fabrication import shopping
@@ -157,7 +159,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def version_model(project: str, number: int) -> dict[str, Any]:
         version = store.version(project, number)
         model = store.load_model(version)
-        check = load_check(store, version)
+        check, moving = load_check(store, version), motion.load(store, version)
         return {
             **describe(model),
             **packed(store.load_ldraw(version)),
@@ -167,6 +169,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "note": version.note,
             "digest": version.digest,
             "inventory": check.model_dump() if check else None,
+            "motion": moving.model_dump() if moving else None,
+            "flat": mosaic.is_mosaic(store, version),
             "shape": shapes.describe(store, version) if shapes.is_shape(store, version) else None,
             "approval": approval_dict(version.project_id, version.number),
         }
@@ -270,6 +274,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "skipped": [s.model_dump() for s in plan.skipped],
             "warnings": plan.warnings,
             "layer_height": plan.options.layer_height,
+            "nozzle": plan.options.nozzle,
+            "from_stock": plan.from_stock,
             "bed": [bed.x, bed.y],
             "printer": office.printer.name,
             "code_created_at": office.key.created_at,
@@ -314,6 +320,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(workshop.router(store, _require_viewer))
     app.include_router(guide_router(settings, store, library, _require_viewer))
+
+    def drawn(model: BrickModel) -> dict[str, Any]:
+        return {**describe(model), **packed(model.to_ldraw(library()))}
+
+    app.include_router(creation_router(store, library, drawn, _require_viewer))
 
     if settings.viewer_dist.is_dir():
         app.mount("/", StaticFiles(directory=settings.viewer_dist, html=True), name="viewer")

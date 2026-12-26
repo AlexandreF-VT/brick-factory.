@@ -37,3 +37,13 @@ bed_type = "Textured PEI Plate"
 "0.12" = "0.12mm High Quality @BBL X2D"
 "0.16" = "0.16mm High Quality @BBL X2D"
 "0.20" = "0.20mm High Quality @BBL X2D"
+
+[slicer_fine]
+# Buse de 0,2 mm (minifigs) : noms relevés dans Bambu Studio 2.9.2.
+machine = "Bambu Lab X2D 0.2 nozzle"
+bed_type = "Textured PEI Plate"
+
+[slicer_fine.process]
+"0.08" = "0.08mm High Quality @BBL X2D 0.2 nozzle"
+"0.10" = "0.10mm Standard @BBL X2D 0.2 nozzle"
+"0.12" = "0.12mm Balanced Quality @BBL X2D 0.2 nozzle"

@@ -35,6 +35,8 @@ backup_app = typer.Typer(help="Sauvegardes : créer, lister, restaurer.")
 mac_app = typer.Typer(help="App Mac : installer, ouvrir.")
 guide_app = typer.Typer(help="Parcours « Nouveau projet » de l'app.")
 app.add_typer(guide_app, name="guide", hidden=True)
+remix_app = typer.Typer(help="Variantes, « avec mes pièces » et mécanismes demandés dans l'app.")
+app.add_typer(remix_app, name="remix", hidden=True)
 app.add_typer(backup_app, name="backup")
 app.add_typer(mac_app, name="app")
 app.add_typer(printer_app, name="printer")
@@ -107,6 +109,23 @@ def _show_advice(checks: list[doctor.Check]) -> None:
         typer.echo(f"  {topic.title}\n    {topic.effect}\n    {topic.fix}")
         if topic.command:
             typer.echo(f"    {topic.command}")
+
+
+@remix_app.command("run")
+def remix_run(project: Annotated[str, typer.Argument(help="Identifiant du projet.")]) -> None:
+    """Refait un modèle comme demandé dans l'app (lancé par l'app, pas à la main)."""
+    from brick_factory import doctor, remix
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.project.store import Store
+    from brick_factory.sources.ldraw_geometry import open_library
+
+    settings = get_settings()
+    root = doctor.ldraw_root(settings)
+    try:
+        remix.run(Store(settings), project, open_library(root) if root else None)
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
 
 
 @guide_app.command("run")
@@ -916,8 +935,9 @@ def plates_cmd(
     ],
     version: Annotated[int | None, typer.Option(help="Version (la dernière par défaut).")] = None,
     layer: Annotated[
-        float, typer.Option(help="Hauteur de couche en mm : 0.08, 0.12, 0.16 ou 0.20.")
-    ] = 0.12,
+        float | None,
+        typer.Option(help="Hauteur de couche en mm : 0.08, 0.12 (d'habitude), 0.16 ou 0.20."),
+    ] = None,
     max_pieces: Annotated[
         int | None, typer.Option(help="Pièces par plateau, au plus.", min=1)
     ] = None,
@@ -961,7 +981,10 @@ def plates_cmd(
             wanted = (
                 Options.model_validate_json(options)
                 if options
-                else Options(layer_height=layer, max_pieces=max_pieces, spares=spares)
+                else fabrication.default_options(store, target).model_copy(
+                    update={"max_pieces": max_pieces, "spares": spares}
+                    | ({"layer_height": layer} if layer else {})
+                )
             )
             plan = fabrication.make(store, target, library, wanted, progress)
         if not no_slice:

@@ -367,6 +367,17 @@ class Store:
             if (folder / name).is_file()
         }
 
+    def attachments(self, version: Version) -> dict[str, bytes]:
+        """Tous les fichiers joints : à recopier avec un modèle dont les pièces ne changent pas."""
+        folder = self.version_dir(version.project_id, version.number)
+        return {
+            path.name: path.read_bytes()
+            for path in sorted(folder.iterdir())
+            if path.is_file()
+            and path.name not in ("model.json", "model.ldr")
+            and not path.name.startswith(".")
+        }
+
     def current_digest(self, version: Version) -> str:
         """Empreinte des fichiers tels qu'ils sont maintenant sur le disque."""
         return version_digest(self.version_dir(version.project_id, version.number))
