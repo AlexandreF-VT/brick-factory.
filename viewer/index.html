@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Brick Factory</title>
+    <script>
+      // Réglages de src/display.js, remis avant le premier dessin : pas d'éclair blanc.
+      try {
+        Object.assign(document.documentElement.dataset, JSON.parse(localStorage.getItem("affichage")));
+      } catch {}
+    </script>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   </head>
   <body>

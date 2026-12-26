@@ -45,6 +45,9 @@ docstrings et messages utilisateur en français.
 - Pages de l'app : une par fichier dans `viewer/src/pages/`, sans clic ni étape qui valide à la
   place d'Alexandre. Mesures : la suite de Fibonacci, par les variables `--f…` et `--t…` de
   `viewer/src/style.css`. Cible : le WebKit de macOS 12 (ni `@container`, ni CSS imbriqué).
+  Couleurs : toujours les variables `light-dark()` de `style.css` ; en JS, `isDark()` et `THEME`
+  de `display.js`. Textes en `rem`, et seuils de largeur par les classes `.tight` et `.tighter` :
+  la taille du texte est réglable. Nouvelle page : l'ajouter à la visite guidée (`visit.js`).
 - Supprimer un projet (`guide/trash.py`) : Alexandre seul, dans l'app ; aucun outil MCP.
 - Restaurer une sauvegarde remplace tous les projets : seulement à la demande d'Alexandre.
 - Programmes externes (Bambu Studio, LeoCAD, LPub3D, Blender, LDView) : trouvés par

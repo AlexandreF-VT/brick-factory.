@@ -16,8 +16,8 @@
 }
 .choices.two {
   grid-template-columns: repeat(2, minmax(0, 377px));
-  grid-template-rows: 144px;
+  grid-template-rows: 9rem;
 }
 .choices.two .about {
-  max-width: 144px;
+  max-width: 9rem;
 }

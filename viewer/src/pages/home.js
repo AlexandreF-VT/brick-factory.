@@ -5,6 +5,7 @@ import { scene } from "../bricks.js";
 import { el } from "../dom.js";
 import { currentStep, progressText } from "./journey.js";
 import { isShown } from "../router.js";
+import { firstVisit } from "../visit.js";
 import { card, WATCH_MS } from "./library.js";
 
 const CHOICES = [
@@ -87,6 +88,9 @@ export default {
       ),
     );
   },
-  show: refresh,
+  show() {
+    refresh();
+    firstVisit();
+  },
   hide: () => clearTimeout(timer),
 };

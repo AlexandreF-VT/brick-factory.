@@ -33,6 +33,19 @@
   color: var(--ink);
   background: var(--page);
 }
+/* Réglages de l'utilisateur (display.js). Texte : 16, 18, 21, soit × φ^¼ à chaque pas. */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+:root[data-text="large"] {
+  font-size: 18px;
+}
+:root[data-text="larger"] {
+  font-size: 21px;
+}
 * {
   box-sizing: border-box;
 }
@@ -230,21 +243,25 @@ progress::-webkit-progress-value {
     padding: var(--f21) var(--f13) var(--f55);
   }
 }
-/* Petite fenêtre : la barre tient sur une ligne, le nom de l'app est déjà en haut du cadre. */
-@media (max-width: 987px) {
-  header {
-    gap: 0 var(--f8);
-    padding: 0 var(--f13);
-  }
-  .brand span {
-    display: none;
-  }
-  nav a {
-    padding-inline: var(--f8);
-  }
+/* Petite fenêtre, ou grand texte (display.js) : la barre tient sur une ligne, le nom de l'app
+   est déjà en haut du cadre. */
+.tight header {
+  gap: 0 var(--f8);
+  padding: 0 var(--f13);
 }
-@media (max-width: 843px) {
-  nav a {
-    font-size: var(--t13);
-  }
+.tight .brand span {
+  display: none;
+}
+.tight nav a {
+  padding-inline: var(--f8);
+}
+.tighter header {
+  flex-wrap: nowrap;
+}
+.tighter nav {
+  flex: 1;
+}
+.tighter nav a {
+  padding-block: var(--f8);
+  font-size: var(--t13);
 }
