@@ -76,6 +76,8 @@ class Settings(BaseSettings):
 
     api_host: str = "127.0.0.1"
     api_port: int = 8765
+    share_port: int = 8766
+    """Notice suivie sur l'iPhone ou l'iPad : ouvert seulement pendant un partage."""
 
     printer_adapter: str = "simulated"
     """Adaptateur d'imprimante : ``simulated`` tant que la X2D n'est pas là."""

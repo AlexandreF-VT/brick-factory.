@@ -13,7 +13,8 @@ import re
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Sequence
+from bisect import bisect_right
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +30,7 @@ from brick_factory.instructions.plan import (
     adjust,
     frame_of,
     make_plan,
+    offset,
     replay,
 )
 from brick_factory.instructions.structure import Node, read_structure
@@ -57,6 +59,8 @@ class Notice(BaseModel):
     pages: int
     steps: int
     lots: int
+    bags: list[int] = Field(default_factory=list)
+    """Première étape de chaque sachet ; vide dans une notice d'avant la version 1.15."""
     subassemblies: int
     step_pages: dict[str, int]
     replay: Replay
@@ -78,7 +82,7 @@ class Notice(BaseModel):
             "replay": "ok" if self.replay.ok else "problems",
         }
         if self.lots > 1:
-            result["lots"] = self.lots
+            result["bags"] = self.lots
         if self.changes:
             result["changes"] = self.changes
         if not self.replay.ok or self.replay.unsure:
@@ -187,6 +191,7 @@ def build(
         pages=booklet.pages,
         steps=booklet.steps,
         lots=booklet.lots,
+        bags=booklet.bags,
         subassemblies=sum(bool(s.letter) for s in plan.sections),
         step_pages=booklet.step_pages,
         replay=played,
@@ -346,7 +351,7 @@ def status(store: Store, version: Version, wait_s: float = 0.0) -> dict[str, Any
 
 
 def describe(store: Store, version: Version) -> dict[str, Any]:
-    """Étapes à feuilleter en 3D, ou ``{"steps": []}`` s'il n'y a pas de notice."""
+    """Étapes à monter en 3D et sachets, ou ``{"steps": []}`` s'il n'y a pas de notice."""
     import numpy as np
 
     notice, plan = load(store, version), load_plan(store, version)
@@ -356,23 +361,36 @@ def describe(store: Store, version: Version) -> dict[str, Any]:
     # La visionneuse a l'axe Y vers le haut : ``turn`` redresse le sous-ensemble comme sur
     # le papier, ``look`` est la direction du regard.
     to_viewer = np.array([[1.0, 0, 0], [0, 0, 1], [0, -1, 0]])
-    built: dict[int, list[int]] = {}
-    steps = []
-    for s, k in plan.flow:
-        section, step = plan.sections[s], plan.sections[s].steps[k]
-        # Un chapitre ne montre que ses pièces, comme sur le papier.
-        done = built.setdefault(s, [])
-        done += step.added
-        turn = to_viewer @ np.linalg.inv(frame_of(section)[:3, :3]) @ to_viewer.T
+    # Repère du fichier LDraw, celui où la visionneuse déplace une pièce (Y vers le bas).
+    to_ldraw = np.array([[1.0, 0, 0], [0, 0, -1], [0, 1, 0]])
+
+    def rows(pieces: Iterable[int], times: int = 1) -> list[dict[str, Any]]:
+        """Pièces à prendre ; ``piece`` en est un exemple, pour en dessiner la vignette."""
         counts: dict[tuple[str, int], dict[str, Any]] = {}
-        for p in step.pieces:
+        for p in pieces:
             brick = model.bricks[p]
             row = counts.setdefault(
                 (brick.ldraw_id, brick.color_code),
                 {"name": brick.name, "color": brick.color_name,
-                 "color_value": brick.color_value, "count": 0},
+                 "color_value": brick.color_value, "count": 0, "piece": p},
             )  # fmt: skip
-            row["count"] += section.count
+            row["count"] += times
+        return list(counts.values())
+
+    starts = notice.bags or [0]
+    bags: list[list[int]] = [[] for _ in starts]
+    built: dict[int, list[int]] = {}
+    steps = []
+    for n, (s, k) in enumerate(plan.flow):
+        section, step = plan.sections[s], plan.sections[s].steps[k]
+        bag = bisect_right(starts, n)
+        if not section.letter:  # un sous-ensemble est compté à l'étape qui le pose
+            bags[bag - 1] += step.added
+        # Un chapitre ne montre que ses pièces, comme sur le papier.
+        done = built.setdefault(s, [])
+        done += step.added
+        upright = frame_of(section)[:3, :3]
+        turn = to_viewer @ np.linalg.inv(upright) @ to_viewer.T
         label = plan.label(s, k)
         steps.append(
             {
@@ -382,9 +400,16 @@ def describe(store: Store, version: Version) -> dict[str, Any]:
                 "page": notice.step_pages.get(label),
                 "shown": list(done),
                 "added": step.added,
+                # Gestes, dans l'ordre : pièces posées ensemble, et côté d'où elles arrivent.
+                "moves": [
+                    {"pieces": group, "from": (to_ldraw @ upright @ offset(way, 1.0)).tolist()}
+                    for group, way in step.moves()
+                ],
+                "lift": step.lift,
+                "bag": bag,
                 "turn": turn.ravel().tolist(),
                 "look": (to_viewer @ step.view.axes()[2]).tolist(),
-                "parts": list(counts.values()),
+                "parts": rows(step.pieces, section.count),
                 "subassembly": None
                 if step.section is None
                 else {"letter": plan.sections[step.section].letter, "count": len(step.subs)},
@@ -393,6 +418,10 @@ def describe(store: Store, version: Version) -> dict[str, Any]:
         )
     return {
         "steps": steps,
+        "bags": [
+            {"number": n, "first": first, "pieces": len(pieces), "parts": rows(pieces)}
+            for n, (first, pieces) in enumerate(zip(starts, bags, strict=True), start=1)
+        ],
         "pages": notice.pages,
         "pdf": f"/api/projects/{version.project_id}/versions/{version.number}/instructions.pdf",
     }

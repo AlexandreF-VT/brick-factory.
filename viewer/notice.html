@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Notice de montage</title>
+  </head>
+  <body>
+    <header>
+      <h1 id="title">Notice</h1>
+      <button id="bags-open" type="button" aria-expanded="false" hidden>Sachets</button>
+      <a id="pdf" target="_blank" rel="noopener" hidden>PDF</a>
+    </header>
+    <main id="mount">
+      <ul id="take" aria-label="Pièces à prendre"></ul>
+      <div id="scene">
+        <p id="message" role="status">Chargement de la notice…</p>
+        <p id="label" aria-live="polite" hidden></p>
+      </div>
+      <nav id="moves" aria-label="Étapes" hidden>
+        <input id="range" type="range" min="0" max="0" step="1" value="0" aria-label="Étape" />
+        <div class="buttons">
+          <button id="previous" type="button">Précédente</button>
+          <button id="play" type="button">Lecture</button>
+          <button id="replay" type="button">Revoir</button>
+          <button id="next" class="primary" type="button">Suivante</button>
+        </div>
+      </nav>
+    </main>
+    <section id="bags" aria-label="Pièces par sachet" hidden>
+      <p class="note">Trie les pièces avant de monter : touche chaque pièce quand elle est dans son sachet.</p>
+      <div id="bags-list"></div>
+    </section>
+    <script type="module" src="/src/notice/main.js"></script>
+  </body>
+</html>

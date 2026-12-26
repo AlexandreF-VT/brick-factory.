@@ -39,8 +39,9 @@ transparentes).
 
 - Glisser pour tourner, molette pour zoomer, clic droit pour déplacer.
 - Cliquer une pièce : nom, couleur, position et étape.
-- « Feuilleter en 3D » : les étapes de la notice, avec les nouvelles pièces entourées
-  d'orange (flèches gauche et droite du clavier), et le lien vers le PDF.
+- « Monter en 3D » : les étapes de la notice, qui s'assemblent sous tes yeux, avec les
+  nouvelles pièces entourées d'orange (flèches gauche et droite du clavier). À côté : le PDF,
+  les pièces par sachet, et le lien pour l'iPhone ou l'iPad ([notice.md](notice.md)).
 - « Écarter les pièces » : vue éclatée. « Étape » : montage pas à pas.
 - **Valider la version N** : ta validation, pour ces fichiers exactement et pour
   24 h. Un fichier modifié l'annule. Elle porte sur le modèle ; lancer une

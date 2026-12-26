@@ -13,10 +13,14 @@ import {
   loadPlates,
   loadPrinter,
   loadShape,
+  loadShare,
   loadView,
   revoke,
   revokePlate,
+  startShare,
+  stopShare,
 } from "../api.js";
+import { Player, bagList, drawParts, stepNotes, toTake } from "../booklet.js";
 import { date as format, duration, plural, sentence } from "../dom.js";
 import { bricksForm, printForm } from "../shape-form.js";
 import { shoppingList } from "../shopping.js";
@@ -35,14 +39,17 @@ let booklet = { steps: [] }; // notice de la version affichée
 let tray = { plates: [] }; // plateaux d'impression de la version affichée
 let plate = null; // plateau à l'écran, ou null
 let watching = 0;
-let page = null; // étape de la notice à l'écran, ou null hors de la notice
 
 let stage = null; // créée à la première visite : la 3D a besoin d'une page visible
+let player = null; // déroule la notice ; créé avec la scène
+let picture = null; // vignette d'une pièce de la notice
 let pending = null; // vue demandée par Claude, montrée à la prochaine visite
 
 function createStage() {
   try {
-    return new Stage($("scene"), showSelection);
+    const scene = new Stage($("scene"), showSelection);
+    player = new Player(scene, showPage);
+    return scene;
   } catch {
     showMessage("La 3D (WebGL) n'est pas disponible dans ce navigateur. Essaie Chrome ou Safari.");
     return null;
@@ -148,11 +155,12 @@ function showNotes(id, texts) {
   box.querySelector("ul").replaceChildren(...texts.map((text) => item(sentence(text))));
 }
 
-// Notice : les mêmes étapes que le PDF, à feuilleter en 3D.
+// Notice : les mêmes étapes que le PDF, qui s'assemblent en 3D.
 async function showBooklet(model, label) {
   booklet = { steps: [] };
   closeBooklet();
-  $("booklet").hidden = true;
+  player.load([]);
+  $("booklet").hidden = $("bags").hidden = $("share").hidden = true;
   if (model.project === undefined) return;
   let found;
   try {
@@ -166,56 +174,80 @@ async function showBooklet(model, label) {
   }
   if (model !== current || !found.steps.length) return;
   booklet = found;
+  player.load(found.steps);
+  picture = drawParts(stage, model.bricks, found);
   $("booklet").hidden = false;
   $("booklet-open").parentElement.hidden = false;
   $("booklet-summary").textContent =
-    `${plural(found.steps.length, "étape")} sur ${plural(found.pages, "page")}.`;
+    `${plural(found.steps.length, "étape")} sur ${plural(found.pages, "page")}` +
+    (found.bags.length > 1 ? `, ${plural(found.bags.length, "sachet")}.` : ".");
+  $("bags").hidden = $("share").hidden = false;
+  $("bags").open = false;
+  $("bags-list").replaceChildren(...bagList(found, model, picture));
+  showShare();
   $("booklet-pdf").href = found.pdf;
   $("booklet-range").max = found.steps.length - 1;
   if (label !== null) turnTo(Math.max(0, found.steps.findIndex((s) => s.label === label)));
 }
 
 function turnTo(index) {
-  if (index < 0 || index >= booklet.steps.length) return;
-  const step = booklet.steps[index];
-  const entering = page === null;
-  page = index;
+  if (!booklet.steps[index]) return;
+  if (player.index === null) focusPieces(null);
+  player.goTo(index);
+}
+
+// L'étape à l'écran a changé, ou la lecture a commencé ou fini.
+function showPage() {
+  const { step, index } = player;
   showMode();
-  if (entering) focusPieces(null);
-  stage.showBooklet(step);
   $("booklet-range").value = index;
   $("booklet-value").textContent = `${index + 1} sur ${booklet.steps.length}`;
   $("booklet-previous").disabled = index === 0;
-  $("booklet-next").disabled = index === booklet.steps.length - 1;
+  $("booklet-next").disabled = player.last;
+  $("booklet-play").textContent = player.playing ? "Pause" : "Lecture";
   // Comme sur le papier : grand numéro, et panneau jaune pour un sous-ensemble.
   $("sheet").classList.toggle("apart", Boolean(step.letter));
   const numeral = document.createElement("strong");
   numeral.textContent = step.label;
-  const place = [
-    step.letter && `Sous-ensemble ${step.letter}`,
-    step.letter && step.count > 1 && `à monter ${step.count} fois`,
-    step.page && `page ${step.page} du PDF`,
-  ].filter(Boolean);
-  $("booklet-label").replaceChildren(numeral, " ", sentence(place.join(", ")));
-  const rows = step.parts.map(bomRow);
-  if (step.subassembly) {
-    const { letter, count } = step.subassembly;
-    rows.push(item(`Poser le sous-ensemble ${letter}${count > 1 ? ` (${count} fois)` : ""}`));
-    rows.at(-1).className = "whole";
-  }
-  $("booklet-parts").replaceChildren(...rows);
+  const place = [...stepNotes(booklet, index), step.page && `page ${step.page} du PDF`];
+  $("booklet-label").replaceChildren(numeral, " ", sentence(place.filter(Boolean).join(", ")));
+  $("booklet-parts").replaceChildren(...toTake(step).map(takeRow));
   $("booklet-doubt").hidden = !step.doubt;
 }
 
 function closeBooklet() {
-  if (page !== null) stage.closeBooklet();
-  page = null;
+  player.close();
   showMode();
   if (current) stage.setStep(Number($("step").value));
 }
 
+// Lien vers la notice pour l'iPhone ou l'iPad : ouvert et fermé ici, jamais tout seul.
+async function showShare(action = loadShare) {
+  const model = current;
+  $("share-error").hidden = true;
+  $("share-start").disabled = true;
+  try {
+    const share = await action(model);
+    if (model !== current) return;
+    const open = share.active && share.project === model.project && share.version === model.version;
+    $("share-open").hidden = !open;
+    $("share-start").hidden = open;
+    if (open) {
+      $("share-qr").src = `data:image/svg+xml,${encodeURIComponent(share.qr)}`;
+      $("share-url").textContent = share.url;
+      $("share-until").textContent = `Le lien marche jusqu'au ${format(share.expires_at)}.`;
+    }
+  } catch (error) {
+    if (model !== current) return;
+    $("share-error").textContent = sentence(error.message);
+    $("share-error").hidden = false;
+  } finally {
+    $("share-start").disabled = false;
+  }
+}
+
 function showMode() {
-  const reading = page !== null;
+  const reading = player.index !== null;
   $("explode-field").hidden = reading || plate !== null || Boolean(current?.shape);
   $("step-field").hidden = reading || plate !== null || !current || current.steps < 2;
   $("booklet-moves").hidden = $("booklet-close").hidden = $("sheet").hidden = !reading;
@@ -276,7 +308,7 @@ async function openPlate(rank) {
   const model = current;
   const next = tray.plates.find((p) => p.number === Number(rank));
   if (!next) return;
-  if (page !== null) closeBooklet();
+  if (player.index !== null) closeBooklet();
   plate = next;
   $("code").value = $("code-again").value = "";
   showPlateMode();
@@ -489,7 +521,7 @@ function problemRow(problem) {
 function focusPieces(numbers) {
   const some = Boolean(numbers?.length);
   if (some && plate !== null) closePlate();
-  if (some && page !== null) closeBooklet(); // ces pièces peuvent être posées plus tard
+  if (some && player.index !== null) closeBooklet(); // ces pièces peuvent être posées plus tard
   stage.focus(some ? new Set(numbers.map((n) => n - 1)) : null);
   $("show-all").hidden = !some;
 }
@@ -539,6 +571,16 @@ function bomRow(row) {
   const count = document.createElement("strong");
   count.textContent = `${row.count}×`;
   return item(count, swatch, name);
+}
+
+// Pièce à prendre pour l'étape : sa vignette aide plus que sa couleur.
+function takeRow(row) {
+  const line = bomRow(row);
+  const image = document.createElement("img");
+  image.src = picture(row);
+  image.alt = "";
+  line.querySelector(".swatch").replaceWith(image);
+  return line;
 }
 
 function showStep() {
@@ -609,17 +651,22 @@ $("step").addEventListener("input", ({ target }) => {
 });
 $("booklet-open").addEventListener("click", () => turnTo(0));
 $("booklet-close").addEventListener("click", closeBooklet);
-$("booklet-previous").addEventListener("click", () => turnTo(page - 1));
-$("booklet-next").addEventListener("click", () => turnTo(page + 1));
+$("booklet-previous").addEventListener("click", () => player.previous());
+$("booklet-next").addEventListener("click", () => player.next());
+$("booklet-play").addEventListener("click", () => player.toggle());
+$("booklet-replay").addEventListener("click", () => player.replay());
+$("share-start").addEventListener("click", () => showShare(startShare));
+$("share-stop").addEventListener("click", () => showShare(stopShare));
 $("booklet-range").addEventListener("input", ({ target }) => turnTo(Number(target.value)));
 document.addEventListener("keydown", (event) => {
-  if (!isShown("modele") || (page === null && plate === null)) return;
+  if (!isShown("modele") || (player.index === null && plate === null)) return;
   if (event.target.closest("input, select, dialog")) return;
-  if (event.key === "Escape") return page === null ? closePlate() : closeBooklet();
+  if (event.key === "Escape") return player.index === null ? closePlate() : closeBooklet();
   const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
   if (!move) return;
-  if (page === null) movePlate(move);
-  else turnTo(page + move);
+  if (player.index === null) movePlate(move);
+  else if (move > 0) player.next();
+  else player.previous();
 });
 $("plates-open").addEventListener("click", () => (plate === null ? openPlate(1) : closePlate()));
 const movePlate = (move) => openPlate(tray.plates[tray.plates.indexOf(plate) + move]?.number);
@@ -665,7 +712,8 @@ window.addEventListener(GONE, ({ detail }) => {
   if (current?.project !== detail) return;
   request++;
   clearInterval(watching);
-  current = plate = page = null;
+  player?.load([]);
+  current = plate = null;
   stage?.clear();
   stage?.render();
   $("panel").hidden = $("controls").hidden = $("sheet").hidden = true;

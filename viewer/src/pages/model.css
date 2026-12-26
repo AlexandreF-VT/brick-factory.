@@ -188,8 +188,29 @@
   align-items: center;
   padding: var(--f3) 0;
 }
-.parts li.whole {
-  display: block;
+#booklet-parts li {
+  grid-template-columns: 2.5rem 34px 1fr;
+}
+#booklet-parts img {
+  width: 34px;
+  height: 34px;
+}
+#bags summary {
+  cursor: pointer;
+}
+#share-open {
+  display: grid;
+  gap: var(--f8);
+  justify-items: start;
+}
+#share-qr {
+  width: 233px;
+  max-width: 100%;
+  border-radius: var(--f8);
+}
+#share-url {
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 .parts strong {
   text-align: right;

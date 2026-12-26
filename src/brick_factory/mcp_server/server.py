@@ -752,6 +752,10 @@ def instructions_build(
     vérifier que chaque pièce est posable, reliée et visible. status « running » : le calcul
     continue, appeler instructions_status.
 
+    Les mêmes étapes s'assemblent en 3D dans la visionneuse, qui donne aussi les pièces par
+    sachet. Pour l'iPhone ou l'iPad, Alexandre ouvre lui-même le lien : page Modèle, « Suivre
+    sur iPhone ou iPad ».
+
     ``page_format`` : A4 par défaut, ou celui de la notice déjà faite.
     ``max_pieces`` : pièces par étape (6 par défaut ; 3 ou 4 pour un enfant).
     ``adjustments`` : retouches d'une notice déjà faite, visées par leur numéro actuel, par

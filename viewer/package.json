@@ -1,7 +1,7 @@
 {
   "name": "brick-factory-viewer",
   "private": true,
-  "version": "1.11.0",
+  "version": "1.15.0",
   "type": "module",
   "description": "Visionneuse 3D locale de Brick Factory (three.js + Vite).",
   "scripts": {
