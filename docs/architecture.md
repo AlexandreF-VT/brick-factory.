@@ -212,6 +212,16 @@ Une visionneuse plus récente que le programme qui la cherche reste en place : a
 Un parcours est écrit dans `projects/_parcours/<id>/parcours.json`. Il enchaîne les fonctions
 déjà utilisées par Claude, s'arrête pour poser une question, et ne valide jamais rien.
 
+## Rangement et partage
+
+| Élément | Fichier |
+|---|---|
+| Étiquettes | `guide/tags.py` |
+| Fiche « vitrine », page et image PNG | `guide/showcase.py` |
+| Export vers Studio, Rebrickable et BrickLink | `sources/exchange.py` |
+| Statistiques, depuis l'historique des impressions | `guide/statistics.py` |
+| Routes | `api/sharing.py` |
+
 ## Outils MCP
 
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
@@ -221,7 +231,8 @@ En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalo
 `model_check`, `model_edit`, `set_instructions`, `instructions_build`,
 `instructions_status`, `fabrication_plan`, `slice_plates`, `fabrication_status`,
 `print_send`, `printer_status`, `inventory_update`, `filament_offers`, `photos_check`, `source_from_photos`,
-`photos_status`, `backup_create`.
+`photos_status`, `backup_create`, `project_tags`, `project_showcase`, `project_export`,
+`statistics`.
 
 Prévu (plan v3, section 5.1) : `calibration_record`.
 La liste de pièces (`bom_export`) est écrite avec les plateaux : `liste-pieces.csv`.

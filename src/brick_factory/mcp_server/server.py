@@ -141,6 +141,11 @@ réglages. Ne devine jamais une note. calibration_apply met les réglages en ser
 s'il confirme avoir vraiment imprimé et essayé ces éprouvettes. Ordre conseillé : M1, M1 fine, M4,
 puis M2 (Technic) et M3 (clips, barres, retrait) selon ses besoins.
 
+Ranger et partager : project_tags pose des étiquettes, project_showcase écrit le résumé de la
+fiche « vitrine » et en fait une image, project_export donne le modèle à BrickLink Studio ou sa
+liste de pièces à Rebrickable et BrickLink, statistics compte ce qui a été imprimé (« simulated »
+n'a rien fabriqué : ne le présente jamais comme réel).
+
 Sauvegarde : backup_create met tous les projets dans un fichier zip.
 
 Validation : seul Alexandre valide, dans la visionneuse. Ne valide jamais à sa place, par
@@ -311,12 +316,96 @@ def calibration_generate(model: str = "M1", filament: str = "abs_generic") -> di
 @tool
 def project_list() -> dict[str, Any]:
     """Projets existants, le plus récent d'abord, avec leur dernière version."""
-    projects = _store().projects()
+    from brick_factory.guide.tags import all_tags
+
+    store = _store()
+    tags = all_tags(store)
     return {
         "projects": [
-            {"project": p.id, "name": p.name, "latest_version": p.latest} for p in projects
+            {
+                "project": p.id,
+                "name": p.name,
+                "latest_version": p.latest,
+                **({"tags": tags[p.id]} if p.id in tags else {}),
+            }
+            for p in store.projects()
         ]
     }
+
+
+@tool
+def project_tags(
+    project: str, add: list[str] | None = None, remove: list[str] | None = None
+) -> dict[str, Any]:
+    """Ajoute ou retire des étiquettes (mots libres) à un projet. Sans rien : les lit."""
+    from brick_factory.guide.tags import all_tags, alphabetical, change_tags
+
+    store = _store()
+    found = store.project(project)
+    if add or remove:
+        change_tags(store, found.id, add or (), remove or ())
+    tags = all_tags(store)
+    used = sorted({t for p in store.projects() for t in tags.get(p.id, [])}, key=alphabetical)
+    return {"project": found.id, "tags": tags.get(found.id, []), "used_elsewhere": used}
+
+
+@tool
+def project_showcase(project: str, text: str | None = None) -> dict[str, Any]:
+    """Fiche « vitrine » d'un projet : image PNG avec le modèle, son résumé et ses chiffres.
+
+    ``text`` : remplace le résumé (610 caractères au plus, une ou deux phrases suffisent ; vide
+    pour l'effacer). N'écrase pas un résumé écrit par Alexandre sans son accord : appelle
+    d'abord sans ``text`` pour le lire.
+    """
+    from brick_factory.guide import showcase
+
+    store = _store()
+    if text is not None:
+        showcase.set_story(store, project, text)
+    library = _library()
+    card = showcase.describe(store, project, library)
+    return {
+        "project": card["id"],
+        "story": card["story"],
+        "facts": {fact["label"]: fact["value"] for fact in card["facts"]},
+        "tags": card["tags"],
+        "file": str(showcase.poster(store, project, library)),
+    }
+
+
+@tool
+def project_export(
+    project: str,
+    format: Literal["studio", "rebrickable", "bricklink"],
+    version: int | None = None,
+) -> dict[str, Any]:
+    """Fichier d'un modèle pour un autre outil, écrit sur le Mac.
+
+    ``studio`` : modèle LDraw complet (dans BrickLink Studio : File > Import) ;
+    ``rebrickable`` : liste CSV (sur Rebrickable : « Import/Delete Parts » d'une liste) ;
+    ``bricklink`` : liste de recherche XML, pour connaître le prix des vraies pièces.
+    ``notes`` signale les pièces ou couleurs sans équivalent sûr : dis-les à Alexandre.
+    """
+    from brick_factory.sources import exchange
+
+    store = _store()
+    path, made = exchange.save(store, store.version(project, version), format)
+    return {"file": str(path), "pieces": made.pieces, "notes": made.notes}
+
+
+@tool
+def statistics() -> dict[str, Any]:
+    """Pièces imprimées, filament (g) et heures : au total, par couleur, projet et mois.
+
+    ``simulated`` : impressions de l'imprimante simulée, qui n'ont rien fabriqué.
+    """
+    from brick_factory.guide.statistics import statistics as compute
+
+    result = compute(_store())
+    for part in ("real", "simulated"):
+        for name in ("colors", "projects"):
+            result[part][name] = result[part][name][:10]
+    return result
 
 
 @tool

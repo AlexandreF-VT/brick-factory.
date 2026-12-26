@@ -1,0 +1,38 @@
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--f5);
+}
+.tags .word,
+.tags button {
+  padding: 0 var(--f8);
+  font-size: var(--t13);
+  color: var(--soft);
+  border: 1px solid var(--edge);
+  border-radius: var(--f13);
+  overflow-wrap: anywhere;
+}
+.tags button {
+  background: none;
+  border-style: dashed;
+}
+.tag {
+  border-radius: var(--f21);
+}
+.tag[aria-pressed="true"] {
+  color: var(--page);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.sure .choices-of-tags {
+  justify-content: flex-start;
+  margin-top: 0;
+}
+.sure .new-tag {
+  justify-content: flex-start;
+  margin-top: 0;
+}
+.new-tag input {
+  flex: 1;
+  min-width: 144px;
+}

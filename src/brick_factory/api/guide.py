@@ -16,7 +16,7 @@ from brick_factory.guide import catalog, trash
 from brick_factory.guide import help as troubleshooting
 from brick_factory.guide import journey as journeys
 from brick_factory.guide import library as shelves
-from brick_factory.guide.pictures import picture
+from brick_factory.guide.pictures import LARGE, SMALL, picture
 from brick_factory.project.store import Store
 from brick_factory.sources import manuals, notice_links
 from brick_factory.sources.ldraw_geometry import LDrawLibrary
@@ -215,8 +215,9 @@ def guide_router(
         return {"erased": trash.empty(store)}
 
     @router.get("/projects/{project}/versions/{number}/picture.png")
-    def thumbnail(project: str, number: int) -> FileResponse:
-        path = picture(store, store.version(project, number), library())
+    def thumbnail(project: str, number: int, large: bool = False) -> FileResponse:
+        size = LARGE if large else SMALL
+        path = picture(store, store.version(project, number), library(), size)
         return FileResponse(path, headers={"Cache-Control": "no-cache"})
 
     @router.get("/manuals/{number}/{booklet}")
