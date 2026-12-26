@@ -1,7 +1,7 @@
 # Notice de montage
 
 Brick Factory produit la notice d'un projet en briques, inventé ou importé d'un set : un PDF
-en paysage, et les mêmes étapes à feuilleter en 3D dans la visionneuse.
+en paysage, et les mêmes étapes animées en 3D, sur le Mac, l'iPhone ou l'iPad.
 
 ## Avec Claude
 
@@ -65,11 +65,52 @@ Il faut la bibliothèque LDraw (`uv run bf setup ldraw`).
   la pose n'est pas évidente, symbole quand il faut tourner le modèle ;
 - les sous-ensembles, sur fond de couleur, avec une lettre et leurs propres numéros (A1, A2…),
   puis l'étape qui les pose ;
-- des lots numérotés si le modèle est grand, chacun à l'échelle qui montre le mieux ses pièces ;
+- des sachets numérotés à partir de 120 pièces, d'environ 80 pièces chacun. Chaque sachet
+  commence par la liste de ses pièces, et a l'échelle qui les montre le mieux ;
 - la liste de toutes les pièces et le modèle terminé.
 
 Les axes et poutres Technic montrent leur longueur à l'échelle 1:1 : imprime le PDF à
 100 %, sans « ajuster à la page ».
+
+## Notice animée en 3D
+
+Page Modèle, « Monter en 3D ». À chaque « Suivante », la vue tourne si besoin, puis les pièces
+arrivent une à une, du côté d'où il faut les poser. Un sous-ensemble arrive d'un bloc.
+
+- « Lecture » enchaîne les étapes toutes seules, « Pause » s'arrête sur l'étape à l'écran.
+- « Revoir l'étape » rejoue l'étape.
+- On peut tourner et agrandir le modèle à tout moment.
+- Si le Mac ou l'iPhone est réglé sur « Réduire les animations », les étapes changent sans
+  mouvement ; « Lecture » et « Revoir » restent animés.
+
+## Pièces par sachet
+
+Sous « Pièces par sachet », chaque sachet montre ses pièces en image. Touche une pièce quand elle
+est dans son sachet : elle s'efface, et le compte de ce qui reste diminue. Les coches restent sur
+l'appareil où elles sont faites. Une notice faite avant la version 1.15 n'a qu'un sachet à
+l'écran : la refaire (`uv run bf notice <projet>`) pour les avoir tous.
+
+## Sur l'iPhone ou l'iPad
+
+1. Sur le Mac : page Modèle, « Suivre sur iPhone ou iPad ».
+2. Vise le QR code avec l'appareil photo de l'iPhone ou de l'iPad, relié au même Wi-Fi.
+
+Toute la notice est chargée d'un coup : le Mac peut ensuite se mettre en veille, tant que la page
+reste ouverte. Elle reprend à l'étape où tu t'étais arrêté. Le lien marche douze heures, ou
+jusqu'à « Fermer le lien » ; un nouveau partage ferme le précédent.
+
+Si la page ne s'ouvre pas :
+
+- le Mac peut demander si Python peut accepter des connexions : réponds « Autoriser » ;
+- un VPN sur le Mac ou sur le téléphone empêche souvent la liaison : coupe-le ;
+- le Wi-Fi « invité » d'une box isole les appareils : prends le Wi-Fi principal.
+
+Pour que l'écran ne s'éteigne pas pendant le montage : Réglages, Luminosité et affichage,
+Verrouillage automatique.
+
+Le lien n'ouvre que cette notice, en lecture seule : ni les autres projets, ni les validations,
+ni l'imprimante. Il est tiré au hasard et n'existe que sur le réseau de la maison. Port 8766,
+modifiable avec `BRICK_FACTORY_SHARE_PORT` dans `.env`.
 
 ## Fichiers
 

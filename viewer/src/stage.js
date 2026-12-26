@@ -8,9 +8,19 @@ import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 const SMOOTH_ANGLE = Math.PI / 6;
 const LDU = 0.4; // mm
 const STUD = 8; // mm
+const VIEW_MS = 450; // la vue se tourne, puis les pièces arrivent
+const MOVE_MS = 700;
 const CLICK_TOLERANCE = 5; // px : au-delà, c'est une rotation de la vue
 
+const easeOut = (t) => 1 - (1 - t) ** 3;
+const share = (time, length) => Math.min(1, Math.max(0, time / length));
+
 const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
+
+const corners = ({ min, max }) =>
+  [min.x, max.x].flatMap((x) =>
+    [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new THREE.Vector3(x, y, z))),
+  );
 
 export class Stage {
   constructor(container, onSelect) {
@@ -19,8 +29,9 @@ export class Stage {
     this.pieces = [];
     this.selected = null;
     this.explosion = 0;
+    this.margin = 1.4; // autour d'une étape : les commandes de l'app sont posées sur la scène
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     container.prepend(this.renderer.domElement);
 
@@ -34,6 +45,8 @@ export class Stage {
     this.camera.position.set(-60, 60, 90);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.addEventListener("change", () => this.render());
+    // La main passe avant l'animation de la vue.
+    this.controls.addEventListener("start", () => this.motion && (this.motion.travel = null));
 
     this.dark = window.matchMedia("(prefers-color-scheme: dark)");
     this.dark.addEventListener("change", () => this.applyTheme());
@@ -181,6 +194,7 @@ export class Stage {
   }
 
   clear() {
+    this.settle();
     this.closePlate();
     this.booklet = null;
     this.unmark();
@@ -217,21 +231,23 @@ export class Stage {
 
   recenter() {
     if (!this.model && !this.plate) return;
-    const box = new THREE.Box3();
-    if (this.plate) {
-      box.setFromObject(this.plate);
-    } else {
-      this.model.updateMatrixWorld(true);
-      if (!this.pieces.length) box.setFromObject(this.model);
-      for (const { object } of this.pieces) if (object.visible) box.expandByObject(object);
-    }
+    if (this.model) this.model.updateMatrixWorld(true);
+    const seen = this.plate || !this.pieces.length
+      ? [this.plate ?? this.model]
+      : this.pieces.filter(({ object }) => object.visible).map(({ object }) => object);
+    const boxes = seen.map((object) => new THREE.Box3().setFromObject(object));
+    const box = boxes.reduce((all, one) => all.union(one), new THREE.Box3());
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     const vertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const half = Math.min(vertical, Math.atan(Math.tan(vertical) * this.camera.aspect));
-    const distance = (sphere.radius * 1.15) / Math.sin(half);
     const direction = this.booklet
       ? new THREE.Vector3(...this.booklet.look).negate()
       : new THREE.Vector3(-0.5, this.flat || this.plate ? 1.6 : 0.6, 0.85).normalize();
+    // Une étape est cadrée au plus juste : sur un téléphone, chaque millimètre compte.
+    const distance = this.booklet
+      ? this.margin * this.closest(boxes, sphere.center, direction)
+      : (sphere.radius * 1.15) / Math.sin(half);
+    this.reach = sphere.radius;
     this.camera.position.copy(sphere.center).addScaledVector(direction, distance);
     this.camera.near = distance / 100;
     this.camera.far = distance * 20;
@@ -239,6 +255,20 @@ export class Stage {
     this.controls.target.copy(sphere.center);
     this.controls.update();
     this.render();
+  }
+
+  // Plus petite distance d'où toutes les pièces, chacune dans sa boîte, tiennent à l'écran.
+  closest(boxes, center, direction) {
+    const view = new THREE.Matrix4().lookAt(direction, new THREE.Vector3(), this.camera.up).invert();
+    const tall = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2));
+    const wide = tall * this.camera.aspect;
+    let distance = 0;
+    for (const corner of boxes.flatMap(corners)) {
+      corner.sub(center).applyMatrix4(view);
+      const need = Math.max(Math.abs(corner.x) / wide, Math.abs(corner.y) / tall);
+      distance = Math.max(distance, corner.z + need);
+    }
+    return distance;
   }
 
   // Écarte les pièces depuis le centre ; la hauteur s'ouvre plus que les côtés,
@@ -263,7 +293,13 @@ export class Stage {
   }
 
   // Étape de la notice : pièces déjà posées, arêtes orange sur les nouvelles, vue du papier.
-  showBooklet(step) {
+  // `animate` : les pièces arrivent une à une. Promet `true` si l'étape est allée au bout.
+  showBooklet(step, animate = false) {
+    this.settle();
+    const before =
+      this.booklet && this.booklet.letter === step.letter
+        ? { position: this.camera.position.clone(), target: this.controls.target.clone() }
+        : null;
     this.select(null);
     this.unmark();
     this.setExplosion(0);
@@ -276,9 +312,143 @@ export class Stage {
     this.place(new THREE.Matrix4().setFromMatrix3(new THREE.Matrix3().set(...step.turn)));
     this.grid.visible = false;
     this.recenter();
+    return animate ? this.assemble(step, before) : Promise.resolve(true);
+  }
+
+  // Chaque geste part du côté d'où vient la pièce, comme la flèche du papier.
+  assemble(step, before) {
+    const far = Math.max(step.lift, Math.min(320, Math.max(60, (0.6 * this.reach) / LDU)));
+    const moves = step.moves.map(({ pieces, from }) => ({
+      pieces: pieces.map((index) => this.pieces[index]),
+      away: new THREE.Vector3(...from).multiplyScalar(far),
+    }));
+    for (const { pieces } of moves) for (const { object } of pieces) object.visible = false;
+    const travel = before && this.travelFrom(before);
+    const wait = travel ? VIEW_MS : 0;
+    const gap = Math.min(MOVE_MS * 0.8, 4000 / moves.length);
+    return new Promise((resolve) => {
+      const motion = { moves, travel, resolve };
+      this.motion = motion;
+      let start = null;
+      const tick = (now) => {
+        if (this.motion !== motion) return;
+        start ??= now;
+        const time = now - start;
+        if (motion.travel) {
+          motion.travel(easeOut(share(time, VIEW_MS)));
+          if (time >= VIEW_MS) motion.travel = null;
+        }
+        moves.forEach(({ pieces, away }, rank) => {
+          const since = time - wait - rank * gap;
+          const left = 1 - easeOut(share(since, MOVE_MS));
+          for (const { object, home } of pieces) {
+            object.visible = since >= 0;
+            object.position.copy(home).addScaledVector(away, left);
+          }
+        });
+        this.render();
+        if (time < wait + (moves.length - 1) * gap + MOVE_MS) requestAnimationFrame(tick);
+        else this.settle(true);
+      };
+      requestAnimationFrame(tick);
+      this.render();
+    });
+  }
+
+  // Tourne autour du modèle, de la vue précédente à celle de l'étape.
+  travelFrom({ position, target }) {
+    const goal = { position: this.camera.position.clone(), target: this.controls.target.clone() };
+    const turn = (from) => new THREE.Spherical().setFromVector3(from.position.clone().sub(from.target));
+    const [a, b] = [turn({ position, target }), turn(goal)];
+    // Par le plus court chemin.
+    a.theta += Math.round((b.theta - a.theta) / (2 * Math.PI)) * 2 * Math.PI;
+    const travel = (t) => {
+      const { lerp } = THREE.MathUtils;
+      const now = new THREE.Spherical(
+        lerp(a.radius, b.radius, t),
+        lerp(a.phi, b.phi, t),
+        lerp(a.theta, b.theta, t),
+      );
+      this.controls.target.lerpVectors(target, goal.target, t);
+      this.camera.position.setFromSpherical(now).add(this.controls.target);
+      this.controls.update();
+    };
+    travel(0);
+    return travel;
+  }
+
+  // Fin du mouvement, ou coupure nette : tout est à sa place.
+  settle(done = false) {
+    const motion = this.motion;
+    if (!motion) return;
+    this.motion = null;
+    motion.travel?.(1);
+    for (const { pieces } of motion.moves) {
+      for (const { object, home } of pieces) {
+        object.visible = true;
+        object.position.copy(home);
+      }
+    }
+    this.render();
+    motion.resolve(done);
+  }
+
+  // Vignettes sur fond transparent, une par groupe de pièces (rangs dans le modèle) : une pièce
+  // seule est remise droite, un sous-ensemble reste tel qu'il sera posé.
+  // Dessinées d'un coup dans la même toile, avant que l'écran ne se rafraîchisse.
+  thumbnails(groups, size = 144) {
+    const scene = new THREE.Scene();
+    for (const light of this.scene.children.filter((child) => child.isLight)) scene.add(light.clone());
+    const stand = new THREE.Group();
+    stand.rotation.x = Math.PI;
+    scene.add(stand);
+    const camera = new THREE.OrthographicCamera();
+    const look = new THREE.Vector3(-0.5, 0.6, 0.85).normalize();
+    const paper = document.createElement("canvas");
+    paper.width = paper.height = size;
+    const ink = paper.getContext("2d");
+    const ratio = this.renderer.getPixelRatio();
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(size, size, false);
+    const pictures = groups.map((group) => {
+      for (const index of group) {
+        const { object, home } = this.pieces[index];
+        const piece = object.clone();
+        piece.visible = true;
+        piece.position.copy(home);
+        if (group.length === 1) piece.quaternion.identity();
+        stand.add(piece);
+      }
+      stand.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(stand);
+      const { center, radius } = box.getBoundingSphere(new THREE.Sphere());
+      camera.position.copy(center).addScaledVector(look, radius * 3);
+      camera.lookAt(center);
+      camera.updateMatrixWorld();
+      // Au plus juste : la moitié de la plus grande étendue à l'écran.
+      let half = 0;
+      for (const corner of corners(box)) {
+        corner.applyMatrix4(camera.matrixWorldInverse);
+        half = Math.max(half, Math.abs(corner.x), Math.abs(corner.y));
+      }
+      half *= 1.04;
+      Object.assign(camera, { left: -half, right: half, top: half, bottom: -half });
+      Object.assign(camera, { near: radius, far: radius * 5 });
+      camera.updateProjectionMatrix();
+      this.renderer.render(scene, camera);
+      ink.clearRect(0, 0, size, size);
+      ink.drawImage(this.renderer.domElement, 0, 0);
+      stand.clear();
+      return paper.toDataURL();
+    });
+    this.renderer.setPixelRatio(ratio);
+    this.resize();
+    this.renderer.render(this.scene, this.camera);
+    return pictures;
   }
 
   closeBooklet() {
+    this.settle();
     this.booklet = null;
     this.unmark();
     for (const { object } of this.pieces) object.visible = true;

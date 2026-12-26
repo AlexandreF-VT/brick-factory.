@@ -46,6 +46,9 @@ docstrings et messages utilisateur en français.
   place d'Alexandre. Mesures : la suite de Fibonacci, par les variables `--f…` et `--t…` de
   `viewer/src/style.css`. Cible : le WebKit de macOS 12 (ni `@container`, ni CSS imbriqué).
 - Supprimer un projet (`guide/trash.py`) : Alexandre seul, dans l'app ; aucun outil MCP.
+- Notice sur l'iPhone ou l'iPad (`api/share.py`) : serveur à part, en lecture seule, ouvert par
+  Alexandre seul dans l'app. L'app complète, elle, n'écoute que sur 127.0.0.1 : ne pas l'ouvrir
+  au réseau.
 - Restaurer une sauvegarde remplace tous les projets : seulement à la demande d'Alexandre.
 - Programmes externes (Bambu Studio, LeoCAD, LPub3D, Blender, LDView) : trouvés par
   `config.find_tool`, signalés par `bf doctor`.

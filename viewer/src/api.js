@@ -32,6 +32,15 @@ export const loadInstructions = (model) =>
     `/api/projects/${encodeURIComponent(model.project)}/versions/${model.version}/instructions`,
   );
 
+// Notice suivie sur l'iPhone ou l'iPad.
+export const loadShare = () => request("/api/share");
+export const startShare = (model) =>
+  send(
+    `/api/projects/${encodeURIComponent(model.project)}/versions/${model.version}/share`,
+    "POST",
+  );
+export const stopShare = () => send("/api/share", "DELETE");
+
 function changeApproval(model, method, body) {
   const project = encodeURIComponent(model.project);
   return request(`/api/projects/${project}/versions/${model.version}/approval`, {

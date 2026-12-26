@@ -40,6 +40,8 @@
             <output id="step-value" for="step"></output>
           </span>
           <span id="booklet-moves" class="steps" hidden>
+            <button id="booklet-play" type="button">Lecture</button>
+            <button id="booklet-replay" type="button">Revoir l'étape</button>
             <button id="booklet-previous" type="button">Précédente</button>
             <label for="booklet-range">Étape</label>
             <input id="booklet-range" type="range" min="0" max="0" step="1" value="0" />
@@ -85,8 +87,27 @@
           <h3>Notice de montage</h3>
           <p id="booklet-summary"></p>
           <div class="row">
-            <button id="booklet-open" type="button">Feuilleter en 3D</button>
+            <button id="booklet-open" type="button">Monter en 3D</button>
             <a id="booklet-pdf" target="_blank" rel="noopener">Ouvrir le PDF</a>
+          </div>
+          <details id="bags" hidden>
+            <summary>Pièces par sachet</summary>
+            <p class="note">Touche une pièce quand elle est dans son sachet.</p>
+            <div id="bags-list"></div>
+          </details>
+          <div id="share" hidden>
+            <button id="share-start" type="button">Suivre sur iPhone ou iPad</button>
+            <div id="share-open" hidden>
+              <img id="share-qr" alt="QR code du lien vers la notice" />
+              <p>
+                Vise ce code avec l'appareil photo de l'iPhone ou de l'iPad, relié au même Wi-Fi
+                que ce Mac. Une fois la notice ouverte, le Mac peut se mettre en veille.
+              </p>
+              <p id="share-url" class="note"></p>
+              <p id="share-until" class="note"></p>
+              <button id="share-stop" type="button">Fermer le lien</button>
+            </div>
+            <p id="share-error" class="error" role="alert" hidden></p>
           </div>
         </section>
 

@@ -86,7 +86,7 @@ réglages de calibration sont en service ne peut pas être supprimé.
 
 ## Modèle
 
-La même vue 3D qu'avant. « Feuilleter en 3D » montre une étape à la fois, en grand : les
+La même vue 3D qu'avant. « Monter en 3D » montre une étape à la fois, en grand : les
 pièces à prendre dans leur cadre, le numéro de l'étape, les pièces nouvelles en orange. Les
 flèches du clavier tournent les pages. Les plateaux se parcourent de la même façon.
 
