@@ -108,6 +108,12 @@ function setForm(submit) {
   };
 }
 
+const ideaFields = (name, example, hint) => [
+  nameField(name),
+  field("Décris l'objet",
+    el("textarea", { name: "text", required: true, rows: 5, maxLength: 4000, placeholder: example }), hint),
+];
+
 const FORMS = {
   set: setForm,
   photo: () => ({
@@ -125,13 +131,29 @@ const FORMS = {
   }),
   idea: () => ({
     title: "Une idée",
-    fields: [
-      nameField("Phare breton"),
-      field("Décris l'objet",
-        el("textarea", { name: "text", required: true, rows: 5, maxLength: 4000, placeholder: "Un phare rouge et blanc de 25 cm, avec une petite maison à toit gris et des rochers." }),
-        "Forme, couleurs, taille, détails qui comptent. Claude construit le modèle, puis l'app fait la notice et les plateaux."),
-    ],
+    fields: ideaFields("Phare breton",
+      "Un phare rouge et blanc de 25 cm, avec une petite maison à toit gris et des rochers.",
+      "Quelques mots suffisent : Claude te pose ses questions, puis dessine la forme en 3D. Tu la regardes avant de la passer en briques."),
     button: "Préparer la demande",
+  }),
+  "forme-idee": () => ({
+    title: "Dessiner une forme à imprimer",
+    fields: ideaFields("Support de téléphone",
+      "Un support de téléphone pour le bureau, incliné, avec un passage pour le câble.",
+      "Quelques mots suffisent : Claude te pose ses questions, puis dessine la forme en 3D. Tu la regardes avant de préparer l'impression."),
+    button: "Préparer la demande",
+    sends: { source: "idea", goal: "shape" },
+  }),
+  "forme-fichier": () => ({
+    title: "Imprimer un fichier 3D tel quel",
+    fields: [
+      fileField("Choisir le fichier", ".glb,.gltf,.stl,.obj,.ply,.off,.3mf", false,
+        "STL, OBJ, PLY, 3MF, ou scan KIRI Engine exporté en GLB."),
+      nameField("Lampe du salon"),
+    ],
+    button: "Voir la forme",
+    needsFile: "Ajoute un fichier 3D.",
+    sends: { source: "file", goal: "shape" },
   }),
   file: () => ({
     title: "Un fichier 3D",
@@ -159,7 +181,7 @@ function open(source) {
     const buttons = [...form.querySelectorAll("button")];
     for (const button of buttons) button.disabled = true;
     try {
-      const journey = await createJourney({ source, ...values, files });
+      const journey = await createJourney({ source, ...spec.sends, ...values, files });
       go("parcours", journey.id);
     } catch (failure) {
       fail(failure.message);
@@ -184,10 +206,10 @@ function open(source) {
     error,
     el("div", { class: "row" },
       spec.button && el("button", { type: "submit", class: "primary" }, spec.button),
-      el("a", { href: "#accueil" }, "Annuler")),
+      el("a", { href: spec.sends ? "#formes" : "#accueil" }, "Annuler")),
   );
   root.replaceChildren(
-    el("div", { class: "wide new" }, el("div", { class: "stack" }, el("h1", {}, spec.title), form), scene(source)),
+    el("div", { class: "wide new" }, el("div", { class: "stack" }, el("h1", {}, spec.title), form), scene(spec.sends?.source ?? source)),
   );
   form.querySelector("input:not([type=file]), textarea")?.focus();
 }

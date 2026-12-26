@@ -1,0 +1,19 @@
+.print-fields {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 24rem;
+}
+.print-fields .row {
+  flex-wrap: nowrap;
+}
+.print-fields .swatch {
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+}
+.print-fields select {
+  flex: 1;
+}
+.choices.two {
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 20rem));
+}

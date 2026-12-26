@@ -40,7 +40,8 @@ cd ~ && git clone https://github.com/AlexandreF-VT/brick-factory. brick-factory 
 
 Ensuite, `uv run bf update` met tout à jour et `uv run bf backup create` sauvegarde les
 projets : [docs/app-mac.md](docs/app-mac.md). Pour créer un projet dans l'app, sans commande :
-[docs/app-guidee.md](docs/app-guidee.md).
+[docs/app-guidee.md](docs/app-guidee.md). Pour imprimer un objet sans briques :
+[docs/formes-3d.md](docs/formes-3d.md).
 
 Détails, installation manuelle et dépannage : [docs/installation.md](docs/installation.md).
 

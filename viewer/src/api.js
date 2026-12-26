@@ -20,6 +20,9 @@ export function loadModel(view) {
   return request(`/api/projects/${encodeURIComponent(view.project)}/versions/${view.version}`);
 }
 
+export const loadShape = (model) =>
+  request(`/api/projects/${encodeURIComponent(model.project)}/versions/${model.version}/shape`);
+
 export const loadCheck = (model) =>
   request(`/api/projects/${encodeURIComponent(model.project)}/versions/${model.version}/check`);
 
@@ -79,7 +82,7 @@ export const forgetJourney = (id) => send(`/api/journeys/${encodeURIComponent(id
 
 export function createJourney({ files = [], ...fields }) {
   const body = new FormData();
-  for (const [name, value] of Object.entries(fields)) body.append(name, value);
+  for (const [name, value] of Object.entries(fields)) if (value != null) body.append(name, value);
   for (const file of files) body.append("files", file);
   return request("/api/journeys", {
     method: "POST",

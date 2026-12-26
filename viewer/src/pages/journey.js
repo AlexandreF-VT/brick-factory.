@@ -3,6 +3,7 @@ import "./journey.css";
 import { answerJourney, forgetJourney, loadJourney, loadLibrary, pictureUrl } from "../api.js";
 import { copy, count, el, sentence } from "../dom.js";
 import { go } from "../router.js";
+import { printFields, readPrint } from "../shape-form.js";
 import { sizeField } from "./new.js";
 
 const NAMES = {
@@ -12,6 +13,11 @@ const NAMES = {
   plates: ["Ranger les pièces sur les plateaux", "Une couleur par plateau."],
   slice: ["Découper les plateaux", "Bambu Studio calcule la durée et le poids."],
 };
+const DRAWING = {
+  idea: ["Dessiner la forme avec Claude", "Il pose ses questions, puis dessine l'objet en 3D."],
+  file: ["Regarder la forme", "Le fichier, prêt à imprimer."],
+};
+const SHAPE_PLATE = ["Poser la forme sur le plateau", "D'un seul bloc, d'une seule couleur."];
 const SET_MODEL = ["Trouver le modèle 3D", "Ses pièces sont comparées à celles de la boîte."];
 
 let root;
@@ -24,8 +30,12 @@ export const currentStep = (journey) => {
   return rank < 0 ? journey.steps.length - 1 : rank;
 };
 
-const nameOf = (journey, step) =>
-  step.key === "model" && journey.source === "set" ? SET_MODEL : NAMES[step.key];
+function nameOf(journey, step) {
+  if (step.key === "model" && journey.source === "set") return SET_MODEL;
+  if (step.key === "object" && journey.shape) return DRAWING[journey.source];
+  if (step.key === "plates" && journey.goal === "shape") return SHAPE_PLATE;
+  return NAMES[step.key];
+}
 
 export function progressText(journey) {
   const step = journey.steps[currentStep(journey)];
@@ -67,6 +77,7 @@ const picture = (journey) =>
 
 function question(journey) {
   const answer = (name, options) => answerJourney(journey.id, name, options);
+  if (journey.drawing) return drawingQuestion(journey, answer);
   if (journey.ask === "object") {
     return [
       el("p", {}, "Est-ce bien ton objet ? Regarde surtout la forme : les couleurs se corrigent plus tard."),
@@ -76,7 +87,7 @@ function question(journey) {
   }
   if (journey.ask === "claude") {
     return [
-      el("p", {}, "Ouvre l'app Claude, colle cette demande dans une nouvelle conversation, et envoie-la. Cette page continue toute seule dès que le modèle est prêt."),
+      el("p", {}, "Ouvre l'app Claude, colle cette demande dans une nouvelle conversation, et envoie-la. Il te posera d'abord quelques questions. Cette page continue toute seule dès que la forme est dessinée."),
       el("blockquote", {}, journey.request),
       el("div", { class: "row" }, el("button", {
         type: "button", class: "primary",
@@ -84,7 +95,7 @@ function question(journey) {
       }, "Copier la demande")),
     ];
   }
-  const shaped = journey.source !== "idea";
+  const shaped = !journey.shape;
   return [
     el("p", {}, "Le modèle te convient ? Les étapes suivantes prennent quelques minutes."),
     picture(journey),
@@ -95,8 +106,30 @@ function question(journey) {
     shaped
       ? el("details", {}, el("summary", {}, "Changer la taille"), sizeField(journey.size),
           action("Refaire à cette taille", (panel) => answer("redo", { size: Number(panel.querySelector("[name=size]:checked")?.value ?? journey.size) })))
-      : el("p", { class: "note" }, "Pour le modifier, demande-le à Claude dans la même conversation, puis reviens ici."),
+      : el("details", {}, el("summary", {}, "Changer la taille"), sizeField(journey.size),
+          action("Refaire à cette taille", (panel) => answer("redo", { size: Number(panel.querySelector("[name=size]:checked").value) }))),
+    shaped ? null : el("p", { class: "note" }, "Pour changer un détail, demande-le à Claude dans la même conversation, puis reviens ici."),
   ];
+}
+
+// La forme lisse : la bonne ? Puis la taille, en briques ou telle quelle.
+function drawingQuestion(journey, answer) {
+  const { drawing } = journey;
+  const printing = journey.goal === "shape";
+  return [
+    el("p", {}, printing ? "Est-ce bien l'objet que tu veux imprimer ?" : "Est-ce bien ton objet ? Ce sont ses formes exactes, avant les briques."),
+    el("img", { class: "shot object", alt: "La forme vue sous quatre angles", src: `/api/journeys/${journey.id}/object.png?v=${drawing.version}` }),
+    drawing.warnings.length ? el("ul", { class: "error" }, drawing.warnings.map((text) => el("li", {}, `${sentence(text)}.`))) : null,
+    printing ? printFields(drawing) : sizeField(journey.size),
+    el("div", { class: "row" },
+      action(printing ? "Oui, préparer l'impression" : "Oui, passer en briques", (panel) =>
+        answer("next", printing ? readPrint(panel) : { size: Number(panel.querySelector("[name=size]:checked").value) }), true),
+      el("a", { class: "button", href: `#modele/${encodeURIComponent(`${drawing.project}/${drawing.version}`)}` }, "Tourner autour en 3D"),
+      journey.source === "file" ? action("Il est couché : le redresser", () => answer("redo", { stand_up: true })) : null),
+    journey.source === "idea"
+      ? el("p", { class: "note" }, "Pour la corriger, demande-le à Claude dans la même conversation : la nouvelle version s'affichera ici.")
+      : null,
+  ].filter(Boolean);
 }
 
 function stepRow(journey, step, rank) {

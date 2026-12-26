@@ -1,5 +1,8 @@
 """Parcours « Nouveau projet » : d'un set, d'une photo ou d'une idée aux plateaux découpés.
 
+Une idée passe d'abord par une forme 3D lisse (``shapes.py``), dessinée avec Claude. Elle est
+ensuite mise en briques, ou imprimée telle quelle (``goal="shape"``).
+
 Un parcours enchaîne les étapes déjà offertes par le moteur, dans un programme à part
 (``bf guide run``) : fermer l'app ne l'arrête pas. Il s'interrompt quand Alexandre doit
 regarder (l'objet tiré d'une photo, le modèle en briques) ou quand Claude doit dessiner. Tout
@@ -19,14 +22,16 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from brick_factory import doctor
+from brick_factory import doctor, shapes
 from brick_factory.config import Settings, find_tool
 from brick_factory.errors import BrickFactoryError, NoModelError, NotFoundError
 from brick_factory.jobs import is_locked, last_line, launch
+from brick_factory.parts.colors import resolve_color
 from brick_factory.project.store import Store, Version, slugify
 from brick_factory.sources.ldraw_geometry import LDrawLibrary, open_library
 
-Source = Literal["set", "photo", "file", "idea", "project"]
+Source = Literal["set", "photo", "file", "idea", "shape", "project"]
+Goal = Literal["bricks", "shape"]
 State = Literal["todo", "running", "waiting", "done", "skipped", "failed"]
 Key = Literal["object", "model", "notice", "plates", "slice"]
 Action = Literal["next", "redo", "retry"]
@@ -45,9 +50,18 @@ _KEYS: dict[str, tuple[Key, ...]] = {
     "set": ("model", *_FINISH),
     "photo": ("object", "model", *_FINISH),
     "file": ("model", *_FINISH),
-    "idea": ("model", *_FINISH),
+    "idea": ("object", "model", *_FINISH),
+    "shape": ("model", *_FINISH),
     "project": _FINISH,
 }
+#: Sans briques : ni modèle à monter, ni notice.
+_PRINT: tuple[Key, ...] = ("plates", "slice")
+
+
+def _keys(source: Source, goal: Goal) -> tuple[Key, ...]:
+    if goal == "bricks":
+        return _KEYS[source]
+    return _PRINT if source == "project" else ("object", *_PRINT)
 
 
 class Step(BaseModel):
@@ -64,6 +78,14 @@ class Journey(BaseModel):
     source: Source
     title: str
     """Nom du projet à créer, numéro du set, ou projet existant à finir de préparer."""
+    goal: Goal = "bricks"
+    """``shape`` : imprimer la forme lisse, sans passer aux briques."""
+    shape: str | None = None
+    """Projet de la forme lisse dont part ce parcours."""
+    size_mm: float | None = Field(None, ge=5, le=1000)
+    color: str | None = None
+    layer_height: float | None = None
+    """Choix d'impression d'une forme ; vide : ce qu'elle propose."""
     text: str = ""
     """Description de l'idée."""
     files: list[str] = Field(default_factory=list)
@@ -151,14 +173,16 @@ def describe(settings: Settings, journey: Journey) -> dict[str, Any]:
     ask = None
     if step is not None and step.state == "waiting":
         ask = "object" if step.key == "object" else "model"
-        if step.key == "model" and journey.source == "idea" and not _built(settings, journey):
+        if ask == "object" and journey.shape and _drawn(settings, journey) is None:
             ask = "claude"
+    drawn = _drawn(settings, journey) if ask == "object" else None
     return {
         **journey.model_dump(exclude={"files", "seed"}),
         "photos": len(journey.files) if journey.source == "photo" else 0,
         "state": step.state if step else "done",
         "ask": ask,
         "request": claude_request(journey) if ask == "claude" else None,
+        "drawing": shapes.describe(Store(settings), drawn) if drawn else None,
     }
 
 
@@ -171,10 +195,13 @@ def forget(settings: Settings, journey: str) -> None:
 
 
 def object_preview(settings: Settings, journey: str) -> Path:
-    """Aperçu de l'objet tiré des photos, sous quatre angles."""
+    """Aperçu de l'objet tiré des photos ou dessiné, sous quatre angles."""
+    from brick_factory.guide.pictures import four_views
     from brick_factory.sources import photo3d
 
     found = _read(settings, journey)
+    if (drawn := _drawn(settings, found)) is not None:
+        return four_views(Store(settings), drawn)
     _, folder = photo3d.load(settings, _photo_name(found))
     return folder / photo3d.PREVIEW
 
@@ -190,6 +217,10 @@ def create(
     text: str = "",
     size: int = 24,
     files: Sequence[tuple[str, bytes]] = (),
+    goal: Goal = "bricks",
+    size_mm: float | None = None,
+    color: str | None = None,
+    layer_height: float | None = None,
 ) -> Journey:
     """Enregistre un parcours et le lance. ``files`` : nom et contenu, dans l'ordre."""
     title, text = " ".join(title.split()), text.strip()
@@ -198,8 +229,10 @@ def create(
         from brick_factory.sources.rebrickable_catalog import set_number
 
         title = set_number(title)
+    if goal == "shape" and source not in ("idea", "file", "project"):
+        raise BrickFactoryError("imprimer sans briques : partir d'une idée ou d'un fichier 3D")
     store = Store(settings)
-    known = None
+    known = shape = None
     if source == "project":
         known = store.version(title)
         title = store.project(known.project_id).name
@@ -207,12 +240,24 @@ def create(
             j.project == known.project_id and is_running(settings, j.id) for j in listing(settings)
         ):
             raise BrickFactoryError("ce projet est déjà en préparation")
+        if shapes.is_shape(store, known):
+            goal, title = "shape", shapes.name_of(store.project(known.project_id))
+        elif goal == "shape":
+            raise BrickFactoryError("ce projet est en briques : ses plateaux se préparent sans")
+    if source == "shape":
+        drawn = shapes.find(store, title)
+        shape, title = drawn.project_id, shapes.name_of(store.project(drawn.project_id))
     slug = slugify(title)
     if not slug:
         raise BrickFactoryError("donner un nom au projet (lettres ou chiffres)")
     if source == "idea" and not text:
         raise BrickFactoryError("décrire l'objet à construire, même en une phrase")
-    if source not in ("set", "project") and any(p.id == slug for p in store.projects()):
+    if source == "idea" or (source == "file" and goal == "shape"):
+        shape = shapes.project_id(title)
+    taken = {p.id for p in store.projects()}
+    if (source in ("photo", "file", "idea") and goal == "bricks" and slug in taken) or (
+        source != "shape" and shape in taken
+    ):
         raise BrickFactoryError(f"un projet « {title} » existe déjà : choisir un autre nom")
 
     now = datetime.now(UTC)
@@ -222,10 +267,15 @@ def create(
         title=title,
         text=text,
         size=size,
+        goal=goal,
+        shape=shape,
+        size_mm=size_mm,
+        color=resolve_color(color).name if color else None,
+        layer_height=_layer(layer_height),
         created_at=now.isoformat(timespec="seconds"),
         project=known.project_id if known else None,
         version=known.number if known else None,
-        steps=[Step(key=key) for key in _KEYS[source]],
+        steps=[Step(key=key) for key in _keys(source, goal)],
     )
     folder = _folder(settings, journey.id)
     try:
@@ -238,7 +288,6 @@ def create(
         (folder / _FILES / kept).write_bytes(content)
         journey.files.append(kept)
     if source == "idea":
-        journey.project = store.create_project(title).id
         journey.steps[0].state = "waiting"
         _save(settings, journey)
         return journey
@@ -264,13 +313,29 @@ def _check_files(source: Source, names: Sequence[str]) -> None:
 
 def claude_request(journey: Journey) -> str:
     """Demande à coller dans Claude : lui seul sait passer d'une phrase à une forme."""
-    return (
-        f"Avec Brick Factory, construis ce modèle dans le projet « {journey.project} », qui "
-        f"existe déjà et qui est vide : {journey.text}\n\n"
-        "Utilise model_generate avec des volumes simples, ou model_build si c'est plus juste. "
-        "Corrige ce que « check » signale, puis montre-moi le résultat avec preview_open. "
-        "Ne fais ni la notice ni les plateaux : l'app Brick Factory s'en charge ensuite."
+    after = (
+        "imprimée telle quelle, d'une seule couleur, sans briques"
+        if journey.goal == "shape"
+        else "transformée en briques"
     )
+    return (
+        f"Avec Brick Factory, dessine cette idée en 3D : {journey.text}\n\n"
+        "Pose-moi d'abord tes questions, par petits groupes et avec une proposition pour "
+        "chacune, jusqu'à pouvoir la dessiner avec exactitude : usage, dimensions, proportions, "
+        "couleurs, détails qui comptent. Résume ce que tu as compris et attends mon accord.\n\n"
+        f"Dessine-la ensuite avec shape_build, sous le nom exact « {journey.title} ». Compare "
+        "l'aperçu à notre résumé, corrige, puis montre-la-moi avec preview_open. "
+        f"Elle sera {after} : arrête-toi à la forme, l'app Brick Factory fait la suite."
+    )
+
+
+def _layer(height: float | None) -> float | None:
+    from brick_factory.fabrication.presets import process_name
+    from brick_factory.fabrication.profiles import load_printer
+
+    if height is not None:
+        process_name(load_printer("bambu_x2d"), height)  # refus immédiat si non prévue
+    return height
 
 
 def advance(
@@ -280,6 +345,9 @@ def advance(
     *,
     size: int | None = None,
     stand_up: bool = False,
+    size_mm: float | None = None,
+    color: str | None = None,
+    layer_height: float | None = None,
 ) -> Journey:
     """Réponse d'Alexandre : continuer, refaire l'étape autrement, ou réessayer."""
     found = load(settings, journey)
@@ -288,17 +356,27 @@ def advance(
         raise BrickFactoryError("ce parcours est terminé")
     if step.state != {"next": "waiting", "redo": "waiting", "retry": "failed"}[action]:
         raise BrickFactoryError("cette étape n'attend pas de réponse")
+    if color:
+        found.color = resolve_color(color).name
+    found.size_mm = size_mm or found.size_mm
+    found.layer_height = _layer(layer_height) or found.layer_height
     if action == "next":
+        if step.key == "object" and found.shape:
+            drawn = _drawn(settings, found)
+            if drawn is None:
+                raise BrickFactoryError("Claude n'a pas encore dessiné la forme")
+            if found.goal == "shape":
+                found.project, found.version = drawn.project_id, drawn.number
+            step.detail = _size(drawn, Store(settings))
         if step.key == "model":
             version = _built(settings, found)
-            if version is None:
-                raise BrickFactoryError("Claude n'a pas encore construit le modèle")
+            assert version is not None  # le modèle vient d'être construit à cette étape
             # Claude a pu corriger le modèle pendant l'attente.
             found.version, step.detail = version.number, _pieces(version.bricks)
         step.state = "done"
     else:
         if action == "redo":
-            if found.source == "idea":
+            if step.key == "object" and found.source == "idea":
                 raise BrickFactoryError("demander la correction à Claude")
             if step.key == "object":
                 found.seed += 1
@@ -374,6 +452,8 @@ class _Work:
     def object(self, tell: Tell) -> Outcome:
         from brick_factory.sources import photo3d
 
+        if self.journey.shape:
+            return self._shape(tell)
         name = _photo_name(self.journey)
         tell("envoi des photos")
         if not photo3d.is_running(self.settings, name):
@@ -385,6 +465,18 @@ class _Work:
             raise BrickFactoryError(state.get("error", "le service n'a rien rendu"))
         return "waiting", ""
 
+    def _shape(self, tell: Tell) -> Outcome:
+        """Fichier 3D à imprimer tel quel."""
+        from brick_factory.engine.form import natural_up
+
+        tell("lecture du fichier")
+        path = self._files()[0]
+        up = natural_up(path)
+        if self.journey.lying:
+            up = "z" if up == "y" else "y"
+        drawn = shapes.create(self.store, self.journey.title, file=path, up=up)
+        return "waiting", _size(drawn, self.store)
+
     def model(self, tell: Tell) -> Outcome:
         if self.journey.source == "set":
             return self._set_model(tell)
@@ -394,13 +486,17 @@ class _Work:
         from brick_factory.sources import photo3d
 
         photo = self.journey.source == "photo"
-        if photo:
+        drawn = _drawn(self.settings, self.journey)
+        path: Path | None = None
+        if drawn is not None:
+            label = "forme 3D"
+        elif photo:
             _, folder = photo3d.load(self.settings, _photo_name(self.journey))
             path, label = folder / photo3d.MODEL, "photo"
         else:
             path, label = self._files()[0], "fichier 3D"
         tell("recherche du meilleur assemblage")
-        up = natural_up(path)
+        up = natural_up(path) if path else "z"
         if self.journey.lying:
             up = "z" if up == "y" else "y"
         options = Options(size=self.journey.size, up=up, turn="auto" if photo else 0.0, seal=photo)
@@ -409,6 +505,7 @@ class _Work:
             self.journey.project or self.journey.title,
             options,
             file=path,
+            shape=drawn,
             label=label,
             library=self.library,
         )
@@ -479,9 +576,14 @@ class _Work:
 
         version = self._version()
         running = fabrication.status(self.store, version)["status"] == "running"
-        if running or fabrication.load(self.store, version) is None:
+        journey, options = self.journey, Options()
+        chosen = False
+        if journey.goal == "shape":
+            options = shapes.print_options(journey.size_mm, journey.color, journey.layer_height)
+            chosen = True  # la taille ou la couleur ont pu changer : refaire le plateau
+        if running or chosen or fabrication.load(self.store, version) is None:
             if not running:
-                fabrication.start(self.store, version, options=Options())
+                fabrication.start(self.store, version, options=options)
             self._follow("rangement des pièces", tell)
         plan = fabrication.require(self.store, version)
         colors = len({p.color_code for p in plan.plates})
@@ -523,6 +625,21 @@ class _Work:
             tell(what, state.get("done", 0), state.get("total", 0))
         if state["status"] == "failed":
             raise BrickFactoryError(state["error"])
+
+
+def _drawn(settings: Settings, journey: Journey) -> Version | None:
+    """Dernière version de la forme lisse de ce parcours, si elle existe."""
+    if journey.shape is None:
+        return None
+    try:
+        return shapes.find(Store(settings), journey.shape)
+    except NotFoundError:
+        return None
+
+
+def _size(drawn: Version, store: Store) -> str:
+    sides = " × ".join(f"{v / 10:.1f}" for v in shapes.recipe(store, drawn).size_mm)
+    return f"{sides} cm".replace(".", ",")
 
 
 def _built(settings: Settings, journey: Journey) -> Version | None:

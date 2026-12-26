@@ -9,13 +9,13 @@ import { card } from "./library.js";
 const CHOICES = [
   ["set", "Un set LEGO", "Tu as son numéro ou son nom."],
   ["photo", "Un objet en photo", "Une seule bonne photo suffit."],
-  ["idea", "Une idée", "Tu la décris, Claude la dessine."],
+  ["idea", "Une idée", "Claude te questionne, puis la dessine."],
   ["file", "Un fichier 3D", "Un scan KIRI Engine, un STL, un GLB…"],
 ];
 
 let body;
 
-function journeyRow(journey) {
+export function journeyRow(journey) {
   return el(
     "li",
     {},

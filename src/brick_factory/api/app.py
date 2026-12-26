@@ -26,7 +26,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, SecretStr
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from brick_factory import __version__, doctor
+from brick_factory import __version__, doctor, shapes
 from brick_factory.api import workshop
 from brick_factory.api.guide import guide_router
 from brick_factory.checks.report import check_version
@@ -167,8 +167,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "note": version.note,
             "digest": version.digest,
             "inventory": check.model_dump() if check else None,
+            "shape": shapes.describe(store, version) if shapes.is_shape(store, version) else None,
             "approval": approval_dict(version.project_id, version.number),
         }
+
+    @app.get("/api/projects/{project}/versions/{number}/shape")
+    def version_shape(project: str, number: int) -> dict[str, Any]:
+        """Surface d'une forme lisse, à tourner en 3D."""
+        return shapes.drawing(store, shapes.find(store, project, number))
 
     @app.get("/api/projects/{project}/versions/{number}/check")
     def version_check(project: str, number: int) -> dict[str, Any]:

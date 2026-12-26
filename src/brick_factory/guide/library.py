@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from brick_factory import shapes
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication import build as fabrication
 from brick_factory.guide.journey import listing
@@ -56,6 +57,7 @@ def _entry(store: Store, desk: PrintDesk, project: Project, built: str | None) -
         "id": project.id,
         "name": project.name,
         "calibration": project.id.startswith(CALIBRATION),
+        "shape": False,
         "version": project.latest,
         "changed_at": project.created_at,
         "bricks": 0,
@@ -68,6 +70,8 @@ def _entry(store: Store, desk: PrintDesk, project: Project, built: str | None) -
         return {**entry, "stage": "empty"}
     version = store.version(project.id)
     entry |= {"changed_at": version.created_at, "bricks": version.bricks}
+    if shapes.is_shape(store, version):
+        entry |= {"shape": True, "name": shapes.name_of(project)}
     try:
         entry["notice"] = _notice(store, version)
         entry["plates"] = _plates(store, desk, version)

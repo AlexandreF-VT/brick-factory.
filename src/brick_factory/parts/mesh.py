@@ -96,29 +96,47 @@ def export_3mf(objects: Sequence[tuple[str, trimesh.Trimesh]], path: Path) -> Pa
     return path
 
 
-def union(meshes: Sequence[trimesh.Trimesh]) -> trimesh.Trimesh:
-    """Union booléenne de maillages fermés (manifold3d). Lève ValueError sinon."""
+def _manifold(mesh: trimesh.Trimesh) -> Any:
     import manifold3d
+    import numpy as np
+
+    if not mesh.is_watertight:
+        raise ValueError("opération impossible : maillage non fermé")
+    data = manifold3d.Mesh(
+        vert_properties=np.asarray(mesh.vertices, dtype=np.float32),
+        tri_verts=np.asarray(mesh.faces, dtype=np.uint32),
+    )
+    data.merge()
+    try:
+        return manifold3d.Manifold(data)
+    except Exception as error:  # manifold3d lève ManifoldError
+        raise ValueError(f"opération impossible : {error}") from error
+
+
+def _trimesh(solid: Any) -> trimesh.Trimesh:
     import numpy as np
     import trimesh
 
-    result: Any = None
-    for mesh in meshes:
-        if not mesh.is_watertight:
-            raise ValueError("union impossible : maillage non fermé")
-        data = manifold3d.Mesh(
-            vert_properties=np.asarray(mesh.vertices, dtype=np.float32),
-            tri_verts=np.asarray(mesh.faces, dtype=np.uint32),
-        )
-        data.merge()
-        try:
-            solid = manifold3d.Manifold(data)
-        except Exception as error:  # manifold3d lève ManifoldError
-            raise ValueError(f"union impossible : {error}") from error
-        result = solid if result is None else result + solid
-    if result is None:
-        raise ValueError("rien à unir")
-    out = result.to_mesh()
+    out = solid.to_mesh()
     return trimesh.Trimesh(
         vertices=np.asarray(out.vert_properties)[:, :3], faces=np.asarray(out.tri_verts)
     )
+
+
+def union(meshes: Sequence[trimesh.Trimesh]) -> trimesh.Trimesh:
+    """Union booléenne de maillages fermés (manifold3d). Lève ValueError sinon."""
+    result: Any = None
+    for mesh in meshes:
+        solid = _manifold(mesh)
+        result = solid if result is None else result + solid
+    if result is None:
+        raise ValueError("rien à unir")
+    return _trimesh(result)
+
+
+def subtract(mesh: trimesh.Trimesh, holes: Sequence[trimesh.Trimesh]) -> trimesh.Trimesh:
+    """Retire ``holes`` d'un maillage fermé ; le résultat est vide si tout est retiré."""
+    result = _manifold(mesh)
+    for hole in holes:
+        result = result - _manifold(hole)
+    return _trimesh(result)
