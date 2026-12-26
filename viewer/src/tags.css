@@ -24,11 +24,11 @@
   background: var(--ink);
   border-color: var(--ink);
 }
-.sure .choices-of-tags {
+.sure .row.choices-of-tags {
   justify-content: flex-start;
   margin-top: 0;
 }
-.sure .new-tag {
+.sure .row.new-tag {
   justify-content: flex-start;
   margin-top: 0;
 }
