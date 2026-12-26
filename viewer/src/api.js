@@ -10,6 +10,7 @@ export async function request(url, options) {
   return data;
 }
 
+export const loadView = () => request("/api/view");
 export const listProjects = () => request("/api/projects");
 
 export function loadModel(view) {
@@ -92,6 +93,13 @@ export const searchSets = (query) => request(`/api/sets?q=${encodeURIComponent(q
 export const loadLibrary = () => request("/api/library");
 export const markBuilt = (project, built) =>
   send(`/api/projects/${encodeURIComponent(project)}/built`, "POST", { built });
+export const discardProject = (project) =>
+  send(`/api/projects/${encodeURIComponent(project)}`, "DELETE");
+export const loadTrash = () => request("/api/trash");
+export const restoreProject = (project) =>
+  send(`/api/trash/${encodeURIComponent(project)}/restore`, "POST");
+export const eraseProject = (project) => send(`/api/trash/${encodeURIComponent(project)}`, "DELETE");
+export const emptyTrash = () => send("/api/trash", "DELETE");
 export const pictureUrl = (project, version) =>
   `/api/projects/${encodeURIComponent(project)}/versions/${version}/picture.png`;
 export const loadHelp = () => request("/api/help");

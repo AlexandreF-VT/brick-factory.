@@ -145,12 +145,13 @@ async function draw(journey) {
   const last = done ? await ending(journey) : null;
   root.replaceChildren(
     el("div", { class: "wide journey" },
+      el("a", { class: "back", href: "#projets" }, "Mes projets"),
       el("div", { class: "row title" }, el("h1", {}, journey.title),
         done || ["failed", "waiting"].includes(journey.state)
           ? el("button", {
-              type: "button", title: "Le projet et ses fichiers restent dans Mes projets",
-              onclick: async () => { await forgetJourney(journey.id).catch(() => {}); go("accueil"); },
-            }, done ? "Ranger" : "Retirer ce parcours")
+              type: "button", title: "Le projet reste dans Mes projets",
+              onclick: async () => { await forgetJourney(journey.id).catch(() => {}); go("projets"); },
+            }, done ? "Terminé" : "Abandonner la préparation")
           : null),
       last,
       el("ol", { class: "steps-list" }, journey.steps.map((step, rank) => stepRow(journey, step, rank))),
@@ -186,6 +187,7 @@ async function refresh() {
 export default {
   id: "parcours",
   label: null,
+  parent: "projets",
   mount: (element) => (root = element),
   show(argument) {
     if (argument !== id) root.replaceChildren();

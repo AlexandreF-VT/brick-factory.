@@ -2,6 +2,21 @@
    cadre blanc, panneau jaune pour ce qui se fait à part, orange pour ce qui est nouveau. */
 :root {
   color-scheme: light dark;
+  /* Toutes les mesures suivent la suite de Fibonacci : 3, 5, 8, 13, 21, 34, 55, 89, 144, 233,
+     377, 610, 987. Les espaces la prennent telle quelle. Les textes montent de 13 à 21, 34 et
+     55 ; le texte courant, 16, est à mi-chemin de 13 et 21 (13 × √φ). */
+  --f3: 3px;
+  --f5: 5px;
+  --f8: 8px;
+  --f13: 13px;
+  --f21: 21px;
+  --f34: 34px;
+  --f55: 55px;
+  --t13: 0.8125rem;
+  --t16: 1rem;
+  --t21: 1.3125rem;
+  --t34: 2.125rem;
+  --t55: 3.4375rem;
   --page: light-dark(#edf3f8, #15202a);
   --box: light-dark(#ffffff, #1e2b37);
   --edge: light-dark(#b7c8d5, #3d5061);
@@ -14,7 +29,7 @@
   --on-action: light-dark(#ffffff, #10202f);
   --ok: light-dark(#1c6b35, #7fce97);
   --alert: light-dark(#a32012, #ff9d8f);
-  font: 15px/1.5 "Rubik Variable", system-ui, sans-serif;
+  font: 16px/1.5 "Rubik Variable", system-ui, sans-serif;
   color: var(--ink);
   background: var(--page);
 }
@@ -44,18 +59,18 @@ figure {
   padding: 0;
 }
 h1 {
-  font-size: 2rem;
+  font-size: var(--t34);
   line-height: 1.15;
   font-weight: 650;
 }
 h2 {
-  font-size: 1.3rem;
+  font-size: var(--t21);
   line-height: 1.25;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 h3 {
-  font-size: 1rem;
+  font-size: var(--t16);
   font-weight: 600;
 }
 ul,
@@ -74,8 +89,8 @@ select {
   color: inherit;
   background: var(--box);
   border: 1px solid var(--edge);
-  border-radius: 6px;
-  padding: 0.4rem 0.8rem;
+  border-radius: var(--f5);
+  padding: var(--f5) var(--f13);
 }
 input[type="range"],
 input[type="checkbox"],
@@ -96,7 +111,7 @@ button:disabled {
   cursor: progress;
 }
 .primary {
-  padding: 0.6rem 1.1rem;
+  padding: var(--f8) var(--f21);
   font-weight: 600;
   color: var(--on-action);
   background: var(--action);
@@ -111,15 +126,16 @@ header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0 1.75rem;
-  padding: 0.25rem 1.25rem 0;
+  gap: 0 var(--f21);
+  min-height: var(--f55);
+  padding: 0 var(--f21);
   background: var(--box);
   border-bottom: 1px solid var(--edge);
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: var(--f8);
   color: inherit;
   font-weight: 650;
   text-decoration: none;
@@ -129,7 +145,7 @@ nav {
   flex-wrap: wrap;
 }
 nav a {
-  padding: 0.8rem 0.8rem 0.65rem;
+  padding: var(--f13) var(--f13) calc(var(--f13) - 1px);
   color: var(--soft);
   text-decoration: none;
   border-bottom: 3px solid transparent;
@@ -151,29 +167,29 @@ nav a[aria-current] {
   position: relative;
   min-height: 0;
 }
-/* Une page défile seule ; `.wide` limite la largeur de son contenu. */
+/* Une page défile seule ; `.wide` limite la largeur de son contenu (610 + 377 + 233). */
 .page {
   position: absolute;
   inset: 0;
   overflow-y: auto;
-  padding: 2.25rem 2rem 4rem;
+  padding: var(--f34) var(--f21) var(--f55);
 }
 .wide {
-  max-width: 68rem;
+  max-width: 1220px;
   margin: 0 auto;
   display: grid;
-  gap: 2rem;
+  gap: var(--f21);
 }
 .box {
   background: var(--box);
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--f8);
 }
 .row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 1rem;
+  gap: var(--f8) var(--f13);
 }
 .note {
   color: var(--soft);
@@ -183,6 +199,10 @@ nav a[aria-current] {
 }
 .good {
   color: var(--ok);
+}
+.back {
+  justify-self: start;
+  font-size: var(--t13);
 }
 .offscreen {
   position: fixed;
@@ -194,7 +214,7 @@ progress {
   width: 100%;
   height: 6px;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--f3);
   overflow: hidden;
   background: var(--edge);
 }
@@ -207,6 +227,19 @@ progress::-webkit-progress-value {
 
 @media (max-width: 760px) {
   .page {
-    padding: 1.25rem 1rem 3rem;
+    padding: var(--f21) var(--f13) var(--f55);
+  }
+}
+/* Petite fenêtre : la barre tient sur une ligne, le nom de l'app est déjà en haut du cadre. */
+@media (max-width: 987px) {
+  header {
+    gap: 0 var(--f8);
+    padding: 0 var(--f13);
+  }
+  .brand span {
+    display: none;
+  }
+  nav a {
+    padding-inline: var(--f8);
   }
 }

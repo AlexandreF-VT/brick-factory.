@@ -9,4 +9,4 @@ import model from "./model.js";
 import create from "./new.js";
 import printer from "./printer.js";
 
-export default [home, catalog, library, model, calibration, printer, help, create, journey];
+export default [home, library, catalog, model, printer, calibration, help, create, journey];

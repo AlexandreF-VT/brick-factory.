@@ -1,8 +1,10 @@
 // Mes projets : tous les modèles, et la prochaine chose à faire pour chacun.
 import "./library.css";
-import { createJourney, loadLibrary, markBuilt, pictureUrl } from "../api.js";
-import { el, plural } from "../dom.js";
-import { go } from "../router.js";
+import { createJourney, emptyTrash, eraseProject, loadLibrary, loadTrash, markBuilt, pictureUrl } from "../api.js";
+import { scene } from "../bricks.js";
+import { ago, el, plural } from "../dom.js";
+import { go, isShown } from "../router.js";
+import { bringBack, sure, tell, trashButton } from "../trash.js";
 
 const STAGES = {
   empty: "Vide",
@@ -24,7 +26,12 @@ const FILTERS = [
 ];
 
 let root;
-let projects = [];
+let projects = null;
+let trash = [];
+let timer = 0;
+let drawn = "";
+//: Une préparation en cours avance toute seule à l'écran.
+export const WATCH_MS = 5000;
 let filter = 0;
 let query = "";
 
@@ -51,11 +58,12 @@ function facts(project) {
 function nextAction(project, reload) {
   const { stage, plates } = project;
   if (project.journey && ["empty", "model", "plates"].includes(stage)) {
-    return el("a", { class: "button", href: `#parcours/${project.journey}` }, "Reprendre");
+    return el("a", { class: "button", href: `#parcours/${project.journey}` }, project.preparing ? "Suivre" : "Reprendre");
   }
   if (stage === "model" || stage === "plates") {
     return el("button", {
       type: "button",
+      title: stage === "model" ? "Écrit la notice et range les pièces sur des plateaux" : null,
       onclick: async ({ target }) => {
         target.disabled = true;
         try {
@@ -64,11 +72,10 @@ function nextAction(project, reload) {
           target.replaceWith(el("p", { class: "error", role: "alert" }, error.message));
         }
       },
-    }, stage === "model" ? "Préparer la notice et les plateaux" : "Découper les plateaux");
+    }, stage === "model" ? "Tout préparer" : "Découper les plateaux");
   }
   if (["to_approve", "ready", "printing"].includes(stage)) {
-    const label = { to_approve: "Valider", ready: "Voir", printing: "Continuer avec" }[stage];
-    return el("a", { class: "button", href: modelLink(project, `plates/${plates.next}`) }, `${label} le plateau ${plates.next}`);
+    return el("a", { class: "button", href: modelLink(project, `plates/${plates.next}`) }, `Voir le plateau ${plates.next}`);
   }
   if (stage === "printed" || stage === "built") {
     return el("button", {
@@ -90,22 +97,48 @@ export function card(project, reload) {
         loading: "lazy", alt: "", src: pictureUrl(project.id, project.version),
         onerror: (event) => event.target.remove(),
       })
-    : null;
+    : el("span", { class: "none" }, scene("idea"));
   const [notice] = project.notice?.urls ?? [];
   return el(
     "li",
-    { class: "box project", "data-stage": project.stage },
+    { class: "box project", "data-stage": project.preparing ? "preparing" : project.stage },
     el(shown ? "a" : "div", { class: "view", href: shown ? modelLink(project) : null },
       el("span", { class: "frame" }, image),
       el("strong", {}, project.name)),
-    el("p", { class: "stage" }, STAGES[project.stage] ?? "Illisible"),
+    el("p", { class: "stage" }, project.preparing ? "En préparation" : (STAGES[project.stage] ?? "Illisible")),
     el("p", { class: project.problem ? "error" : "note" }, facts(project)),
     el("div", { class: "row actions" }, nextAction(project, reload),
       notice ? el("a", { href: notice, target: "_blank", rel: "noopener" }, "Notice") : null),
+    trashButton(project, reload),
   );
 }
 
+// Corbeille : repliée en bas de page, sauf si on l'a ouverte.
+function trashBox() {
+  if (!trash.length) return null;
+  const erase = async (title, text, work) => {
+    if (!(await sure(title, text, "Effacer pour de bon"))) return;
+    await work().catch((error) => tell(`${error.message}.`));
+    refresh();
+  };
+  const open = root.querySelector(".trash")?.open ?? false;
+  return el("details", { class: "trash", open },
+    el("summary", {}, `Corbeille (${trash.length})`),
+    el("ul", { class: "box" }, trash.map((project) =>
+      el("li", {},
+        el("strong", {}, project.name),
+        el("span", { class: "note" }, `supprimé ${ago(project.trashed_at)}`),
+        el("button", { type: "button", onclick: () => bringBack(project, refresh) }, "Rétablir"),
+        el("button", { type: "button", onclick: () =>
+          erase(`Effacer « ${project.name} » ?`, "Le modèle, la notice et les plateaux seront perdus.", () => eraseProject(project.id)) }, "Effacer")))),
+    trash.length > 1
+      ? el("button", { type: "button", onclick: () =>
+          erase("Vider la corbeille ?", `${plural(trash.length, "projet")} seront perdus, avec leurs notices et leurs plateaux.`, emptyTrash) }, "Vider la corbeille")
+      : null);
+}
+
 function draw() {
+  if (!projects) return;
   const wanted = query.toLowerCase();
   const mine = projects.filter((p) => !p.calibration);
   const shown = mine.filter((p) => FILTERS[filter][1](p) && p.name.toLowerCase().includes(wanted));
@@ -126,15 +159,22 @@ function draw() {
     ...(calibration.length
       ? [el("h2", {}, "Calibration"), el("ul", { class: "shelf" }, calibration.map((p) => card(p, refresh)))]
       : []),
+    trashBox() ?? "",
   );
 }
 
 async function refresh() {
+  clearTimeout(timer);
   try {
-    projects = await loadLibrary();
+    [projects, trash] = await Promise.all([loadLibrary(), loadTrash()]);
+    if (projects.some((p) => p.preparing) && isShown("projets")) timer = setTimeout(refresh, WATCH_MS);
+    const now = JSON.stringify([projects, trash]);
+    if (now === drawn) return;
+    drawn = now;
     if (!projects.some((p) => FILTERS[filter][1](p))) filter = 0;
     draw();
   } catch (error) {
+    drawn = "";
     root.querySelector(".results").replaceChildren(el("p", { class: "error" }, error.message));
   }
 }
@@ -147,10 +187,13 @@ export default {
     root.append(
       el("div", { class: "wide" },
         el("div", { class: "row title" }, el("h1", {}, "Mes projets"),
+          el("a", { class: "button primary", href: "#accueil" }, "Nouveau projet"),
           el("input", { type: "search", "aria-label": "Chercher un projet", placeholder: "Chercher", oninput: ({ target }) => { query = target.value; draw(); } })),
         el("div", { class: "row filters", role: "group", "aria-label": "État" }),
-        el("div", { class: "results stack" })),
+        el("div", { class: "results stack" }, el("p", { class: "note" }, "Ouverture de tes projets…"))),
     );
   },
+  keepsPlace: true,
   show: refresh,
+  hide: () => clearTimeout(timer),
 };

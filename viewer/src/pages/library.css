@@ -1,17 +1,18 @@
 .shelf {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: var(--f13);
 }
 .project {
+  position: relative;
   display: grid;
   align-content: start;
-  gap: 0.3rem;
-  padding: 0.75rem 1rem 1rem;
+  gap: var(--f5);
+  padding: var(--f13) var(--f13) var(--f13);
 }
 .project .view {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--f13);
   align-content: start;
   color: inherit;
   text-decoration: none;
@@ -21,7 +22,7 @@
 }
 .frame {
   display: block;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1.618;
 }
 .frame img {
   display: block;
@@ -29,15 +30,31 @@
   height: 100%;
   object-fit: contain;
 }
+/* La poubelle, posée sur le coin de l'image. */
+.project .bin {
+  position: absolute;
+  top: var(--f5);
+  right: var(--f5);
+}
+.none {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+.none .scene {
+  height: 89px;
+  opacity: 0.25;
+  filter: grayscale(1);
+}
 .project strong {
-  font-size: 1.05rem;
+  font-size: var(--t16);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 .stage {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: var(--f8);
   font-weight: 550;
 }
 /* Un tenon de couleur : jaune quand c'est à toi de jouer, orange en cours, vert fini. */
@@ -52,6 +69,7 @@
   background: var(--panel-edge);
   border-color: var(--panel-edge);
 }
+[data-stage="preparing"] .stage::before,
 [data-stage="ready"] .stage::before,
 [data-stage="printing"] .stage::before {
   background: var(--new);
@@ -65,14 +83,47 @@
   border-color: var(--ok);
 }
 .actions {
-  margin-top: 0.4rem;
-  min-height: 2.3rem;
+  margin-top: var(--f8);
+  min-height: var(--f34);
 }
 .filters {
-  gap: 0.5rem;
+  gap: var(--f8);
 }
 .filters [aria-pressed="true"] {
   color: var(--page);
   background: var(--ink);
   border-color: var(--ink);
+}
+.title [type="search"] {
+  width: 233px;
+}
+#page-projets .title h1 {
+  margin-right: auto;
+}
+.trash {
+  margin-top: var(--f21);
+}
+.trash summary {
+  cursor: pointer;
+  color: var(--soft);
+}
+.trash ul {
+  max-width: 610px;
+  margin: var(--f13) 0;
+}
+.trash li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--f8) var(--f13);
+  padding: var(--f8) var(--f13);
+}
+.trash li + li {
+  border-top: 1px solid var(--edge);
+}
+.trash li .note {
+  margin-right: auto;
+}
+.results h2 {
+  margin-top: var(--f21);
 }

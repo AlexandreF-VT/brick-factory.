@@ -97,6 +97,12 @@ class PrintQueue:
         with self.store._db() as db:
             db.executemany("DELETE FROM print_queue WHERE id = ?", [(i,) for i in entries])
 
+    def withdraw(self, project: str) -> None:
+        """Projet supprimé : ses plateaux quittent la file, ses validations sont retirées."""
+        with self.store._db() as db:
+            db.execute("DELETE FROM print_queue WHERE project_id = ?", (project,))
+        self.desk.withdraw(project)
+
     def reorder(self, entries: Sequence[int]) -> None:
         """Nouvel ordre ; les plateaux non cités restent à la suite, dans leur ordre."""
         with self.store._db() as db:
@@ -248,6 +254,7 @@ def overview(store: Store) -> dict[str, Any]:
     status = desk.sync()
     sets = _projects(store, desk)
     waiting = [e for e in entries if e["state"] != "printing"]
+    names = store.names()
     return {
         "printer": {**asdict(status), "current": _current(store, desk, status.state)},
         "queue": entries,
@@ -255,7 +262,7 @@ def overview(store: Store) -> dict[str, Any]:
         "queue_complete": all(e["seconds"] is not None for e in waiting),
         "filament": _filament(store, waiting, sets),
         "projects": sets,
-        "history": desk.history(12),
+        "history": [{**h, "name": names.get(h["project"], h["project"])} for h in desk.history(12)],
     }
 
 
@@ -266,7 +273,7 @@ def _current(store: Store, desk: PrintDesk, state: PrinterState) -> dict[str, An
     last = next((h for h in desk.history(1) if h["printer"] == desk.printer.name), None)
     if last is None:
         return None
-    names = {p.id: p.name for p in store.projects()}
+    names = store.names()
     return {**last, "name": names.get(last["project"], last["project"])}
 
 

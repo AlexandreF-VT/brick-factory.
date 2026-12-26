@@ -252,7 +252,8 @@ def _disarm(database: Path) -> int:
         for table in ("approvals", "print_approvals"):
             if table in tables:
                 db.execute(f"UPDATE {table} SET revoked_at = ? WHERE revoked_at IS NULL", (now,))
-        return int(db.execute("SELECT COUNT(*) FROM projects").fetchone()[0])
+        hidden = " WHERE id NOT IN (SELECT project_id FROM trash)" if "trash" in tables else ""
+        return int(db.execute(f"SELECT COUNT(*) FROM projects{hidden}").fetchone()[0])
 
 
 def _relocate(projects: Path, before: str, after: str) -> None:

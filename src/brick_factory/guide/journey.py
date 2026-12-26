@@ -212,7 +212,9 @@ def create(
         raise BrickFactoryError("donner un nom au projet (lettres ou chiffres)")
     if source == "idea" and not text:
         raise BrickFactoryError("décrire l'objet à construire, même en une phrase")
-    if source not in ("set", "project") and any(p.id == slug for p in store.projects()):
+    if source not in ("set", "project") and any(
+        slug in (p.id, slugify(p.name)) for p in store.projects()
+    ):
         raise BrickFactoryError(f"un projet « {title} » existe déjà : choisir un autre nom")
 
     now = datetime.now(UTC)

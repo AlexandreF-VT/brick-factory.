@@ -90,21 +90,30 @@ const createProject = (set) => async () => {
 function actions(set, update, detailed) {
   const { notice } = set;
   const rows = [];
+  // Le but de l'app d'abord : construire ce set. La notice, si elle vient d'un modèle 3D, en fait partie.
+  if (notice.state !== "none") {
+    const build = action("Construire", "Préparation…", createProject(set));
+    build.title = "En faire un projet : modèle 3D, notice et plateaux";
+    if (detailed) build.className = "primary";
+    rows.push(build);
+  }
   if (notice.files.length) {
     const many = notice.files.length > 1;
     const files = detailed ? notice.files : notice.files.slice(0, 1);
-    rows.push(...files.map((url, n) => link(url, many && detailed ? `Livret ${n + 1}` : "Ouvrir la notice")));
+    rows.push(...files.map((url, n) => link(url, many && detailed ? `Livret ${n + 1}` : detailed ? "Ouvrir la notice" : "Notice")));
   } else if (notice.model) {
-    rows.push(action("Créer la notice", "Préparation…", createProject(set)));
+    // « Construire » écrit cette notice.
   } else if (notice.page) {
-    rows.push(link(notice.page, "Voir la notice"));
+    rows.push(link(notice.page, detailed ? "Voir la notice" : "Notice"));
     if (detailed && /LEGO|Internet Archive/.test(notice.source)) {
       rows.push(action("Télécharger sur ce Mac", "Téléchargement…", () => download(set, update)));
     }
   } else if (notice.state === "claude") {
     rows.push(askClaude(`Avec Brick Factory, cherche partout la notice ${named(set)}. Les recherches automatiques n'ont rien donné.`));
   } else {
-    rows.push(action("Chercher maintenant", "Recherche…", async () => update(await searchNotice(set.number))));
+    const search = action(detailed ? "Chercher la notice" : "Chercher", "Recherche…", async () => update(await searchNotice(set.number)));
+    search.title = "Chercher la notice";
+    rows.push(search);
   }
   return el("div", { class: "row actions" }, rows);
 }
@@ -181,7 +190,6 @@ function enlarge(number) {
         : null,
       actions(set, update, true),
       el("div", { class: "row" },
-        set.notice.model ? null : action("En faire un projet", "Préparation…", createProject(set)),
         el("a", { href: set.url, target: "_blank", rel: "noopener" }, "Fiche Rebrickable")),
       el("div", { class: "row moves" }, move(-1, "Précédent"), move(1, "Suivant"),
         el("button", { type: "button", onclick: () => viewer.close() }, "Fermer"))),
@@ -256,14 +264,15 @@ function build(overview) {
             timer = setTimeout(load, 200);
           },
         })),
-      el("div", { class: "row" },
+      el("div", { class: "row choices-row" },
         choice("theme", "Thème", [["", "Tous"], ...overview.themes.map((name) => [name, name])]),
         choice("decade", "Années", [["", "Toutes"], ...overview.decades.map((year) => [String(year), `${year} à ${year + 9}`])]),
         choice("sort", "Trier par", Object.entries(SORTS)),
         el("label", {}, el("input", { type: "checkbox", checked: filters.everything, onchange: ({ target }) => { filters.everything = target.checked; load(); } }),
           " Livres et objets dérivés aussi")),
-      el("div", { class: "row filters", role: "group", "aria-label": "Notice" }),
-      el("p", { class: "count", role: "status" }, "Ouverture du catalogue…"),
+      el("div", { class: "row title" },
+        el("div", { class: "row filters", role: "group", "aria-label": "Notice" }),
+        el("p", { class: "count note", role: "status" }, "Ouverture du catalogue…")),
       shelf,
       el("button", { type: "button", class: "more", hidden: true, onclick: () => load(true) }, "Afficher plus de sets"),
       el("p", { class: "row note search-state" }),
@@ -302,6 +311,7 @@ export default {
       onkeydown: onKey,
     });
   },
+  keepsPlace: true,
   show,
   hide: () => viewer.open && viewer.close(),
 };

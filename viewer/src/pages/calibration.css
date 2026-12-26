@@ -1,7 +1,7 @@
 .calibration-intro,
 .calibration-block {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--f13);
 }
 .calibration-intro p {
   max-width: 44rem;
@@ -11,8 +11,8 @@
 .calibration-series,
 .calibration-result {
   display: grid;
-  gap: 0.75rem;
-  padding: 1.25rem 1.5rem;
+  gap: var(--f13);
+  padding: var(--f21) var(--f21);
   justify-items: start;
 }
 .calibration-print progress {
@@ -21,7 +21,7 @@
 .calibration-models {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: 0.75rem;
+  gap: var(--f13);
   margin: 0;
   padding: 0;
   border: 0;
@@ -29,17 +29,17 @@
 .calibration-models label {
   display: grid;
   grid-template-columns: auto auto 1fr;
-  gap: 0.6rem;
+  gap: var(--f8);
   align-items: baseline;
-  padding: 0.9rem 1rem;
+  padding: var(--f13) var(--f13);
   cursor: pointer;
 }
 .calibration-runs li {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem 0.9rem;
-  padding: 0.8rem 1.25rem;
+  gap: var(--f5) var(--f13);
+  padding: var(--f13) var(--f21);
 }
 .calibration-runs li + li {
   border-top: 1px solid var(--edge);
@@ -52,39 +52,39 @@
   width: 1rem;
   height: 1rem;
   border: 1px solid var(--soft);
-  border-radius: 3px;
+  border-radius: var(--f3);
 }
 .calibration-head {
   display: flex;
   align-items: baseline;
-  gap: 0.75rem;
+  gap: var(--f13);
 }
 .calibration-coupons {
   display: grid;
-  gap: 0.4rem;
+  gap: var(--f5);
   width: 100%;
 }
 .calibration-coupon {
   display: grid;
   grid-template-columns: 2.5rem minmax(0, 40rem) auto;
   align-items: center;
-  gap: 0.35rem 0.75rem;
+  gap: var(--f5) var(--f13);
 }
 .calibration-scale {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
 }
 .calibration-scale button {
-  padding: 0.45rem 0.3rem;
+  padding: var(--f8) var(--f5);
   border-radius: 0;
   margin-left: -1px;
 }
 .calibration-scale button:first-child {
-  border-radius: 6px 0 0 6px;
+  border-radius: var(--f5) 0 0 var(--f5);
   margin-left: 0;
 }
 .calibration-scale button:last-child {
-  border-radius: 0 6px 6px 0;
+  border-radius: 0 var(--f5) var(--f5) 0;
 }
 .calibration-scale button:hover,
 .calibration-scale button:focus-visible {
@@ -106,12 +106,12 @@
 }
 .calibration-offsets {
   display: grid;
-  gap: 0.3rem;
+  gap: var(--f5);
 }
 .calibration-offsets li {
   display: grid;
   grid-template-columns: 16rem auto;
-  gap: 1rem;
+  gap: var(--f13);
 }
 .calibration-offsets strong {
   text-align: right;
@@ -120,15 +120,15 @@
 .calibration-apply,
 .calibration-next {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--f13);
   justify-items: start;
 }
 .calibration-next {
   width: 100%;
-  padding: 1rem 1.25rem;
+  padding: var(--f13) var(--f21);
   background: var(--panel);
   border: 1px solid var(--panel-edge);
-  border-radius: 8px;
+  border-radius: var(--f8);
 }
 
 @media (max-width: 760px) {
@@ -136,13 +136,13 @@
   .calibration-print,
   .calibration-series,
   .calibration-result {
-    padding: 1rem;
+    padding: var(--f13);
   }
   .calibration-coupon {
     grid-template-columns: 1fr;
   }
   .calibration-scale button {
-    font-size: 0.8rem;
+    font-size: var(--t13);
   }
   .calibration-offsets li {
     grid-template-columns: 11rem auto;

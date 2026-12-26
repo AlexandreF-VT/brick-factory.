@@ -1,6 +1,6 @@
 .printer-block {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--f13);
   justify-items: start;
 }
 .printer-block:empty {
@@ -8,24 +8,24 @@
 }
 .printer-now {
   display: grid;
-  gap: 0.6rem;
+  gap: var(--f8);
   justify-items: start;
-  padding: 1.25rem 1.5rem;
+  padding: var(--f21) var(--f21);
 }
 .printer-next {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--f13);
   justify-items: start;
   width: 100%;
-  margin-top: 0.5rem;
-  padding-top: 1rem;
+  margin-top: var(--f8);
+  padding-top: var(--f13);
   border-top: 1px solid var(--edge);
 }
 .printer-list {
   width: 100%;
 }
 .printer-list > li {
-  padding: 0.85rem 1.25rem;
+  padding: var(--f13) var(--f21);
 }
 .printer-list > li + li {
   border-top: 1px solid var(--edge);
@@ -34,27 +34,27 @@
   display: grid;
   grid-template-columns: 1.1rem minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.5rem 0.9rem;
+  gap: var(--f8) var(--f13);
 }
 .printer-swatch {
   width: 1.1rem;
   height: 1.1rem;
   border: 1px solid var(--soft);
-  border-radius: 3px;
+  border-radius: var(--f3);
 }
 .printer-spool {
-  margin-bottom: 0.7rem;
-  padding: 0.35rem 0.75rem;
+  margin-bottom: var(--f8);
+  padding: var(--f5) var(--f13);
   background: var(--panel);
   border: 1px solid var(--panel-edge);
-  border-radius: 6px;
+  border-radius: var(--f5);
 }
 .printer-moves {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 0.4rem;
+  gap: var(--f5);
 }
 .printer-moves input[type="number"] {
   width: 6rem;
@@ -64,19 +64,20 @@
   cursor: default;
 }
 .printer-set {
+  position: relative;
   display: grid;
-  gap: 0.5rem;
+  gap: var(--f8);
   justify-items: start;
 }
 .printer-history {
   display: grid;
-  gap: 0.4rem;
+  gap: var(--f5);
   width: 100%;
 }
 .printer-history li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 11rem 15rem;
-  gap: 1rem;
+  gap: var(--f13);
 }
 
 @media (max-width: 760px) {
@@ -90,5 +91,16 @@
   .printer-history li {
     grid-template-columns: 1fr;
     gap: 0;
+  }
+}
+@media (min-width: 761px) {
+  .printer-set {
+    padding-right: 233px !important;
+  }
+  .printer-set > button {
+    position: absolute;
+    right: var(--f21);
+    top: 50%;
+    transform: translateY(-50%);
   }
 }

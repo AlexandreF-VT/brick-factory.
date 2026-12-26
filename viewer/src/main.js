@@ -10,6 +10,9 @@ const RECENT_MS = 60_000;
 
 start(pages, document.getElementById("nav"), document.getElementById("pages"));
 
+// Un fichier lâché à côté de sa zone ne doit pas remplacer la page.
+for (const type of ["dragover", "drop"]) window.addEventListener(type, (event) => event.preventDefault());
+
 let shownRev = null;
 followView(
   (view) => {

@@ -189,7 +189,7 @@ function drawQueue() {
           `${plural(waiting, "plateau", "plateaux")} en attente` +
             (waiting ? `, environ ${duration(state.queue_seconds)}${state.queue_complete ? "" : " sans ceux qui restent à découper"}.` : "."),
         )
-      : el("p", { class: "note" }, "La file est vide. Ajoute les plateaux d'un set ci-dessous."),
+      : el("p", { class: "note" }, "La file est vide. Ajoute les plateaux d'un projet ci-dessous."),
     queue.length
       ? el(
           "ol",
@@ -255,7 +255,7 @@ function drawSets() {
   const unfinished = state.projects.filter((p) => p.left.length);
   const queued = (p) => new Set(state.queue.filter((q) => q.project === p.project && q.version === p.version).map((q) => q.plate));
   return [
-    el("h2", {}, "Pour finir tes sets"),
+    el("h2", {}, "Pour finir tes projets"),
     unfinished.length
       ? el(
           "ul",
@@ -319,7 +319,7 @@ function drawFilament() {
                 f.missing_queue
                   ? el("p", { class: "error" }, `Il manque ${grams(f.missing_queue)} pour la file.`)
                   : f.missing
-                    ? el("p", { class: "note" }, `Assez pour la file, mais il manque ${grams(f.missing)} pour finir tous tes sets.`)
+                    ? el("p", { class: "note" }, `${f.queue ? "Assez pour la file, mais il" : "Il"} manque ${grams(f.missing)} pour finir tous tes projets.`)
                     : el("p", { class: "note" }, f.all ? `${grams(f.all)} à utiliser.` : "Aucun plateau en attente."),
                 offerLine("À acheter", f.buy.buy),
                 offerLine("En Bambu Lab", f.buy.bambu),
@@ -365,7 +365,6 @@ function drawFilament() {
 
 function drawHistory() {
   if (!state.history.length) return [];
-  const names = Object.fromEntries(state.projects.map((p) => [p.project, p.name]));
   const told = { done: "réussie", failed: "échouée", running: "en cours" };
   return [
     el("h2", {}, "Dernières impressions"),
@@ -376,7 +375,7 @@ function drawHistory() {
         el(
           "li",
           {},
-          el("span", {}, `${names[h.project] ?? h.project}, plateau ${h.plate}`),
+          el("span", {}, `${h.name}, plateau ${h.plate}`),
           el("span", { class: h.result === "failed" ? "error" : "note" }, `${sentence(told[h.result] ?? h.result)}${h.printer === "simulated" ? " (simulée)" : ""}`),
           el("span", { class: "note" }, date(h.started_at)),
         ),

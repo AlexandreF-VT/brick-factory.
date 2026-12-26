@@ -216,6 +216,24 @@ class PrintDesk:
             "expires_at": approval.expires_at,
         }
 
+    def withdraw(self, project: str) -> None:
+        """Retire les validations encore utilisables d'un projet supprimé."""
+        with self.store._db() as db:
+            db.execute(
+                "UPDATE print_approvals SET revoked_at = ? "
+                "WHERE project_id = ? AND revoked_at IS NULL AND used_at IS NULL",
+                (_iso(_now()), project),
+            )
+
+    def is_printing(self, project: str) -> bool:
+        self.sync()
+        with self.store._db() as db:
+            row = db.execute(
+                "SELECT 1 FROM prints WHERE project_id = ? AND result = 'running' AND printer = ?",
+                (project, self.printer.name),
+            ).fetchone()
+        return row is not None
+
     # --- Envoi ----------------------------------------------------------------
 
     def send(self, plan: FabricationPlan, number: int, bed_is_clear: bool) -> dict[str, Any]:

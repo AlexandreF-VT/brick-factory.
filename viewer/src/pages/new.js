@@ -38,8 +38,16 @@ const nameField = (example) =>
 
 function fileField(label, accept, multiple, hint) {
   const list = el("ul", { class: "files" });
-  const input = el("input", { type: "file", accept, multiple });
-  const add = (more) => {
+  const input = el("input", { type: "file", class: "picker", accept, multiple, "aria-label": label });
+  const refused = el("p", { class: "error", role: "alert", hidden: true });
+  const known = accept.split(",").filter((type) => type.startsWith("."));
+  const reads = ({ name, type }) =>
+    known.some((end) => name.toLowerCase().endsWith(end)) || (accept.includes("image/*") && type.startsWith("image/"));
+  const add = (given) => {
+    const more = given.filter(reads);
+    refused.hidden = more.length === given.length;
+    refused.textContent = `Fichier non lu ici. Formats acceptés : ${multiple ? "photos" : known.join(", ")}.`;
+    if (given.length && !more.length) return;
     files = multiple ? [...files, ...more].slice(0, 12) : [...more].slice(0, 1);
     input.value = "";
     list.replaceChildren(
@@ -53,13 +61,15 @@ function fileField(label, accept, multiple, hint) {
     );
   };
   input.addEventListener("change", () => add([...input.files]));
-  const zone = el("label", { class: "drop" }, el("strong", {}, label), el("span", { class: "note" }, hint), input);
-  zone.addEventListener("dragover", (event) => event.preventDefault());
+  const zone = el("label", { class: "drop" }, el("strong", {}, label), el("span", { class: "note" }, hint), input,
+    el("span", { class: "button" }, "Parcourir…"), el("span", { class: "note" }, "ou glisse-dépose ici"));
+  zone.addEventListener("dragover", () => zone.classList.add("over"));
+  zone.addEventListener("dragleave", () => zone.classList.remove("over"));
   zone.addEventListener("drop", (event) => {
-    event.preventDefault();
+    zone.classList.remove("over");
     add([...event.dataTransfer.files]);
   });
-  return el("div", { class: "stack" }, zone, list);
+  return el("div", { class: "stack" }, zone, refused, list);
 }
 
 function setForm(submit) {
@@ -195,6 +205,7 @@ function open(source) {
 export default {
   id: "nouveau",
   label: null,
+  parent: "accueil",
   mount: (element) => (root = element),
   show: (source) => open(FORMS[source] ? source : "set"),
 };
