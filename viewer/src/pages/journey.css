@@ -1,24 +1,24 @@
 .journey {
-  max-width: 52rem;
-  gap: 1.5rem;
+  max-width: 843px;
+  gap: var(--f21);
 }
 .title {
   justify-content: space-between;
 }
 .steps-list {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--f13);
 }
 /* Comme sur le papier : le gros numéro à gauche, le travail à droite. */
 .step {
   display: grid;
   grid-template-columns: 3.25rem minmax(0, 1fr);
-  padding: 1rem 1.25rem;
+  padding: var(--f13) var(--f21);
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--f8);
 }
 .rank {
-  font-size: 2.4rem;
+  font-size: var(--t34);
   line-height: 1;
   font-weight: 700;
 }
@@ -42,9 +42,9 @@
 }
 .step-body {
   display: grid;
-  gap: 0.6rem;
+  gap: var(--f8);
   align-content: start;
-  padding-top: 0.35rem;
+  padding-top: var(--f5);
 }
 .shot {
   display: block;
@@ -53,15 +53,15 @@
 }
 .shot.object {
   background: #fff;
-  border-radius: 6px;
+  border-radius: var(--f5);
 }
 blockquote {
   margin: 0;
-  padding: 0.8rem 1rem;
+  padding: var(--f13) var(--f13);
   white-space: pre-wrap;
   background: var(--box);
   border: 1px solid var(--panel-edge);
-  border-radius: 6px;
+  border-radius: var(--f5);
   user-select: text;
 }
 .step summary {
@@ -69,17 +69,17 @@ blockquote {
 }
 .step details[open] {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--f13);
 }
 .step details .sizes {
-  margin: 0.75rem 0;
+  margin: var(--f13) 0;
 }
 .ending {
   display: grid;
   grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
-  gap: 1.5rem;
+  gap: var(--f21);
   align-items: center;
-  padding: 1.25rem 1.5rem;
+  padding: var(--f21) var(--f21);
 }
 @media (max-width: 760px) {
   .ending {

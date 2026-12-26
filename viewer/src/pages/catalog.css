@@ -1,13 +1,19 @@
 .set {
   display: grid;
   align-content: start;
-  gap: 0.3rem;
-  padding: 0.75rem 1rem 1rem;
+  gap: var(--f5);
+  padding: var(--f13) var(--f13) var(--f13);
 }
 .set strong {
-  font-size: 1.05rem;
+  font-size: var(--t16);
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.set .actions {
+  gap: var(--f8);
+}
+.set .actions > * {
+  padding: var(--f5) var(--f8);
 }
 /* Les photos ont un fond blanc : le cadre le reste aussi en mode sombre. */
 .photo,
@@ -17,7 +23,7 @@
   background: #fff;
 }
 .photo {
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1.618;
   padding: 0;
   border: 0;
   overflow: hidden;
@@ -31,14 +37,14 @@
 }
 .missing {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--f13);
   justify-items: center;
-  padding: 1rem;
+  padding: var(--f13);
   color: #536877;
 }
 .found-state {
   display: flex;
-  gap: 0.45rem;
+  gap: var(--f8);
   align-items: baseline;
 }
 .found-state::before {
@@ -73,7 +79,7 @@
   color: var(--ink);
   background: var(--box);
   border: 1px solid var(--edge);
-  border-radius: 8px;
+  border-radius: var(--f8);
   overflow: auto;
 }
 .viewer::backdrop {
@@ -81,7 +87,7 @@
 }
 .viewer[open] {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 19rem;
+  grid-template-columns: minmax(0, 1fr) 377px;
 }
 .large {
   min-height: 60vh;
@@ -94,12 +100,18 @@
 }
 .facts {
   display: grid;
-  gap: 0.75rem;
+  gap: var(--f13);
   align-content: start;
-  padding: 1.5rem;
+  padding: var(--f21);
+}
+.choices-row {
+  gap: var(--f8) var(--f21);
+}
+.choices-row select {
+  max-width: 233px;
 }
 .moves {
-  margin-top: 1rem;
+  margin-top: var(--f13);
 }
 @media (max-width: 760px) {
   .viewer[open] {

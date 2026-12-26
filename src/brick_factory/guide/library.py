@@ -45,11 +45,19 @@ def _built(store: Store) -> dict[str, str]:
 def shelf(store: Store) -> list[dict[str, Any]]:
     """Tous les projets, le plus récemment modifié d'abord."""
     built, desk = _built(store), PrintDesk(store)
-    open_journeys = {j.project: j.id for j in listing(store.settings) if j.project and j.current}
-    return [
-        {**_entry(store, desk, p, built.get(p.id)), "journey": open_journeys.get(p.id)}
-        for p in store.projects()
-    ]
+    open_journeys = {j.owner: j for j in listing(store.settings) if j.owner and j.current}
+    rows = []
+    for project in store.projects():
+        journey = open_journeys.get(project.id)
+        step = journey.current if journey else None
+        rows.append(
+            {
+                **_entry(store, desk, project, built.get(project.id)),
+                "journey": journey.id if journey else None,
+                "preparing": step is not None and step.state in ("todo", "running"),
+            }
+        )
+    return rows
 
 
 def _entry(store: Store, desk: PrintDesk, project: Project, built: str | None) -> dict[str, Any]:

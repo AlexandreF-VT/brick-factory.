@@ -1,6 +1,6 @@
 [project]
 name = "brick-factory"
-version = "1.10.0"
+version = "1.11.0"
 description = "Atelier personnel : briques compatibles LEGO imprimées en 3D (Bambu Lab X2D, ABS) et notices de montage, piloté par Claude via MCP."
 readme = "README.md"
 requires-python = ">=3.12"

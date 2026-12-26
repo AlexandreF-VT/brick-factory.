@@ -440,3 +440,75 @@ def test_library_routes(client: TestClient, settings: Settings) -> None:
     (row,) = client.get("/api/library").json()
     assert (row["stage"], row["bricks"]) == ("built", 2)
     assert client.get("/api/manuals/1-1/1").status_code == 404
+
+
+# --- Corbeille -------------------------------------------------------------------------------
+
+
+def test_deleted_project_can_come_back(client: TestClient, settings: Settings) -> None:
+    store = _tower(settings)
+    store.approve(store.version("tour"), store.version("tour").digest)
+    store.set_view("project", project="tour", version=1)
+    assert client.delete("/api/projects/tour").status_code == 403
+    assert client.delete("/api/projects/tour", headers=VIEWER).json()["name"] == "Tour"
+    assert client.get("/api/library").json() == client.get("/api/projects").json() == []
+    assert client.get("/api/projects/tour/versions/1").status_code == 404
+    assert store.view()["kind"] == "empty"
+    assert [p["name"] for p in client.get("/api/trash").json()] == ["Tour"]
+
+    assert client.post("/api/trash/tour/restore", headers=VIEWER).json() == {"id": "tour"}
+    assert client.get("/api/trash").json() == []
+    assert client.get("/api/library").json()[0]["bricks"] == 2
+    assert store.approval_status(store.version("tour")).status == "revoked"
+
+
+def test_name_of_a_deleted_project_is_free_again(client: TestClient, settings: Settings) -> None:
+    store = _tower(settings)
+    client.delete("/api/projects/tour", headers=VIEWER)
+    again = store.create_project("Tour")
+    assert again.id == "tour-2"  # l'ancien identifiant garde son passé
+    assert store.project("Tour") == again
+    with pytest.raises(BrickFactoryError, match="existe déjà"):
+        store.create_project("tour")
+    with pytest.raises(BrickFactoryError, match="un autre projet"):
+        store.restore("tour")
+
+
+def test_erasing_removes_files_and_journeys_only_from_the_trash(
+    client: TestClient, settings: Settings
+) -> None:
+    store = _tower(settings)
+    _tower(settings, "Pont")
+    made = journeys.create(settings, "idea", "Phare", text="un phare")
+    store.create_project("Forme Phare")  # la forme dessinée par Claude pour ce parcours
+    assert client.delete("/api/trash/tour", headers=VIEWER).status_code == 404
+    for project in ("tour", "forme-phare"):
+        client.delete(f"/api/projects/{project}", headers=VIEWER)
+    assert client.get("/api/journeys").json() == []
+    assert (settings.projects_dir / "tour").is_dir()
+    assert client.delete("/api/trash", headers=VIEWER).json() == {"erased": 2}
+    assert not (settings.projects_dir / "tour").exists()
+    assert (settings.projects_dir / "pont").is_dir()
+    with pytest.raises(NotFoundError):
+        journeys.load(settings, made.id)
+    assert store.names()["tour"] == "Tour"
+    assert store.create_project("Tour").id == "tour-2"
+
+
+def test_project_in_use_is_not_deleted(
+    client: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tower(settings)
+    monkeypatch.setattr(fabrication, "status", lambda *_: {"status": "running"})
+    answer = client.delete("/api/projects/tour", headers=VIEWER)
+    assert answer.status_code == 400 and "en préparation" in answer.json()["detail"]
+    monkeypatch.undo()
+
+
+def test_project_being_printed_is_not_deleted(
+    client: TestClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _tower(settings)
+    monkeypatch.setattr(PrintDesk, "is_printing", lambda *_: True)
+    answer = client.delete("/api/projects/tour", headers=VIEWER)
+    assert answer.status_code == 400 and "impression" in answer.json()["detail"]

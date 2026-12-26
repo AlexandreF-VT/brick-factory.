@@ -109,7 +109,8 @@ function activeBox(state) {
 }
 
 function startForm(state) {
-  const tried = new Set(state.models.filter((m) => m.runs).map((m) => m.model));
+  // Une plaque préparée mais pas encore notée reste la prochaine à faire.
+  const tried = new Set(state.runs.filter((run) => run.rated).map((run) => run.model));
   const proposed = state.models.find((m) => !tried.has(m.model)) ?? state.models[0];
   const form = el(
     "form",

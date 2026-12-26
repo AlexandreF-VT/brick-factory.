@@ -4,16 +4,19 @@ import { listJourneys, loadHelp, loadLibrary } from "../api.js";
 import { scene } from "../bricks.js";
 import { el } from "../dom.js";
 import { currentStep, progressText } from "./journey.js";
-import { card } from "./library.js";
+import { isShown } from "../router.js";
+import { card, WATCH_MS } from "./library.js";
 
 const CHOICES = [
   ["set", "Un set LEGO", "Tu as son numéro ou son nom."],
   ["photo", "Un objet en photo", "Une seule bonne photo suffit."],
   ["idea", "Une idée", "Claude te questionne, puis la dessine."],
-  ["file", "Un fichier 3D", "Un scan KIRI Engine, un STL, un GLB…"],
+  ["file", "Un fichier 3D", "Scan, STL, GLB…"],
 ];
 
 let body;
+let timer = 0;
+let drawn = "";
 
 export function journeyRow(journey) {
   return el(
@@ -30,12 +33,18 @@ export function journeyRow(journey) {
 }
 
 async function refresh() {
+  clearTimeout(timer);
   const [journeys, projects, help] = await Promise.all(
     [listJourneys(), loadLibrary(), loadHelp()].map((one) => one.catch(() => null)),
   );
   const open = (journeys ?? []).filter((j) => j.state !== "done");
-  const recent = (projects ?? []).filter((p) => p.version > 0 && !p.calibration).slice(0, 4);
+  const recent = (projects ?? []).filter((p) => p.version > 0 && !p.calibration).slice(0, 5);
   const blocked = (help?.topics ?? []).filter((t) => t.state === "blocked");
+  const moving = projects?.some((p) => p.preparing) || open.some((j) => ["running", "todo"].includes(j.state));
+  if (moving && isShown("accueil")) timer = setTimeout(refresh, WATCH_MS);
+  const now = JSON.stringify([open, recent, blocked]);
+  if (now === drawn) return;
+  drawn = now;
   body.replaceChildren(
     ...[
       blocked.length &&
@@ -49,7 +58,8 @@ async function refresh() {
         el("section", { class: "stack" }, el("h2", {}, "À reprendre"),
           el("ul", { class: "resumes" }, open.map(journeyRow))),
       recent.length &&
-        el("section", { class: "stack" }, el("h2", {}, "Derniers projets"),
+        el("section", { class: "stack" },
+          el("div", { class: "row title" }, el("h2", {}, "Derniers projets"), el("a", { href: "#projets" }, "Tous mes projets")),
           el("ul", { class: "shelf" }, recent.map((p) => card(p, refresh)))),
     ].filter(Boolean),
   );
@@ -69,8 +79,8 @@ export default {
           "ul",
           { class: "choices" },
           CHOICES.map(([id, title, text]) =>
-            el("li", {}, el("a", { class: "box", href: `#nouveau/${id}` }, scene(id),
-              el("strong", {}, title), el("span", { class: "note" }, text))),
+            el("li", { class: `choice-${id}` }, el("a", { class: "box", href: `#nouveau/${id}` }, scene(id),
+              el("span", { class: "about" }, el("strong", {}, title), el("span", { class: "note" }, text)))),
           ),
         ),
         body,
@@ -78,4 +88,5 @@ export default {
     );
   },
   show: refresh,
+  hide: () => clearTimeout(timer),
 };

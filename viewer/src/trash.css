@@ -1,0 +1,79 @@
+.bin {
+  display: grid;
+  place-items: center;
+  width: var(--f34);
+  height: var(--f34);
+  padding: 0;
+  color: var(--soft);
+  border-color: transparent;
+  background: transparent;
+}
+.bin svg {
+  width: var(--f21);
+  height: var(--f21);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.bin:hover,
+.bin:focus-visible {
+  color: var(--alert);
+  background: var(--box);
+  border-color: currentColor;
+}
+.danger {
+  color: var(--alert);
+  border-color: currentColor;
+}
+.toast {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: var(--f34);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: var(--f13);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--f21));
+  padding: var(--f8) var(--f8) var(--f8) var(--f21);
+  color: var(--page);
+  background: var(--ink);
+  border-radius: var(--f8);
+}
+.toast button {
+  color: inherit;
+  background: transparent;
+  border-color: currentColor;
+  font-weight: 600;
+}
+.toast .close {
+  border-color: transparent;
+  font-size: var(--t21);
+  line-height: 1;
+  padding: var(--f5) var(--f8);
+}
+.toast :focus-visible {
+  outline-color: currentColor;
+}
+.sure {
+  width: min(377px, calc(100vw - 2 * var(--f21)));
+  padding: var(--f21);
+  color: var(--ink);
+  background: var(--box);
+  border: 1px solid var(--edge);
+  border-radius: var(--f8);
+}
+.sure::backdrop {
+  background: rgba(10, 18, 26, 0.6);
+}
+.sure form {
+  display: grid;
+  gap: var(--f13);
+}
+.sure .row {
+  justify-content: flex-end;
+  margin-top: var(--f8);
+}

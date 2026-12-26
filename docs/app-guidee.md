@@ -42,7 +42,7 @@ que leur case n'est pas cochée.
 | Un site | lien vers la page de LEGO ou d'Internet Archive, téléchargement en un clic |
 | À créer depuis un modèle 3D | pas de scan, mais Brick Factory sait calculer la notice |
 | À vérifier | ce numéro a servi à plusieurs sets : regarder si c'est le bon |
-| Pas encore cherchée | son tour viendra ; « Chercher maintenant » le fait passer devant |
+| Pas encore cherchée | son tour viendra ; « Chercher » le fait passer devant |
 | Rien trouvé | en attente 3 jours, puis recherche approfondie, sans rien faire |
 | Introuvable automatiquement | à confier à Claude (« Demander à Claude »), réessayé tous les 30 jours |
 
@@ -78,11 +78,19 @@ Une carte par projet, avec sa dernière version et ce qui reste à faire :
 
 « Notice » ouvre le PDF, celui de Brick Factory ou celui d'origine.
 
+La petite poubelle, sur l'image, supprime le projet. Il part à la corbeille, en bas de la page,
+et « Annuler » le ramène aussitôt. Ses validations sont retirées : rétabli, il faut valider de
+nouveau ses plateaux. Rien n'est effacé tout seul ; « Effacer » et « Vider la corbeille » le font
+pour de bon, après une question. Un projet en préparation, en cours d'impression, ou dont les
+réglages de calibration sont en service ne peut pas être supprimé.
+
 ## Modèle
 
 La même vue 3D qu'avant. « Feuilleter en 3D » montre une étape à la fois, en grand : les
 pièces à prendre dans leur cadre, le numéro de l'étape, les pièces nouvelles en orange. Les
 flèches du clavier tournent les pages. Les plateaux se parcourent de la même façon.
+
+Au clavier : ← et → changent d'étape ou de plateau, Échap revient au modèle.
 
 ## Dépannage
 

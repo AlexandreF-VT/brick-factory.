@@ -47,7 +47,7 @@ export default {
         el("ul", { class: "choices two" },
           CHOICES.map(([id, drawing, title, text]) =>
             el("li", {}, el("a", { class: "box", href: `#nouveau/${id}` }, scene(drawing),
-              el("strong", {}, title), el("span", { class: "note" }, text))))),
+              el("span", { class: "about" }, el("strong", {}, title), el("span", { class: "note" }, text)))))),
         body),
     );
   },

@@ -10,4 +10,4 @@ import create from "./new.js";
 import printer from "./printer.js";
 import shapes from "./shapes.js";
 
-export default [home, catalog, shapes, library, model, calibration, printer, help, create, journey];
+export default [home, library, catalog, shapes, model, printer, calibration, help, create, journey];

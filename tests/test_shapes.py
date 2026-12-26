@@ -19,6 +19,8 @@ from brick_factory.engine.sketch import Volume, build
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication import build as fabrication
 from brick_factory.fabrication.plate_file import read_plate
+from brick_factory.guide import journey as journeys
+from brick_factory.guide import trash
 from brick_factory.mcp_server.server import mcp
 from brick_factory.project.model import Brick, place
 from brick_factory.project.prints import PrintDesk
@@ -187,3 +189,23 @@ def test_viewer_shows_the_shape(settings: Settings, store: Store) -> None:
     assert picture.headers["content-type"] == "image/png"
     (row,) = client.get("/api/library").json()
     assert (row["shape"], row["stage"], row["name"]) == (True, "model", "Cale")
+
+
+def test_deleted_shape_takes_its_journey_and_frees_its_name(
+    settings: Settings, store: Store, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(journeys, "launch", lambda *_: True)
+    made = journeys.create(settings, "idea", "Cale", text="une cale", goal="shape")
+    first = shapes.create(store, "Cale", volumes=[CUBE], size_mm=80)
+    client = TestClient(create_app(settings), base_url="http://127.0.0.1:8765")
+    assert [j["id"] for j in client.get("/api/journeys").json()] == [made.id]
+    trash.discard(store, first.project_id)
+    assert client.get("/api/journeys").json() == []
+    again = shapes.create(store, "Cale", volumes=[CUBE], size_mm=80)
+    assert (again.project_id, again.number) == ("forme-cale-2", 1)
+    assert (
+        shapes.create(store, "Cale", volumes=[HOLE.model_copy(update={"cut": False})]).number == 2
+    )
+    trash.erase(store, first.project_id)
+    with pytest.raises(BrickFactoryError):
+        journeys.load(settings, made.id)

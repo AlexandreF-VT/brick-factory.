@@ -1,6 +1,8 @@
 // Navigation entre les pages : #accueil, #projets, #parcours/mon-idée…
 // Une page est un objet { id, label, mount(root), show(argument), hide() }.
 //   label : son nom dans la barre, ou null si on n'y arrive que par un lien ;
+//   parent : page à marquer dans la barre à sa place, quand elle n'y est pas ;
+//   keepsPlace : revenir où on en était dans la liste ;
 //   mount : appelé une fois, avec l'élément vide de la page ;
 //   show, hide : appelés à chaque arrivée et départ (facultatifs).
 
@@ -30,20 +32,22 @@ const target = () => {
 export function follow() {
   const [id, argument] = target();
   const next = pages.get(id);
+  const linkOf = ({ page, link }) => link ?? pages.get(page.parent)?.link;
   if (shown !== next) {
     if (shown) {
+      shown.scroll = shown.page.keepsPlace ? shown.root.scrollTop : 0;
       shown.root.hidden = true;
-      shown.link?.removeAttribute("aria-current");
+      linkOf(shown)?.removeAttribute("aria-current");
       shown.page.hide?.();
     }
     shown = next;
     next.root.hidden = false;
-    next.link?.setAttribute("aria-current", "page");
+    linkOf(next)?.setAttribute("aria-current", "page");
     if (!next.mounted) {
       next.mounted = true;
       next.page.mount?.(next.root);
     }
-    next.root.scrollTop = 0;
+    next.root.scrollTop = next.scroll ?? 0;
   }
   next.page.show?.(argument);
 }

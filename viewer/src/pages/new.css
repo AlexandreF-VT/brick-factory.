@@ -1,5 +1,5 @@
 .new {
-  grid-template-columns: minmax(0, 36rem) minmax(8rem, 16rem);
+  grid-template-columns: minmax(0, 610px) minmax(8rem, 377px);
   justify-content: space-between;
 }
 .new .scene {
@@ -7,20 +7,20 @@
 }
 .new form {
   display: grid;
-  gap: 1.4rem;
-  margin-top: 1rem;
+  gap: var(--f21);
+  margin-top: var(--f13);
 }
 .field {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--f5);
 }
 .field > span:first-child,
 legend {
   font-weight: 550;
 }
 .field input {
-  font-size: 1.05rem;
-  padding: 0.6rem 0.8rem;
+  font-size: var(--t16);
+  padding: var(--f8) var(--f13);
 }
 textarea {
   resize: vertical;
@@ -30,26 +30,34 @@ textarea {
   opacity: 0.8;
 }
 .drop {
+  position: relative;
   display: grid;
-  gap: 0.25rem;
-  padding: 1.1rem 1.2rem;
+  justify-items: start;
+  gap: var(--f3);
+  padding: var(--f13) var(--f21);
   background: var(--box);
   border: 2px dashed var(--edge);
-  border-radius: 8px;
+  border-radius: var(--f8);
   cursor: pointer;
 }
+.drop .button {
+  margin-top: var(--f8);
+}
 .drop:hover,
+.drop.over,
 .drop:focus-within {
   border-color: var(--action);
 }
-.drop input {
-  margin-top: 0.5rem;
-  font: inherit;
-  max-width: 100%;
+/* Le bouton du système serait en anglais : il reste là pour le clavier, sans se voir. */
+.drop .picker {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
 }
 .files {
   display: grid;
-  gap: 0.4rem;
+  gap: var(--f5);
 }
 .files:empty {
   display: none;
@@ -57,13 +65,13 @@ textarea {
 .files li {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: var(--f13);
 }
 .files img {
   width: 3.5rem;
   height: 3.5rem;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: var(--f5);
 }
 .files span {
   flex: 1;
@@ -75,30 +83,30 @@ textarea {
   border: 0;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 0.6rem;
+  gap: var(--f8);
 }
 .sizes legend {
-  padding: 0 0 0.35rem;
+  padding: 0 0 var(--f5);
 }
 .sizes label {
   display: flex;
-  gap: 0.6rem;
+  gap: var(--f8);
   align-items: baseline;
-  padding: 0.7rem 0.8rem;
+  padding: var(--f8) var(--f13);
   cursor: pointer;
 }
 .sizes span span {
   display: block;
-  font-size: 0.9rem;
+  font-size: var(--t13);
 }
 .consent {
   display: flex;
-  gap: 0.6rem;
+  gap: var(--f8);
   align-items: baseline;
 }
 .found {
   display: grid;
-  gap: 0.4rem;
+  gap: var(--f5);
 }
 .found:empty {
   display: none;
@@ -107,9 +115,9 @@ textarea {
   width: 100%;
   display: flex;
   justify-content: space-between;
-  gap: 1rem;
+  gap: var(--f13);
   text-align: left;
-  padding: 0.65rem 0.9rem;
+  padding: var(--f8) var(--f13);
 }
 .found strong {
   font-weight: 550;

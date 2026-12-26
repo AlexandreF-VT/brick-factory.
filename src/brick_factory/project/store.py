@@ -70,6 +70,11 @@ CREATE TABLE IF NOT EXISTS events (
     kind TEXT NOT NULL,
     detail TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS trash (
+    project_id TEXT PRIMARY KEY REFERENCES projects(id),
+    trashed_at TEXT NOT NULL,
+    erased_at TEXT
+);
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
@@ -81,6 +86,15 @@ class Project:
     created_at: str
     latest: int
     """Dernière version (0 : projet vide)."""
+
+
+@dataclass(frozen=True, slots=True)
+class Trashed:
+    """Projet dans la corbeille : invisible partout ailleurs, mais ses fichiers sont là."""
+
+    id: str
+    name: str
+    trashed_at: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,19 +175,30 @@ class Store:
             raise BrickFactoryError("donner un nom au projet (lettres ou chiffres)")
         if slug in _RESERVED:
             raise BrickFactoryError(f"nom réservé : {slug}")
-        try:
-            with self._db() as db:
-                db.execute("INSERT INTO projects VALUES (?, ?, ?)", (slug, name, _iso(_now())))
-                self._log(db, "project_created", project=slug)
-        except sqlite3.IntegrityError as error:
-            raise BrickFactoryError(f"le projet « {slug} » existe déjà") from error
-        return self.project(slug)
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT p.id, p.name, t.project_id IS NOT NULL AS trashed FROM projects p "
+                "LEFT JOIN trash t ON t.project_id = p.id"
+            ).fetchall()
+            if any(not r["trashed"] and slug in (r["id"], slugify(r["name"])) for r in rows):
+                raise BrickFactoryError(f"le projet « {slug} » existe déjà")
+            # L'identifiant d'un projet supprimé ne ressert jamais : ses validations et ses
+            # impressions passées ne doivent pas être prises pour celles du nouveau.
+            taken, found, rank = {r["id"] for r in rows}, slug, 1
+            while found in taken:
+                rank += 1
+                found = f"{slug[:55].rstrip('-')}-{rank}"
+            db.execute("INSERT INTO projects VALUES (?, ?, ?)", (found, name, _iso(_now())))
+            self._log(db, "project_created", project=found)
+        return self.project(found)
 
     def projects(self) -> list[Project]:
         with self._db() as db:
             rows = db.execute(
                 "SELECT p.*, COALESCE(MAX(v.number), 0) AS latest FROM projects p "
                 "LEFT JOIN versions v ON v.project_id = p.id "
+                "WHERE p.id NOT IN (SELECT project_id FROM trash) "
                 "GROUP BY p.id ORDER BY MAX(COALESCE(v.created_at, p.created_at)) DESC, p.id"
             ).fetchall()
         return [Project(**dict(row)) for row in rows]
@@ -185,8 +210,75 @@ class Store:
         for project in projects:
             if project.id == slug:
                 return project
+        for project in projects:  # refait après une suppression : « tour-2 », nommé « Tour »
+            if slug and slugify(project.name) == slug:
+                return project
         known = ", ".join(p.id for p in projects) or "aucun"
         raise NotFoundError(f"projet inconnu : {query} (projets : {known})")
+
+    # --- Corbeille ---------------------------------------------------------
+
+    def trash(self, project_id: str) -> None:
+        """Met un projet à la corbeille et retire ses validations. Ses fichiers restent."""
+        found, now = self.project(project_id), _iso(_now())
+        with self._db() as db:
+            db.execute("INSERT INTO trash VALUES (?, ?, NULL)", (found.id, now))
+            db.execute(
+                "UPDATE approvals SET revoked_at = ? WHERE project_id = ? AND revoked_at IS NULL",
+                (now, found.id),
+            )
+            self._log(db, "project_trashed", project=found.id)
+
+    def trashed(self) -> list[Trashed]:
+        """Corbeille, le dernier supprimé d'abord."""
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT p.id, p.name, t.trashed_at FROM trash t JOIN projects p "
+                "ON p.id = t.project_id WHERE t.erased_at IS NULL ORDER BY t.rowid DESC"
+            ).fetchall()
+        return [Trashed(**dict(row)) for row in rows]
+
+    def in_trash(self, project_id: str) -> Trashed:
+        for project in self.trashed():
+            if project.id == project_id:
+                return project
+        raise NotFoundError(f"ce projet n'est pas dans la corbeille : {project_id}")
+
+    def restore(self, project_id: str) -> Project:
+        found = self.in_trash(project_id)
+        wanted = slugify(found.name)
+        if any(wanted in (p.id, slugify(p.name)) for p in self.projects()):
+            raise BrickFactoryError(
+                f"un autre projet s'appelle « {found.name} » : le supprimer d'abord"
+            )
+        with self._db() as db:
+            db.execute("DELETE FROM trash WHERE project_id = ?", (found.id,))
+            self._log(db, "project_restored", project=found.id)
+        return self.project(found.id)
+
+    def erase(self, project_id: str) -> None:
+        """Efface les fichiers d'un projet de la corbeille, pour de bon.
+
+        Son nom reste dans la base : l'historique des impressions s'en sert encore.
+        """
+        found = self.in_trash(project_id)
+        folder = self.settings.projects_dir / found.id
+        try:
+            if folder.is_dir():
+                shutil.rmtree(folder)
+        except OSError as error:
+            raise BrickFactoryError(f"impossible d'effacer {folder} : {error}") from error
+        with self._db() as db:
+            db.execute(
+                "UPDATE trash SET erased_at = ? WHERE project_id = ?", (_iso(_now()), found.id)
+            )
+            db.execute("DELETE FROM versions WHERE project_id = ?", (found.id,))
+            self._log(db, "project_erased", project=found.id)
+
+    def names(self) -> dict[str, str]:
+        """Noms de tous les projets, même supprimés, pour l'historique."""
+        with self._db() as db:
+            return {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM projects")}
 
     # --- Versions ----------------------------------------------------------
 

@@ -4,20 +4,25 @@ import {
   approve,
   approvePlate,
   createCode,
+  createJourney,
   loadCheck,
   loadInstructions,
+  loadLibrary,
   loadModel,
   loadPlate,
   loadPlates,
   loadPrinter,
   loadShape,
+  loadView,
   revoke,
   revokePlate,
 } from "../api.js";
 import { date as format, duration, plural, sentence } from "../dom.js";
 import { bricksForm, printForm } from "../shape-form.js";
 import { shoppingList } from "../shopping.js";
+import { go, isShown } from "../router.js";
 import { Stage } from "../stage.js";
+import { GONE, trashButton } from "../trash.js";
 
 const $ = (id) => document.getElementById(id);
 const number = new Intl.NumberFormat("fr-FR");
@@ -106,6 +111,14 @@ function showPanel(model) {
   const isProject = model.project !== undefined;
   $("version-field").hidden = !isProject;
   $("approval").hidden = !isProject || Boolean(model.shape);
+  const home = model.shape ? "formes" : "projets";
+  $("back").href = `#${home}`;
+  $("back").textContent = model.shape ? "Formes 3D" : "Mes projets";
+  $("discard").replaceChildren(
+    ...(isProject
+      ? [trashButton({ id: model.project, name: model.title }, () => isShown("modele") && go(home))]
+      : []),
+  );
   if (isProject) {
     const options = [...model.versions].reverse().map((v) => new Option(v, v));
     $("version").replaceChildren(...options);
@@ -216,7 +229,7 @@ async function showPlates(model, wanted) {
   tray = { plates: [] };
   plate = null;
   clearInterval(watching);
-  $("plates").hidden = $("print-approval").hidden = $("shopping").hidden = true;
+  $("plates").hidden = $("print-approval").hidden = $("shopping").hidden = $("prepare").hidden = true;
   $("bom-title").textContent = "Liste de pièces";
   if (model.project === undefined) return;
   let found;
@@ -229,7 +242,15 @@ async function showPlates(model, wanted) {
     $("plates-summary").textContent = `Plateaux illisibles : ${error.message}`;
     return;
   }
-  if (model !== current || !found.plates.length) return;
+  if (model !== current) return;
+  // Des pièces de calibration se préparent sur leur page, et une ancienne version ne se prépare pas.
+  $("prepare").hidden =
+    Boolean(model.shape) ||
+    found.plates.length > 0 ||
+    model.project.startsWith("calibration-") ||
+    model.version !== Math.max(...model.versions);
+  $("prepare-error").hidden = true;
+  if (!found.plates.length) return;
   tray = found;
   $("plates").hidden = $("plates-open").hidden = false;
   const seconds = found.plates.reduce((sum, p) => sum + (p.seconds ?? 0), 0);
@@ -239,7 +260,6 @@ async function showPlates(model, wanted) {
     `${plural(found.plates.length, "plateau", "plateaux")}, ` +
     `${number.format(Math.round(grams))} g d'ABS` +
     (cut === found.plates.length ? `, ${duration(seconds)} d'impression.` : `, ${cut} découpés.`);
-  $("shopping").hidden = !found.shopping.lines.length;
   $("shopping-list").replaceChildren(...shoppingList(found.shopping));
   showNotes("plates-notes", [
     ...found.warnings,
@@ -283,11 +303,13 @@ function closePlate() {
 
 function showPlateMode() {
   const open = plate !== null;
+  $("plates-open").classList.toggle("primary", !open);
   $("plates-open").textContent = open ? "Revenir au modèle" : "Voir les plateaux";
   $("plate-field").hidden = $("plate-detail").hidden = !open;
   $("print-approval").hidden = !open;
   const shape = Boolean(current.shape);
   $("approval").hidden = open || shape || current.project === undefined;
+  $("shopping").hidden = open || !tray.shopping.lines.length;
   $("shape").hidden = open || !shape;
   $("booklet").hidden = open;
   $("selection").hidden = open || shape;
@@ -591,15 +613,32 @@ $("booklet-previous").addEventListener("click", () => turnTo(page - 1));
 $("booklet-next").addEventListener("click", () => turnTo(page + 1));
 $("booklet-range").addEventListener("input", ({ target }) => turnTo(Number(target.value)));
 document.addEventListener("keydown", (event) => {
-  if (page === null || event.target.closest("input, select")) return;
+  if (!isShown("modele") || (page === null && plate === null)) return;
+  if (event.target.closest("input, select, dialog")) return;
+  if (event.key === "Escape") return page === null ? closePlate() : closeBooklet();
   const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-  if (move) turnTo(page + move);
+  if (!move) return;
+  if (page === null) movePlate(move);
+  else turnTo(page + move);
 });
 $("plates-open").addEventListener("click", () => (plate === null ? openPlate(1) : closePlate()));
 const movePlate = (move) => openPlate(tray.plates[tray.plates.indexOf(plate) + move]?.number);
 $("plate-previous").addEventListener("click", () => movePlate(-1));
 $("plate-next").addEventListener("click", () => movePlate(1));
 $("plate").addEventListener("change", ({ target }) => openPlate(target.value));
+$("prepare-start").addEventListener("click", async ({ target }) => {
+  const { project } = current;
+  target.disabled = true;
+  try {
+    // Un parcours déjà ouvert pour ce projet se reprend, il ne se double pas.
+    const known = (await loadLibrary()).find((p) => p.id === project)?.journey;
+    go("parcours", known ?? (await createJourney({ source: "project", title: project })).id);
+  } catch (error) {
+    $("prepare-error").textContent = error.message;
+    $("prepare-error").hidden = false;
+  }
+  target.disabled = false;
+});
 $("print-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const [code, again] = [$("code").value, $("code-again").value];
@@ -619,6 +658,30 @@ $("show-all").addEventListener("click", () => focusPieces(null));
 $("recenter").addEventListener("click", () => stage.recenter());
 $("approve").addEventListener("click", () => change(approve));
 $("revoke").addEventListener("click", () => change(revoke));
+
+// Projet supprimé : ne plus le montrer, ni ici ni à la prochaine visite.
+window.addEventListener(GONE, ({ detail }) => {
+  if (pending?.project === detail) pending = null;
+  if (current?.project !== detail) return;
+  request++;
+  clearInterval(watching);
+  current = plate = page = null;
+  stage?.clear();
+  stage?.render();
+  $("panel").hidden = $("controls").hidden = $("sheet").hidden = true;
+});
+
+// Sans demande précise : la dernière vue de Claude, sinon le projet le plus récent.
+async function showLatest() {
+  const mine = request;
+  const [view, projects] = await Promise.all([loadView(), loadLibrary()]).catch(() => [null, []]);
+  if (mine !== request || current) return;
+  pending = null;
+  const last = projects.find((p) => p.version > 0 && !p.calibration);
+  if (view && view.kind !== "empty") display(view);
+  else if (last) display({ kind: "project", project: last.id, version: last.version, mode: "model" });
+  else $("message").innerHTML = 'Pas encore de modèle. <a href="#accueil">Commencer un projet</a>';
+}
 
 // Vue choisie par Claude : gardée jusqu'à ce que la page soit à l'écran.
 export function receive(view) {
@@ -641,6 +704,8 @@ export default {
     } else if (pending) {
       display(pending);
       pending = null;
+    } else if (!current) {
+      showLatest();
     }
   },
 };

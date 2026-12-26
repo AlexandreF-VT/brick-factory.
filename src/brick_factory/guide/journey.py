@@ -101,6 +101,11 @@ class Journey(BaseModel):
     steps: list[Step] = Field(default_factory=list)
 
     @property
+    def owner(self) -> str | None:
+        """Projet que ce parcours prépare : la forme, tant que les briques n'existent pas."""
+        return self.project or self.shape
+
+    @property
     def current(self) -> Step | None:
         """Première étape qui n'est pas passée."""
         return next((s for s in self.steps if s.state not in ("done", "skipped")), None)
@@ -254,7 +259,7 @@ def create(
         raise BrickFactoryError("décrire l'objet à construire, même en une phrase")
     if source == "idea" or (source == "file" and goal == "shape"):
         shape = shapes.project_id(title)
-    taken = {p.id for p in store.projects()}
+    taken = {name for p in store.projects() for name in (p.id, slugify(p.name))}
     if (source in ("photo", "file", "idea") and goal == "bricks" and slug in taken) or (
         source != "shape" and shape in taken
     ):

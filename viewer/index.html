@@ -8,9 +8,9 @@
   </head>
   <body>
     <header>
-      <a class="brand" href="#accueil">
+      <a class="brand" href="#accueil" aria-label="Brick Factory, accueil">
         <img src="/icon.svg" width="30" height="30" alt="" />
-        Brick Factory
+        <span>Brick Factory</span>
       </a>
       <nav id="nav" aria-label="Pages"></nav>
       <span id="status" role="alert" hidden></span>
@@ -58,6 +58,10 @@
 
       <aside id="panel" hidden>
         <section>
+          <div class="row title">
+            <a id="back" class="back" href="#projets">Mes projets</a>
+            <span id="discard"></span>
+          </div>
           <h2 id="title"></h2>
           <p id="summary"></p>
           <label id="version-field">
@@ -86,6 +90,13 @@
           </div>
         </section>
 
+        <section id="prepare" hidden>
+          <h3>Et ensuite ?</h3>
+          <p>L'app écrit la notice et range les pièces sur des plateaux, une couleur chacun.</p>
+          <button id="prepare-start" class="primary" type="button">Préparer la notice et les plateaux</button>
+          <p id="prepare-error" class="error" role="alert" hidden></p>
+        </section>
+
         <section id="plates" hidden>
           <h3>Plateaux d'impression</h3>
           <p id="plates-summary"></p>
@@ -105,11 +116,6 @@
             <summary></summary>
             <ul></ul>
           </details>
-        </section>
-
-        <section id="shopping" hidden>
-          <h3>Filament à prévoir</h3>
-          <div id="shopping-list"></div>
         </section>
 
         <section id="print-approval" hidden>
@@ -132,6 +138,13 @@
           <p id="print-error" role="alert" hidden></p>
           <button id="print-revoke" type="button">Retirer la validation</button>
           <p id="print-note" class="note"></p>
+        </section>
+
+        <section id="shopping" hidden>
+          <details>
+            <summary>Filament à prévoir</summary>
+            <div id="shopping-list"></div>
+          </details>
         </section>
 
         <section id="selection" aria-live="polite">

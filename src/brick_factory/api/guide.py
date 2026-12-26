@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from brick_factory.config import Settings
 from brick_factory.errors import NotFoundError
-from brick_factory.guide import catalog
+from brick_factory.guide import catalog, trash
 from brick_factory.guide import help as troubleshooting
 from brick_factory.guide import journey as journeys
 from brick_factory.guide import library as shelves
@@ -59,7 +59,8 @@ def guide_router(
 
     @router.get("/journeys")
     def all_journeys() -> list[dict[str, Any]]:
-        return [described(j) for j in journeys.listing(settings)]
+        gone = {p.id for p in store.trashed()}
+        return [described(j) for j in journeys.listing(settings) if j.owner not in gone]
 
     @router.post("/journeys", dependencies=ours)
     def create(
@@ -189,6 +190,29 @@ def guide_router(
     def built(project: str, body: Built) -> dict[str, bool]:
         shelves.set_built(store, project, body.built)
         return {"built": body.built}
+
+    @router.delete("/projects/{project}", dependencies=ours)
+    def discard(project: str) -> dict[str, str]:
+        """Met à la corbeille ; rien n'est effacé."""
+        found = trash.discard(store, project)
+        return {"id": found.id, "name": found.name}
+
+    @router.get("/trash")
+    def trashed() -> list[dict[str, Any]]:
+        return trash.listing(store)
+
+    @router.post("/trash/{project}/restore", dependencies=ours)
+    def restore(project: str) -> dict[str, str]:
+        return {"id": store.restore(project).id}
+
+    @router.delete("/trash/{project}", dependencies=ours)
+    def erase(project: str) -> dict[str, int]:
+        trash.erase(store, project)
+        return {"erased": 1}
+
+    @router.delete("/trash", dependencies=ours)
+    def empty_trash() -> dict[str, int]:
+        return {"erased": trash.empty(store)}
 
     @router.get("/projects/{project}/versions/{number}/picture.png")
     def thumbnail(project: str, number: int) -> FileResponse:
