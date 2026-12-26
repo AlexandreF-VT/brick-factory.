@@ -30,7 +30,7 @@ from brick_factory.fabrication.planning import (
     bill,
     make_plates,
 )
-from brick_factory.fabrication.profiles import load_filament, load_printer
+from brick_factory.fabrication.profiles import FINE_NOZZLE, NOZZLE, load_filament, load_printer
 from brick_factory.jobs import is_alive, places
 from brick_factory.project.hashing import file_sha256
 from brick_factory.project.store import Store, Version, slugify
@@ -43,6 +43,8 @@ PLAN_FILE = "plan.json"
 COUPONS_FILE = "calibration.json"
 """Présent dans la version d'une plaque de calibration."""
 NO_CALIBRATION = "aucun"
+FINE_LAYER_MM = 0.08
+"""Couche des minifigs, avec la buse fine."""
 PARTS_FILE = "liste-pieces.csv"
 PROGRESS_FILE = "progress.json"
 LOG_FILE = "fabrication.log"
@@ -101,16 +103,16 @@ def make(
 ) -> FabricationPlan:
     """Répartit les pièces sur les plateaux et écrit les 3MF. Rien n'est découpé."""
     from brick_factory import shapes
+    from brick_factory.engine.reuse import available
     from brick_factory.fabrication.meshes import PartMeshes
     from brick_factory.fabrication.plate_file import write_plate
     from brick_factory.geometry.fabrication import resolve
-    from brick_factory.project.prints import stock_of
     from brick_factory.sources.ldraw_geometry import OverlayLibrary
 
     check_ready(store, version)
     if shapes.is_shape(store, version):
         return shapes.make_plan(store, version, options, progress)
-    options = options or Options()
+    options = options or default_options(store, version)
     model = store.load_model(version)
     printer = load_printer(options.printer)
     if library is not None and model.embedded:
@@ -130,7 +132,7 @@ def make(
         options,
         (bed.x, bed.y, bed.z),
         steps=_notice_order(store, version, len(model.bricks)),
-        stock=stock_of(store) if options.use_stock else None,
+        stock=available(store, version) if options.use_stock else None,
         progress=(lambda done, total: progress("pièces", done, total)) if progress else None,
     )
     target = clean_folder(store, version)
@@ -147,7 +149,7 @@ def make(
         options=options,
         plates=plates,
         skipped=skipped,
-        warnings=_advice(plates, profile),
+        warnings=_advice(plates, profile, options.nozzle),
         from_stock=taken,
         fabrication=fab,
         app=__version__,
@@ -155,6 +157,17 @@ def make(
     _write_parts(plan, target / PARTS_FILE)
     save(store, version, plan)
     return plan
+
+
+def default_options(store: Store, version: Version) -> Options:
+    """Réglages habituels de cette version : le stock s'il a servi, la buse fine d'une minifig."""
+    from brick_factory.engine import minifig
+    from brick_factory.engine.reuse import from_stock
+
+    options = Options(use_stock=from_stock(store, version) is not None)
+    if minifig.load(store, version) is not None:
+        options.nozzle, options.layer_height = FINE_NOZZLE, FINE_LAYER_MM
+    return options
 
 
 def slice_all(
@@ -173,7 +186,7 @@ def slice_all(
     todo = [p for p in chosen if p.sliced is None or not Path(p.sliced.file).is_file()]
     if not todo:
         return plan
-    slicer = find_slicer(store.settings, printer.slicer.machine)
+    slicer = find_slicer(store.settings, printer.slicing(plan.options.nozzle).machine)
     for done, plate in enumerate(todo):
         if progress:
             progress("découpe", done, len(todo))
@@ -185,7 +198,7 @@ def slice_all(
             plate.sliced = slice_plate(
                 slicer, printer, filament, plate, plan.options.layer_height, source,
                 source.with_name(source.name.removesuffix(".3mf") + ".gcode.3mf"),
-                plan.options.infill,
+                plan.options.infill, plan.options.nozzle,
             )  # fmt: skip
         except BrickFactoryError as error:
             plate.error = str(error)  # les autres plateaux continuent
@@ -237,8 +250,17 @@ def calibration_for(store: Store, options: Options) -> CalibrationProfile | None
     return load_calibration(path)
 
 
-def _advice(plates: list[Plate], profile: CalibrationProfile | None) -> list[str]:
+def _advice(plates: list[Plate], profile: CalibrationProfile | None, nozzle: float) -> list[str]:
     found = []
+    if nozzle != NOZZLE:
+        found.append(
+            f"buse de {nozzle:g} mm à monter avant d'imprimer".replace(".", ",")
+            + " : ces plateaux sont découpés pour elle, pas pour la buse de 0,4 mm"
+        )
+        if profile is not None:
+            found.append(
+                "emboîtement calibré avec la buse de 0,4 mm : essayer une main et un bras d'abord"
+            )
     if profile is None:
         found.append("réglages d'emboîtement de départ, pas encore calibrés : imprimer d'abord M1")
     elif others := sorted({p.color_name for p in plates} - {profile.color}):
@@ -317,6 +339,7 @@ def summary(store: Store, version: Version, plan: FabricationPlan) -> dict[str, 
         "pieces": sum(len(p.items) for p in plan.plates),
         "spares": sum(i.spare for p in plan.plates for i in p.items),
         "layer_height_mm": plan.options.layer_height,
+        "nozzle_mm": plan.options.nozzle,
         "plates": [
             {
                 "plate": p.number,

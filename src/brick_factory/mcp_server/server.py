@@ -3,7 +3,8 @@
 Outils livrés : diagnostic, pièces, calibration, projets et versions, affichage
 dans la visionneuse, lecture des validations, import de sets existants, décomposition
 d'une forme en briques, forme lisse, photos → objet 3D, contrôle et
-modification d'un modèle, notice de montage, plateaux, découpe,
+modification d'un modèle, variantes, couleurs, modèle fait avec le stock, mécanismes,
+mosaïque, minifig, notice de montage, plateaux, découpe,
 impression d'un plateau validé, file, stock,
 calibration notée,
 sauvegarde.
@@ -28,6 +29,8 @@ from pydantic import BaseModel, Field
 from brick_factory import __version__, doctor
 from brick_factory.calibration.assist import Rating
 from brick_factory.config import REPO_ROOT, get_settings
+from brick_factory.engine.minifig import Minifig
+from brick_factory.engine.mosaic import Mosaic
 from brick_factory.engine.sketch import Volume
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication.profiles import list_profiles, load_filament, load_printer
@@ -94,6 +97,21 @@ Modifier : model_edit change, déplace, remplace, retire ou ajoute des pièces s
 toute la liste. Après chaque construction, lis « check » : une erreur (collision, pièce
 flottante, modèle qui se déboîte ou bascule) se corrige avant de montrer le résultat, ou
 se dit clairement à Alexandre. preview_open(mode="defects") montre les pièces en cause.
+
+Refaire un modèle autrement (chaque demande crée une version, l'ancienne reste) :
+- « propose-moi plusieurs versions » : model_variants donne une version compacte, une détaillée
+  et une économe en pièces, à comparer ;
+- « essaie d'autres couleurs » : model_recolor, avec une palette ou des couleurs précises ;
+- « avec les pièces que j'ai » : model_from_stock, sans rien imprimer de plus ;
+- « que ça bouge » : model_animate pose des roues, une tourelle, un couvercle ou une hélice.
+Les trois qui refont le modèle demandent une forme d'origine (model_generate), pas un set
+importé. Si status vaut « running », rappelle model_progress. L'app fait la même chose sur la
+page Modèle, avec un curseur pour voir bouger le mécanisme.
+
+Mosaïque d'une photo : mosaic_create(project="Portrait", photo="…/photo.jpg"). La photo reste
+sur le Mac, aucun service n'est appelé. Minifig à son goût : minifig_create ; elle s'imprime
+avec la buse de 0,2 mm, que fabrication_plan choisit d'office. Le relief du visage sort dans la
+couleur de la pièce : à peindre au feutre, dis-le.
 
 Set LEGO existant : set_search pour trouver son numéro, puis set_import, qui récupère le
 modèle LDraw, compare ses pièces à l'inventaire officiel et crée une version. Dis à
@@ -735,6 +753,182 @@ def model_edit(
 _NOTICE_WAIT_S = 40.0
 
 
+def _remade(store: Any, project: str, wait_s: float = _NOTICE_WAIT_S) -> dict[str, Any]:
+    """Résultat du calcul lancé pour ce projet, ou « running » s'il dure."""
+    import time
+
+    from brick_factory import remix
+    from brick_factory.engine import variants
+
+    end = time.monotonic() + wait_s
+    while (state := remix.state(store, project))["status"] == "running":
+        if time.monotonic() > end:
+            return {"project": project, **state, "next": "model_progress"}
+        time.sleep(0.3)
+    if state["status"] == "failed":
+        raise BrickFactoryError(state["error"])
+    if state["status"] == "idle":
+        return {"project": project, "status": "idle"}
+    version = store.version(project, state["version"])
+    result = {
+        "project": version.project_id,
+        "version": version.number,
+        "status": "done",
+        "bricks_count": version.bricks,
+        "notes": state["notes"],
+    }
+    if state["action"] == "variants":
+        result["variants"] = variants.listing(store, version.project_id)
+        return {**result, "next": "preview_open(project, version=…)"}
+    if state["action"] == "motion":
+        from brick_factory.engine import motion
+
+        if moving := motion.load(store, version):
+            result["joints"] = [{"name": j.name, "range_degrees": j.range} for j in moving.joints]
+            result["to_buy"] = moving.to_buy
+    return {**result, "check": _check_result(store, version, _library()), "next": "preview_open"}
+
+
+@tool
+def model_variants(project: str, version: int | None = None) -> dict[str, Any]:
+    """Propose trois versions d'un modèle : compacte, détaillée, économe en pièces.
+
+    Chacune est une nouvelle version ; ``variants`` les compare au modèle de départ (pièces,
+    grammes, taille, fidélité à la forme). Montre-les, puis laisse Alexandre choisir. N'imprime
+    rien.
+    """
+    from brick_factory import remix
+
+    store = _store()
+    start = store.version(project, version)
+    remix.start(store, start.project_id, remix.Wish(action="variants", version=start.number))
+    return _remade(store, start.project_id)
+
+
+@tool
+def model_from_stock(
+    project: str, version: int | None = None, size: int | None = None, take_apart: bool = False
+) -> dict[str, Any]:
+    """Refait un modèle avec les seules pièces déjà imprimées, sans rien imprimer.
+
+    Plus petit que demandé si le stock ne suffit pas, et dans les couleurs disponibles.
+    ``size`` : plus grand côté en tenons. ``take_apart`` : compter aussi les pièces des modèles
+    montés, à demander d'abord à Alexandre. Le stock se corrige avec inventory_update.
+    """
+    from brick_factory import remix
+
+    store = _store()
+    start = store.version(project, version)
+    wish = remix.Wish(action="stock", version=start.number, size=size, take_apart=take_apart)
+    remix.start(store, start.project_id, wish)
+    return _remade(store, start.project_id)
+
+
+@tool
+def model_animate(
+    project: str,
+    kind: Literal["roues", "tourelle", "couvercle", "hélice"],
+    version: int | None = None,
+    level: float | None = None,
+    motor: bool = False,
+    size: int | None = None,
+) -> dict[str, Any]:
+    """Refait un modèle avec un mécanisme : roues, tourelle, couvercle ou hélice.
+
+    ``level`` : hauteur de la coupure (tourelle, couvercle) ou de l'axe (hélice), de 0,05 à
+    0,95 ; vide : trouvée toute seule. ``motor`` (hélice) : garde la place d'un moteur du
+    commerce, cité dans ``to_buy``. ``size`` : plus grand côté en tenons. Le jeu des pièces
+    mobiles n'a jamais été essayé en vrai : dis-le avant une impression.
+    """
+    from brick_factory import remix
+    from brick_factory.engine.motion import Mechanism
+
+    store = _store()
+    start = store.version(project, version)
+    motion = Mechanism(kind=kind, level=level, motor=motor)
+    wish = remix.Wish(action="motion", version=start.number, size=size, motion=motion)
+    remix.start(store, start.project_id, wish)
+    return _remade(store, start.project_id)
+
+
+@tool
+def model_progress(project: str) -> dict[str, Any]:
+    """Suite de model_variants, model_from_stock ou model_animate quand ils durent."""
+    store = _store()
+    return _remade(store, store.project(project).id)
+
+
+@tool
+def model_recolor(
+    project: str,
+    palette: str | None = None,
+    changes: dict[str, str] | None = None,
+    version: int | None = None,
+) -> dict[str, Any]:
+    """Change les couleurs d'un modèle sans le recalculer, dans une nouvelle version.
+
+    ``palette`` : Océan, Forêt, Automne, Bonbon, Désert, Espace, Couleurs vives ou Noir et
+    blanc. Ou ``changes`` : {"rouge": "bleu foncé"}. Mêmes pièces, mêmes places. N'imprime rien.
+    """
+    from brick_factory.project import palettes
+
+    store = _store()
+    wanted: dict[int | str, int | str] = {o: n for o, n in (changes or {}).items()}
+    done, report = palettes.recolor_version(
+        store, store.version(project, version), _library(), palette=palette, changes=wanted
+    )
+    return {
+        "project": done.project_id,
+        "version": done.number,
+        "changes": report,
+        "next": "preview_open",
+    }
+
+
+@picture_tool
+def mosaic_create(project: str, photo: str, options: Mosaic | None = None) -> list[Any]:
+    """Transforme une photo du Mac en mosaïque de plots ronds sur une plaque.
+
+    Tout se passe sur le Mac : la photo n'est envoyée nulle part ni gardée. ``options`` :
+    width et height (16, 32, 48 ou 64 tenons ; 32 = 26 cm), tones (gris, couleurs, sépia),
+    max_colors (une bobine chacune), dither, contrast, brightness, zoom, et x, y pour cadrer
+    (0 à 1). Un visage de près, bien éclairé, sur fond simple. Regarde l'aperçu avant de le
+    montrer, et refais-la au besoin : chaque appel crée une version.
+    """
+    from brick_factory.engine import mosaic
+
+    made, grid = mosaic.create(_store(), project, Path(photo), options or Mosaic(), _library())
+    facts = {
+        "project": made.project_id,
+        "version": made.number,
+        **mosaic.facts(grid),
+        "next": "preview_open",
+    }
+    return [facts, Image(data=mosaic.picture(grid), format="png")]
+
+
+@tool
+def minifig_create(project: str, minifig: Minifig) -> dict[str, Any]:
+    """Crée une minifig à son goût : visage, coiffure, couleurs, motif, accessoire.
+
+    Champs : skin, hair, hair_color, face, extra, torso_color, arms_color, motif, text (3
+    lettres au plus sur le torse), hips_color, legs_color, tool, tool_color. Un choix inconnu
+    est refusé avec la liste des choix possibles. Buse de 0,2 mm conseillée : fabrication_plan
+    la choisit d'office. Le relief s'imprime dans la couleur de la pièce, à peindre ensuite.
+    """
+    from brick_factory.engine import minifig as figures
+
+    store, library = _store(), _library()
+    made = figures.create(store, project, minifig, library)
+    return {
+        "project": made.project_id,
+        "version": made.number,
+        "bricks_count": made.bricks,
+        "check": _check_result(store, made, library),
+        "next": "preview_open",
+    }
+
+
 @tool
 def instructions_build(
     project: str,
@@ -1215,23 +1409,26 @@ def fabrication_plan(
     version: int | None = None,
     layer_height: float | None = None,
     spares: bool = True,
-    use_stock: bool = False,
+    use_stock: bool | None = None,
     max_pieces: int | None = None,
     calibration: str | None = None,
     size_mm: float | None = None,
     color: str | None = None,
     infill: int | None = None,
+    nozzle: float | None = None,
 ) -> dict[str, Any]:
     """Range les pièces d'un projet sur des plateaux : une couleur par plateau. N'imprime rien.
 
     Les plateaux suivent l'ordre de la notice : le premier sert aux premières étapes.
-    ``spares`` : 5 % de petites pièces en plus. ``use_stock`` : ne pas réimprimer ce que
-    inventory_update a compté. ``max_pieces`` : pièces par plateau, au plus (utile pour un
-    premier essai). ``layer_height`` : 0.08, 0.12 (briques), 0.16 ou 0.20 mm (formes).
-    ``infill`` : remplissage en %, 40 pour des briques, 15 pour une forme. ``calibration`` :
-    profil calibré. Forme 3D (forme-…) : imprimée d'un bloc ; ``size_mm``, plus grand côté, et
-    ``color``, son filament ; donner à Alexandre les ``warnings``. Refaire un plan efface la
-    découpe et les validations. ``not_printable`` : pièces écartées, à dire à Alexandre.
+    ``spares`` : 5 % de petites pièces en plus. ``use_stock`` : ne pas réimprimer ce qui est
+    en stock (d'office pour un modèle fait par model_from_stock). ``max_pieces`` : pièces par
+    plateau, au plus (utile pour un premier essai). ``layer_height`` : 0.08, 0.12 (briques),
+    0.16 ou 0.20 mm (formes). ``infill`` : remplissage en %, 40 pour des briques, 15 pour une
+    forme. ``nozzle`` : 0.4 ou 0.2 mm (d'office 0.2, couche 0.08, pour une minifig).
+    ``calibration`` : profil calibré. Forme 3D (forme-…) : imprimée d'un bloc ;
+    ``size_mm``, plus grand côté, et ``color``, son filament ; donner à Alexandre les
+    ``warnings``. Refaire un plan efface la découpe et les validations. ``not_printable`` :
+    pièces écartées, à dire à Alexandre.
     Poids estimés tant que slice_plates n'est pas passé.
     """
     from brick_factory import shapes
@@ -1248,15 +1445,23 @@ def fabrication_plan(
     elif size_mm is not None or color is not None:
         raise BrickFactoryError("size_mm et color ne servent qu'à une forme 3D, sans briques")
     else:
-        options = Options(
-            layer_height=layer_height or 0.12,
-            spares=spares,
-            use_stock=use_stock,
-            max_pieces=max_pieces,
-            calibration=calibration,
-            infill=infill,
+        usual = fabrication.default_options(store, target)
+        options = usual.model_copy(
+            update={
+                "nozzle": nozzle or usual.nozzle,
+                "spares": spares,
+                "use_stock": usual.use_stock if use_stock is None else use_stock,
+                "max_pieces": max_pieces,
+                "calibration": calibration,
+                "infill": infill,
+            }
         )
-    process_name(load_printer("bambu_x2d"), options.layer_height)  # refus si non prévue
+        fine = options.nozzle < 0.4
+        options.layer_height = layer_height or (fabrication.FINE_LAYER_MM if fine else 0.12)
+        options = Options.model_validate(options.model_dump())
+    process_name(
+        load_printer("bambu_x2d"), options.layer_height, options.nozzle
+    )  # refus si non prévue
     fabrication.start(store, target, options=options)
     return _fabrication_status(store, target)
 

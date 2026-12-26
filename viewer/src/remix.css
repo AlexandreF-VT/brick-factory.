@@ -1,0 +1,106 @@
+.remix-part summary {
+  cursor: pointer;
+  padding: var(--f3) 0;
+  font-weight: 550;
+}
+.remix-body {
+  display: grid;
+  gap: var(--f13);
+  justify-items: start;
+  padding: var(--f8) 0 var(--f13);
+}
+.remix-status {
+  display: grid;
+  gap: var(--f5);
+  justify-items: start;
+  padding: var(--f8) var(--f13);
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--f8);
+}
+/* Un seul calcul à la fois par projet. */
+#remix.working .remix-body button {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.palettes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--f8);
+  width: 100%;
+}
+.palettes button {
+  display: grid;
+  gap: var(--f5);
+  padding: var(--f8);
+  text-align: left;
+}
+.palettes button[aria-pressed="true"] {
+  border-color: var(--action);
+  box-shadow: inset 0 0 0 1px var(--action);
+}
+.tones {
+  display: flex;
+  gap: var(--f3);
+}
+.swaps {
+  display: grid;
+  gap: var(--f5);
+  width: 100%;
+}
+.swaps li {
+  display: grid;
+  grid-template-columns: var(--f21) minmax(0, 1fr) auto;
+  gap: var(--f8);
+  align-items: center;
+}
+.swaps .swatch {
+  width: var(--f21);
+  height: var(--f21);
+}
+.variants {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--f8);
+  width: 100%;
+}
+.variants:empty {
+  display: none;
+}
+.variant {
+  display: grid;
+  gap: var(--f3);
+  align-content: start;
+  padding: var(--f8);
+  background: var(--box);
+  border: 1px solid var(--edge);
+  border-radius: var(--f8);
+}
+.variant[data-here] {
+  border-color: var(--new);
+}
+.variant .row {
+  margin-top: var(--f5);
+}
+.mechanisms {
+  display: grid;
+  gap: var(--f8);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.mechanisms legend {
+  padding: 0 0 var(--f5);
+}
+.mechanisms label {
+  display: flex;
+  gap: var(--f8);
+  align-items: baseline;
+  cursor: pointer;
+}
+.mechanisms strong {
+  font-weight: 550;
+}
+.mechanisms .note {
+  display: block;
+}

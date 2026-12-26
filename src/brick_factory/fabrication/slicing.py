@@ -18,7 +18,7 @@ from brick_factory.config import Settings, find_tool
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication.planning import Plate, Sliced
 from brick_factory.fabrication.presets import PresetLibrary, find_library, write_presets
-from brick_factory.fabrication.profiles import FilamentProfile, PrinterProfile
+from brick_factory.fabrication.profiles import NOZZLE, FilamentProfile, PrinterProfile
 from brick_factory.project.hashing import file_sha256
 
 TIMEOUT_S = 3600.0
@@ -66,18 +66,19 @@ def slice_plate(
     source: Path,
     target: Path,
     infill: int | None = None,
+    nozzle: float = NOZZLE,
 ) -> Sliced:
     """Découpe ``source`` et écrit ``target`` (``.gcode.3mf``)."""
     with tempfile.TemporaryDirectory(prefix="brick-factory-") as temporary:
         work = Path(temporary)
         machine, process, material = write_presets(
-            slicer.presets, printer, filament, layer_height, plate.supports, work, infill
+            slicer.presets, printer, filament, layer_height, plate.supports, work, infill, nozzle
         )
         command = [
             str(slicer.program),
             "--load-settings", f"{machine};{process}",
             "--load-filaments", str(material),
-            "--curr-bed-type", printer.slicer.bed_type,
+            "--curr-bed-type", printer.slicing(nozzle).bed_type,
             "--filament-colour", plate.color_value,
             # Nos positions et nos orientations sont déjà les bonnes.
             "--arrange", "0",

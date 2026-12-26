@@ -67,6 +67,27 @@ const SCENES = {
     [0.75, 0.75, 2, 3.5, 3.5, 2, BLUE, false],
     [1.5, 1.5, 4, 2, 2, 3, "#5a93db"],
   ],
+  // Une plaque et un cœur en plots.
+  mosaic: [
+    [0, 0, 0, 5, 5, 1, DARK, false],
+    ...[0, 1, 2, 3, 4].flatMap((x) =>
+      [0, 1, 2, 3, 4].map((y) => {
+        const heart = [".X.X.", "XXXXX", "XXXXX", ".XXX.", "..X.."][y][x] === "X";
+        return [x, y, 1, 1, 1, 0.6, heart ? RED : WHITE];
+      }),
+    ),
+  ],
+  minifig: [
+    [0, 0, 0, 4, 3, 1, GREEN],
+    [1, 1, 1, 0.95, 1, 3.6, BLUE, false],
+    [2.05, 1, 1, 0.95, 1, 3.6, BLUE, false],
+    [1, 1, 4.6, 2, 1, 0.8, DARK, false],
+    [0.55, 1, 6.2, 0.45, 1, 3.2, RED, false],
+    [1, 1, 5.4, 2, 1, 4.4, RED, false],
+    [3, 1, 6.2, 0.45, 1, 3.2, RED, false],
+    [1.4, 1, 9.8, 1.2, 1, 2.8, YELLOW, false],
+    [1.3, 0.9, 12.6, 1.4, 1.2, 1.2, BROWN, false],
+  ],
 };
 
 export function scene(name) {

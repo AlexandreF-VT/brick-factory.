@@ -577,11 +577,10 @@ class _Work:
 
     def plates(self, tell: Tell) -> Outcome:
         from brick_factory.fabrication import build as fabrication
-        from brick_factory.fabrication.planning import Options
 
         version = self._version()
         running = fabrication.status(self.store, version)["status"] == "running"
-        journey, options = self.journey, Options()
+        journey, options = self.journey, fabrication.default_options(self.store, version)
         chosen = False
         if journey.goal == "shape":
             options = shapes.print_options(journey.size_mm, journey.color, journey.layer_height)
@@ -591,8 +590,12 @@ class _Work:
                 fabrication.start(self.store, version, options=options)
             self._follow("rangement des pièces", tell)
         plan = fabrication.require(self.store, version)
+        if not plan.plates and plan.from_stock:
+            return "done", f"rien à imprimer : les {plan.from_stock} pièces sont dans ton stock"
         colors = len({p.color_code for p in plan.plates})
         detail = f"{_many(len(plan.plates), 'plateau', 'plateaux')}, {_many(colors, 'couleur')}"
+        if plan.from_stock:
+            detail += f", {_many(plan.from_stock, 'pièce')} de ton stock"
         if lost := sum(s.count for s in plan.skipped):
             detail += f", {_many(lost, 'pièce')} à acheter ou à faire autrement"
         return "done", detail
@@ -600,6 +603,9 @@ class _Work:
     def slice(self, tell: Tell) -> Outcome:
         from brick_factory.fabrication import build as fabrication
 
+        plan = fabrication.load(self.store, self._version())
+        if plan is not None and not plan.plates:
+            return "done", "rien à découper"
         if find_tool("bambu_studio", self.settings) is None and (
             find_tool("orcaslicer", self.settings) is None
         ):

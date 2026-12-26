@@ -36,7 +36,8 @@ def set_built(store: Store, project: str, built: bool) -> None:
         store._log(db, "built" if built else "not_built", project=found.id)
 
 
-def _built(store: Store) -> dict[str, str]:
+def built_projects(store: Store) -> dict[str, str]:
+    """Projets montés, et depuis quand."""
     with store._db() as db:
         db.executescript(_SCHEMA)
         return {r["project_id"]: r["built_at"] for r in db.execute("SELECT * FROM project_marks")}
@@ -44,7 +45,7 @@ def _built(store: Store) -> dict[str, str]:
 
 def shelf(store: Store) -> list[dict[str, Any]]:
     """Tous les projets, le plus récemment modifié d'abord."""
-    built, desk = _built(store), PrintDesk(store)
+    built, desk = built_projects(store), PrintDesk(store)
     open_journeys = {j.owner: j for j in listing(store.settings) if j.owner and j.current}
     rows = []
     for project in store.projects():

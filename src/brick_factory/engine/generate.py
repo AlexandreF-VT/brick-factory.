@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -30,12 +30,14 @@ from brick_factory.parts.spec import Family
 from brick_factory.project.model import MAX_BRICKS, Brick, place
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     import numpy as np
     import trimesh
 
+    from brick_factory.engine.layout import Placed
     from brick_factory.engine.sketch import Volume
+    from brick_factory.engine.stock import Stock
     from brick_factory.project.store import Store, Version
     from brick_factory.sources.ldraw_geometry import LDrawLibrary
 
@@ -72,6 +74,8 @@ class Options(BaseModel):
     colors: list[str] | None = None
     """Teintes autorisées ; sinon ``ABS_COLORS``."""
     max_colors: int = Field(6, ge=1, le=15)
+    recolor: dict[int, int] = Field(default_factory=dict)
+    """Couleurs changées depuis (code vers code) : le modèle refait les garde."""
     slopes: bool = True
     finish: Literal["studs", "smooth"] = "studs"
     """``studs`` : tenons apparents ; ``smooth`` : dessus couvert de tuiles."""
@@ -86,6 +90,8 @@ class Options(BaseModel):
     seal: bool = False
     """Forme reconstruite : retirer la poussière et remplir les coquilles."""
     tries: int = Field(4, ge=1, le=20)
+    saving: bool = False
+    """Le moins de pièces possible, quitte à suivre la forme de moins près."""
 
 
 @dataclass
@@ -105,6 +111,29 @@ def generate_file(path: Path, options: Options) -> Generated:
 
 def generate(meshes: list[trimesh.Trimesh], options: Options) -> Generated:
     """Décompose une forme (Z vers le haut) en briques."""
+    form = draw(meshes, options)
+    solid = form.full.copy()
+    if options.hollow:
+        form.full = hollowed(form.full)
+    _, layout, notes = solve(form, solid, options)
+    return generated(form, solid, layout, notes)
+
+
+def generated(form: Form, solid: np.ndarray, layout: Layout, notes: list[str]) -> Generated:
+    """Bilan d'une disposition."""
+    bricks = bricks_of(layout, form.colors)
+    used = {b.color for b in bricks}
+    return Generated(
+        bricks=bricks,
+        size_mm=size_mm(form),
+        fidelity=round(_fidelity(layout, form, solid), 3),
+        colors=[c.name for c in form.colors if c.code in used or layout.stock is None],
+        warnings=form.warnings + notes,
+    )
+
+
+def draw(meshes: list[trimesh.Trimesh], options: Options) -> Form:
+    """Forme posée sur la grille des tenons, en un seul morceau, avec ses couleurs."""
     allowed = [resolve_color(c) for c in options.colors or ABS_COLORS]
     single = resolve_color(options.color) if options.color else None
     notes: list[str] = []
@@ -117,18 +146,79 @@ def generate(meshes: list[trimesh.Trimesh], options: Options) -> Generated:
         notes.append(f"forme tournée de {angle:g}° pour suivre la grille")
     form = build_form(meshes, options.size, allowed, options.max_colors, single, options.seal)
     form.warnings[:0] = notes
-    kept, dropped = _connected(form.full)
+    if options.recolor:
+        _repaint(form, options.recolor)
+    if options.saving:
+        _whole_bricks(form)
+    kept, dropped = connected(form.full)
     if dropped:
         form.full, form.tint = kept, _where(kept, form.tint)
         form.warnings.append(
             f"{dropped} cellules détachées du reste de la forme ne sont pas construites"
         )
-    solid = form.full.copy()
-    if options.hollow:
-        form.full = _hollow(form.full)
+    return form
 
-    attempts = [_attempt(form, solid, n, options) for n in range(options.tries)]
-    attempts.sort(key=lambda layout: _rank(layout, form, solid))
+
+def _repaint(form: Form, changes: dict[int, int]) -> None:
+    """Change les couleurs ; deux teintes devenues la même n'en font plus qu'une."""
+    import numpy as np
+
+    wanted = [resolve_color(changes[c.code]) if c.code in changes else c for c in form.colors]
+    colors = list(dict.fromkeys(wanted))
+    ranks = np.array([colors.index(c) for c in wanted], dtype=form.tint.dtype)
+    painted = form.tint != ANY
+    form.tint[painted] = ranks[form.tint[painted]]
+    form.colors = colors
+
+
+def _whole_bricks(form: Form) -> None:
+    """Arrondit les hauteurs à la brique : une brique remplace trois plaques."""
+    import numpy as np
+
+    x, y, height = form.full.shape
+    levels = max(1, round(height / BAND))
+    extra = levels * BAND - height
+    if extra > 0:
+        form.full = np.pad(form.full, ((0, 0), (0, 0), (0, extra)))
+        form.tint = np.pad(form.tint, ((0, 0), (0, 0), (0, extra)), constant_values=ANY)
+        form.fine = np.pad(form.fine, ((0, 0), (0, 0), (0, extra * FINE[2])))
+    height = levels * BAND
+    full = form.full[:, :, :height].reshape(x, y, levels, BAND)
+    tint = form.tint[:, :, :height].reshape(x, y, levels, BAND)
+    kept = full.sum(axis=3) * 2 >= BAND
+    votes = np.stack([(tint == n).sum(axis=3) for n in range(len(form.colors))])
+    shade = np.where(votes.sum(axis=0) > 0, votes.argmax(axis=0), ANY)
+    form.full = np.repeat(kept, BAND, axis=2)
+    form.tint = np.repeat(np.where(kept, shade, ANY), BAND, axis=2).astype(form.tint.dtype)
+    form.fine = form.fine[:, :, : height * FINE[2]]
+
+
+def size_mm(form: Form) -> tuple[float, float, float]:
+    x, y, z = (float(n * c) for n, c in zip(form.full.shape, CELL_MM, strict=True))
+    return round(x, 1), round(y, 1), round(z, 1)
+
+
+def solve(
+    form: Form,
+    solid: np.ndarray,
+    options: Options,
+    *,
+    stock: Stock | None = None,
+    fixed: Sequence[Placed] = (),
+) -> tuple[float, Layout, list[str]]:
+    """Meilleure disposition : effort du tenon le plus chargé, pièces posées, remarques.
+
+    ``form.full`` : cellules à remplir, creux compris ; ``solid`` : la même forme pleine.
+    ``stock`` : pièces permises. ``fixed`` : pièces d'un mécanisme, déjà placées.
+    """
+
+    def attempt(seed: int) -> Layout:
+        # Hauteurs en briques entières : seul le découpage qui part du bas donne des briques.
+        step = BAND if options.saving else 1
+        return _attempt(form, solid, seed * step, options, stock, fixed)
+
+    attempts = [attempt(n) for n in range(options.tries)]
+    attempts.sort(key=lambda layout: _rank(layout, form, solid, options.saving))
     best: tuple[float, Layout, list[str]] | None = None
     for layout in attempts[:_CHECKED]:
         found = _finish(layout, form)
@@ -139,20 +229,12 @@ def generate(meshes: list[trimesh.Trimesh], options: Options) -> Generated:
     assert best is not None
     if best[0] > _SAFE_LOAD and options.hollow:
         form.full = solid.copy()
-        load, layout, notes = _finish(_attempt(form, solid, attempts[0].seed, options), form)
+        again = _attempt(form, solid, attempts[0].seed, options, stock, fixed)
+        load, layout, notes = _finish(again, form)
         if load < best[0]:
             notes.append("intérieur plein : creux, le modèle aurait été trop fragile")
             best = load, layout, notes
-    _, layout, notes = best
-    warnings = form.warnings + notes
-    x, y, z = (float(n * c) for n, c in zip(form.full.shape, CELL_MM, strict=True))
-    return Generated(
-        bricks=_bricks(layout, form.colors),
-        size_mm=(round(x, 1), round(y, 1), round(z, 1)),
-        fidelity=round(_fidelity(layout, form, solid), 3),
-        colors=[c.name for c in form.colors],
-        warnings=warnings,
-    )
+    return best
 
 
 def _finish(layout: Layout, form: Form) -> tuple[float, Layout, list[str]]:
@@ -165,6 +247,10 @@ def _finish(layout: Layout, form: Form) -> tuple[float, Layout, list[str]]:
     lost = layout.floating()
     if lost:
         count = sum(len(group) for group in lost)
+        if any(group & layout.fixed for group in lost):
+            raise BrickFactoryError(
+                "le mécanisme ne tient pas au reste du modèle : agrandir le modèle ou le remplir"
+            )
         for group in lost:
             for number in group:
                 layout.remove(number)
@@ -173,7 +259,7 @@ def _finish(layout: Layout, form: Form) -> tuple[float, Layout, list[str]]:
         raise BrickFactoryError(
             f"{len(layout.pieces)} pièces (maximum {MAX_BRICKS}) : réduire la taille"
         )
-    found = stability(assemble(place("essai", _bricks(layout, form.colors))))
+    found = stability(assemble(place("essai", bricks_of(layout, form.colors))))
     load = _UNKNOWN_LOAD if found.status == "unknown" else found.load
     return load, layout, warnings
 
@@ -195,11 +281,8 @@ def generate_version(
     ``project`` est créé au besoin. ``label`` : origine du fichier, à noter dans la version.
     """
     import hashlib
-    import json
 
     from brick_factory import shapes
-    from brick_factory.engine.samples import sample
-    from brick_factory.engine.sketch import build
 
     if sum(x is not None for x in (file, example, volumes, shape)) != 1:
         raise BrickFactoryError(
@@ -211,47 +294,110 @@ def generate_version(
         found = None
     if found is not None and found.latest:
         shapes.require_bricks(store, store.version(found.id))
-    source: dict[str, object]
+    source: dict[str, Any]
     if file is not None:
-        result = generate_file(file, options)
-        source = {"file": file.name, "sha256": hashlib.sha256(_read(file)).hexdigest()}
+        digest = hashlib.sha256(_read(file)).hexdigest()
+        path = str(file.expanduser().resolve())
+        source = {"file": file.name, "sha256": digest, "path": path}
         origin = label or f"fichier {file.name}"
     elif volumes is not None:
-        result = generate(build(volumes), options)
         source = {"volumes": [v.model_dump(mode="json") for v in volumes]}
         origin = f"description, {len(volumes)} volumes"
     elif shape is not None:
-        about = shapes.recipe(store, shape)
-        result = generate(
-            shapes.meshes(store, shape), options.model_copy(update={"seal": about.scan})
-        )
         source = {"shape": shape.project_id, "version": shape.number}
         origin = f"{shape.project_id}, version {shape.number}"
     else:
-        assert example is not None
-        result = generate(sample(example), options)
         source, origin = {"example": example}, f"exemple « {example} »"
+    meshes, options = source_meshes(store, source, options)
+    result = generate(meshes, options)
     if found is None:
         found = store.create_project(project)
-    model = place(found.name, result.bricks, library, library.root if library else None)
+    note = f"Forme en briques ({origin}, {options.size} tenons)"
+    return save(store, found.id, result, options, source, note, library), result
+
+
+def source_meshes(
+    store: Store, source: Mapping[str, Any], options: Options
+) -> tuple[list[trimesh.Trimesh], Options]:
+    """Forme d'où vient un modèle, telle que notée dans ``generation.json``."""
+    from brick_factory import shapes
+    from brick_factory.engine.samples import sample
+    from brick_factory.engine.sketch import Volume, build
+
+    if "file" in source:
+        import hashlib
+
+        path = Path(str(source.get("path", "")))
+        if not path.is_file():
+            raise NotFoundError(
+                f"le fichier 3D d'origine ({source['file']}) n'est plus à sa place : refaire le "
+                "modèle depuis ce fichier"
+            )
+        if hashlib.sha256(_read(path)).hexdigest() != source["sha256"]:
+            raise BrickFactoryError(
+                f"le fichier 3D d'origine ({source['file']}) a changé : refaire le modèle"
+            )
+        return load_mesh(path, options.up), options
+    if "volumes" in source:
+        return build([Volume.model_validate(v) for v in source["volumes"]]), options
+    if "shape" in source:
+        drawn = store.version(str(source["shape"]), int(source["version"]))
+        about = shapes.recipe(store, drawn)
+        return shapes.meshes(store, drawn), options.model_copy(update={"seal": about.scan})
+    return sample(str(source["example"])), options
+
+
+def save(
+    store: Store,
+    project: str,
+    result: Generated,
+    options: Options,
+    source: Mapping[str, Any],
+    note: str,
+    library: LDrawLibrary | None = None,
+    *,
+    more: Mapping[str, Any] | None = None,
+    files: Mapping[str, str | bytes] | None = None,
+) -> Version:
+    """Enregistre une nouvelle version, avec de quoi la refaire autrement.
+
+    ``more`` : précisions à garder dans ``generation.json``.
+    """
+    import json
+
+    title = store.project(project).name
+    model = place(title, result.bricks, library, library.root if library else None)
     details = {
-        "source": source,
+        "source": dict(source),
         "options": options.model_dump(mode="json"),
         "fidelity": result.fidelity,
         "warnings": result.warnings,
+        **(more or {}),
     }
-    note = f"Forme en briques ({origin}, {options.size} tenons)"
-    files = {GENERATION_FILE: json.dumps(details, ensure_ascii=False, indent=1)}
-    version = store.add_version(found.id, model, model.to_ldraw(library), note, files)
-    return version, result
+    joined = {GENERATION_FILE: json.dumps(details, ensure_ascii=False, indent=1), **(files or {})}
+    return store.add_version(project, model, model.to_ldraw(library), note, joined)
 
 
 def _read(file: Path) -> bytes:
     return file.expanduser().read_bytes()
 
 
-def _attempt(form: Form, solid: np.ndarray, attempt: int, options: Options) -> Layout:
-    layout = Layout(form, attempt % BAND, attempt, tiles=options.finish == "smooth")
+def _attempt(
+    form: Form,
+    solid: np.ndarray,
+    attempt: int,
+    options: Options,
+    stock: Stock | None = None,
+    fixed: Sequence[Placed] = (),
+) -> Layout:
+    layout = Layout(
+        form,
+        attempt % BAND,
+        attempt,
+        tiles=options.finish == "smooth",
+        stock=stock.copy() if stock is not None else None,
+        fixed=fixed,
+    )
     if options.slopes:
         layout.add_slopes(form, solid)
     layout.fill()
@@ -259,16 +405,19 @@ def _attempt(form: Form, solid: np.ndarray, attempt: int, options: Options) -> L
     return layout
 
 
-def _rank(layout: Layout, form: Form, solid: np.ndarray) -> tuple[float, ...]:
+def _rank(layout: Layout, form: Form, solid: np.ndarray, saving: bool = False) -> tuple[float, ...]:
     """Plus petit = mieux : rien qui flotte, puis fidélité, solidité et économie."""
     floating = sum(len(g) for g in layout.floating())
     loss = 1 - _fidelity(layout, form, solid)
     pieces = len(layout.pieces)
+    empty = 0.0 if layout.stock is None else float(layout.gaps().sum() / max(1, form.full.sum()))
     # 1 % de fidélité vaut 3 % de pièces en plus.
-    return floating, 3 * loss + pieces / max(1, form.full.sum()) + len(layout.loose()) / pieces
+    weight = 0.5 if saving else 3
+    cost = weight * loss + pieces / max(1, form.full.sum()) + len(layout.loose()) / pieces
+    return floating, cost + 3 * empty
 
 
-def _connected(full: np.ndarray) -> tuple[np.ndarray, int]:
+def connected(full: np.ndarray) -> tuple[np.ndarray, int]:
     """Garde le plus grand morceau et ceux qui comptent ; renvoie les cellules écartées.
 
     Des cellules qui ne se touchent que par une arête ne tiennent pas ensemble.
@@ -292,24 +441,32 @@ def _where(kept: np.ndarray, tint: np.ndarray) -> np.ndarray:
     return result
 
 
-def _hollow(full: np.ndarray) -> np.ndarray:
+def hollowed(full: np.ndarray, pillars: bool = True) -> np.ndarray:
     """Vide l'intérieur : parois de 2 tenons, planchers d'une brique, piliers de 2 × 2."""
     import numpy as np
     from scipy.ndimage import binary_erosion
 
     core = binary_erosion(full, structure=np.ones((5, 5, 2 * BAND + 1), dtype=bool))
-    pillars = np.zeros(full.shape, dtype=bool)
-    for i, j in ((0, 0), (0, 1), (1, 0), (1, 1)):
-        pillars[i::8, j::8] = True
-    result: np.ndarray = full & (~core | pillars)
+    posts = np.zeros(full.shape, dtype=bool)
+    if pillars:
+        for i, j in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            posts[i::8, j::8] = True
+    result: np.ndarray = full & (~core | posts)
     return result
 
 
 def _fidelity(layout: Layout, form: Form, solid: np.ndarray) -> float:
     """Volume commun / volume total, intérieur compris."""
+    common, union = shared_volume(layout, form, solid)
+    return common / union if union else 0.0
+
+
+def shared_volume(layout: Layout, form: Form, solid: np.ndarray) -> tuple[float, float]:
+    """Volume commun à la forme et aux briques, et volume de leur réunion."""
     import numpy as np
 
-    built = np.repeat(solid | (layout.owner >= 0), FINE[0], axis=0)
+    placed = layout.owner >= 0
+    built = np.repeat((solid & ~layout.gaps()) | placed, FINE[0], axis=0)
     built = np.repeat(np.repeat(built, FINE[1], axis=1), FINE[2], axis=2)
     fx, fy, fz = FINE
     for piece in layout.pieces.values():
@@ -321,11 +478,10 @@ def _fidelity(layout: Layout, form: Form, solid: np.ndarray) -> float:
                 strip = mask[min(i, mask.shape[0] - 1), min(j, mask.shape[1] - 1)]
                 x, y, z = (piece.x + i) * fx, (piece.y + j) * fy, piece.z * fz
                 built[x : x + fx, y : y + fy, z : z + BAND * fz] = strip
-    union = (built | form.fine).sum()
-    return float((built & form.fine).sum() / union) if union else 0.0
+    return float((built & form.fine).sum()), float((built | form.fine).sum())
 
 
-def _bricks(layout: Layout, colors: list[Color]) -> list[Brick]:
+def bricks_of(layout: Layout, colors: list[Color]) -> list[Brick]:
     """Briques dans l'ordre de montage provisoire : une étape par niveau."""
     # Une pièce cachée prend la teinte la plus employée : moins de changements de bobine.
     counts = Counter(p.tint for p in layout.pieces.values() if p.tint != ANY)

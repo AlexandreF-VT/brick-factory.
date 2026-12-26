@@ -20,6 +20,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from brick_factory.config import REPO_ROOT
+from brick_factory.engine.mosaic import is_mosaic
 from brick_factory.errors import BrickFactoryError, NoModelError, NotFoundError
 from brick_factory.instructions.plan import (
     Adjustment,
@@ -119,6 +120,10 @@ def previous_format(store: Store, version: Version) -> str:
     return notice.page_format if notice else "A4"
 
 
+#: Pièces par étape d'une mosaïque : une couleur d'une section se pose d'un coup, à plat.
+MOSAIC_PIECES = 64
+
+
 def load_plan(store: Store, version: Version) -> Plan | None:
     try:
         text = (folder(store, version) / PLAN_FILE).read_text(encoding="utf-8")
@@ -165,7 +170,10 @@ def build(
             "retoucher demande une notice déjà faite pour cette version, avec le même "
             "nombre de pièces par étape"
         )
-    plan = saved or make_plan(scene, _structure(store, version, scene, library), max_pieces or 6)
+    usual = MOSAIC_PIECES if is_mosaic(store, version) else 6
+    plan = saved or make_plan(
+        scene, _structure(store, version, scene, library), max_pieces or usual
+    )
     changes = adjust(plan, adjustments)
     played = replay(scene, plan)
 

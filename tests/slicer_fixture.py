@@ -7,6 +7,9 @@ from pathlib import Path
 MACHINE = "Bambu Lab X2D 0.4 nozzle"
 PROCESS = "0.12mm High Quality @BBL X2D"
 FILAMENT = "Bambu ABS @BBL X2D 0.4 nozzle"
+FINE_MACHINE = "Bambu Lab X2D 0.2 nozzle"
+FINE_PROCESS = "0.08mm High Quality @BBL X2D 0.2 nozzle"
+FINE_FILAMENT = "Bambu ABS @BBL X2D 0.2 nozzle"
 
 _PROGRAM = """#!{python}
 import json, sys, zipfile
@@ -47,6 +50,9 @@ def install(folder: Path) -> Path:
         "filament/sub/base.json": {"filament_shrink": ["99%", "99%"]},
         "filament/start.json": {"start": "M140"},
         f"filament/{FILAMENT}.json": {"inherits": "base", "include": ["start"]},
+        f"machine/{FINE_MACHINE}.json": {"inherits": "base", "nozzle": ["0.2"]},
+        f"process/{FINE_PROCESS}.json": {"inherits": "base", "layer_height": "0.08"},
+        f"filament/{FINE_FILAMENT}.json": {"inherits": "base", "include": ["start"]},
     }
     for name, content in files.items():
         path = presets / name
