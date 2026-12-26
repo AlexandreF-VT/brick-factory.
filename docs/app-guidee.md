@@ -78,6 +78,31 @@ Une carte par projet, avec sa dernière version et ce qui reste à faire :
 
 « Notice » ouvre le PDF, celui de Brick Factory ou celui d'origine.
 
+« Étiqueter » range un projet avec tes propres mots (« cadeau », « véhicules »…). Un clic sur une
+étiquette, en haut de la page, ne montre que ses projets. La recherche regarde le nom et les
+étiquettes, sans tenir compte des accents ; plusieurs mots se combinent.
+
+### Vitrine : montrer une création, l'envoyer ailleurs
+
+« Vitrine » ouvre la fiche d'un projet : une grande image, ses chiffres et un résumé que tu écris,
+ou que Claude écrit si tu le lui demandes. « Enregistrer l'image » en fait un PNG à partager.
+
+| Export | Ce que c'est | Où l'ouvrir |
+|---|---|---|
+| BrickLink Studio | le modèle complet, au format LDraw | Studio : File, puis Import |
+| Rebrickable | la liste de pièces, avec ses numéros | sur une de tes listes : Import/Delete Parts |
+| BrickLink | une liste de recherche, pour le prix des vraies pièces | Wanted List, Upload, BrickLink XML |
+
+La fiche signale les pièces et les couleurs sans équivalent sûr. Le numéro d'une pièce est vérifié
+dans le catalogue Rebrickable s'il est téléchargé ; BrickLink n'a pas de catalogue libre, et peut
+en refuser quelques-unes. Le fichier arrive dans « Téléchargements », par le navigateur.
+
+### Statistiques
+
+Pièces imprimées, filament, heures, par mois, par projet et par couleur. Les impressions simulées
+sont comptées à part. Les durées sont celles prévues par Bambu Studio ; une impression arrêtée
+compte pour la part faite.
+
 La petite poubelle, sur l'image, supprime le projet. Il part à la corbeille, en bas de la page,
 et « Annuler » le ramène aussitôt. Ses validations sont retirées : rétabli, il faut valider de
 nouveau ses plateaux. Rien n'est effacé tout seul ; « Effacer » et « Vider la corbeille » le font

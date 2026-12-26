@@ -1,0 +1,93 @@
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(233px, 1fr));
+  gap: var(--f21);
+}
+.tiles dt {
+  color: var(--soft);
+}
+.tiles dd {
+  font-size: var(--t34);
+  line-height: 1.25;
+  font-weight: 650;
+}
+#page-statistiques .title h1 {
+  margin-right: auto;
+}
+#page-statistiques .bar {
+  display: block;
+  background: var(--action);
+}
+.months {
+  display: flex;
+  gap: var(--f8);
+  overflow-x: auto;
+}
+.months li {
+  flex: 0 1 89px;
+  min-width: 55px;
+  text-align: center;
+}
+.months .plot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 233px;
+  padding-top: var(--f21);
+  border-bottom: 1px solid var(--edge);
+}
+.months .bar {
+  flex: 0 1 auto;
+  width: var(--f21);
+  border-radius: var(--f3) var(--f3) 0 0;
+}
+.months .value,
+.months .note {
+  font-size: var(--t13);
+  white-space: nowrap;
+}
+.months .quiet {
+  visibility: hidden;
+}
+.months li:hover .quiet {
+  visibility: visible;
+}
+.halves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 377px), 1fr));
+  gap: var(--f34);
+  align-items: start;
+}
+.ranking {
+  display: grid;
+  gap: var(--f8);
+}
+.ranking li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.618fr) 5.5rem;
+  gap: var(--f13);
+  align-items: center;
+}
+.ranking .who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ranking .bar {
+  height: var(--f13);
+  border-radius: 0 var(--f3) var(--f3) 0;
+}
+.ranking .amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.dot {
+  display: inline-block;
+  width: var(--f13);
+  height: var(--f13);
+  margin-right: var(--f8);
+  vertical-align: -1px;
+  border: 1px solid var(--soft);
+  border-radius: 50%;
+}

@@ -4,6 +4,7 @@ import { createJourney, emptyTrash, eraseProject, loadLibrary, loadTrash, markBu
 import { scene } from "../bricks.js";
 import { ago, el, plural } from "../dom.js";
 import { go, isShown } from "../router.js";
+import { editTags, plain, tagList, tagsOf } from "../tags.js";
 import { bringBack, sure, tell, trashButton } from "../trash.js";
 
 const STAGES = {
@@ -34,6 +35,7 @@ let drawn = "";
 export const WATCH_MS = 5000;
 let filter = 0;
 let query = "";
+let tag = null;
 
 const modelLink = (project, mode = "model") =>
   `#modele/${encodeURIComponent(`${project.id}/${project.version}/${mode}`)}`;
@@ -91,6 +93,17 @@ function nextAction(project, reload) {
   return null;
 }
 
+// Tous les mots cherchés, dans le nom ou les étiquettes.
+function matches(project) {
+  const text = plain([project.name, ...project.tags].join(" "));
+  return plain(query).split(/\s+/).every((word) => text.includes(word));
+}
+
+async function changeTags(project, reload) {
+  const known = tagsOf(await loadLibrary().catch(() => [project]));
+  editTags(project, known, reload);
+}
+
 const shapeLink = (project) =>
   el("a", { class: "button", href: modelLink(project) }, "Voir la forme");
 
@@ -111,8 +124,12 @@ export function card(project, reload) {
       el("strong", {}, project.name)),
     el("p", { class: "stage" }, project.preparing ? "En préparation" : (STAGES[project.stage] ?? "Illisible")),
     el("p", { class: project.problem ? "error" : "note" }, facts(project)),
+    tagList(project.tags, el("button", {
+      type: "button", "aria-label": `Étiquettes de ${project.name}`, onclick: () => changeTags(project, reload),
+    }, project.tags.length ? "Changer" : "Étiqueter")),
     el("div", { class: "row actions" }, nextAction(project, reload),
-      notice ? el("a", { href: notice, target: "_blank", rel: "noopener" }, "Notice") : null),
+      notice ? el("a", { href: notice, target: "_blank", rel: "noopener" }, "Notice") : null,
+      shown ? el("a", { href: `#vitrine/${encodeURIComponent(project.id)}` }, "Vitrine") : null),
     trashButton(project, reload),
   );
 }
@@ -143,11 +160,12 @@ function trashBox() {
 
 function draw() {
   if (!projects) return;
-  const wanted = query.toLowerCase();
   // Les formes lisses ont leur onglet.
   const mine = projects.filter((p) => !p.calibration && !p.shape);
-  const shown = mine.filter((p) => FILTERS[filter][1](p) && p.name.toLowerCase().includes(wanted));
-  const calibration = projects.filter((p) => p.calibration && !wanted && filter === 0);
+  const tags = tagsOf(mine);
+  if (!tags.includes(tag)) tag = null;
+  const shown = mine.filter((p) => FILTERS[filter][1](p) && (!tag || p.tags.includes(tag)) && matches(p));
+  const calibration = projects.filter((p) => p.calibration && !query.trim() && !tag && filter === 0);
   root.querySelector(".filters").replaceChildren(
     ...FILTERS.map(([label, test], rank) => {
       const total = mine.filter(test).length;
@@ -156,6 +174,10 @@ function draw() {
         : null;
     }).filter(Boolean),
   );
+  const labels = root.querySelector(".labels");
+  labels.hidden = !tags.length;
+  labels.replaceChildren(...tags.map((name) =>
+    el("button", { type: "button", class: "tag", "aria-pressed": String(name === tag), onclick: () => { tag = name === tag ? null : name; draw(); } }, name)));
   root.querySelector(".results").replaceChildren(
     shown.length
       ? el("ul", { class: "shelf" }, shown.map((p) => card(p, refresh)))
@@ -192,9 +214,11 @@ export default {
     root.append(
       el("div", { class: "wide" },
         el("div", { class: "row title" }, el("h1", {}, "Mes projets"),
+          el("a", { href: "#statistiques" }, "Statistiques"),
           el("a", { class: "button primary", href: "#accueil" }, "Nouveau projet"),
-          el("input", { type: "search", "aria-label": "Chercher un projet", placeholder: "Chercher", oninput: ({ target }) => { query = target.value; draw(); } })),
+          el("input", { type: "search", "aria-label": "Chercher un projet", placeholder: "Nom ou étiquette", oninput: ({ target }) => { query = target.value; draw(); } })),
         el("div", { class: "row filters", role: "group", "aria-label": "État" }),
+        el("div", { class: "row filters labels", role: "group", "aria-label": "Étiquettes", hidden: true }),
         el("div", { class: "results stack" }, el("p", { class: "note" }, "Ouverture de tes projets…"))),
     );
   },

@@ -117,3 +117,11 @@ export const setPicture = (number, size) => `${setUrl(number)}/picture?size=${si
 export const searchNotice = (number) => send(`${setUrl(number)}/search`, "POST");
 export const downloadNotice = (number) => send(`${setUrl(number)}/download`, "POST");
 export const pauseSearch = (paused) => send("/api/catalog-search", "POST", { paused });
+
+// Ranger et partager : étiquettes, vitrine, exports, statistiques.
+const projectUrl = (project) => `/api/projects/${encodeURIComponent(project)}`;
+export const saveTags = (project, tags) => send(`${projectUrl(project)}/tags`, "PUT", { tags });
+export const loadShowcase = (project) => request(`${projectUrl(project)}/showcase`);
+export const saveStory = (project, text) => send(`${projectUrl(project)}/story`, "PUT", { text });
+export const loadExports = (project, version) => request(`${projectUrl(project)}/versions/${version}/exports`);
+export const loadStatistics = () => request("/api/statistics");

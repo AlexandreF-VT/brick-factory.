@@ -15,28 +15,33 @@ from brick_factory.sources.ldraw_geometry import LDrawLibrary
 if TYPE_CHECKING:
     from PIL import Image
 
-WIDTH, HEIGHT = 480, 360
+Size = tuple[int, int]
+SMALL: Size = (480, 360)
+LARGE: Size = (1600, 1200)
 #: Une à la fois : le dessin occupe un cœur, et la page en demande plusieurs d'un coup.
 _DRAWING = threading.Lock()
 
 
-def picture(store: Store, version: Version, library: LDrawLibrary | None) -> Path:
+def picture(
+    store: Store, version: Version, library: LDrawLibrary | None, size: Size = SMALL
+) -> Path:
     """PNG transparent du modèle, dessiné à la première demande."""
-    name = f"{version.project_id}-v{version.number:03d}-{version.digest[:12]}.png"
+    mark = "" if size == SMALL else f"-{size[0]}"
+    name = f"{version.project_id}-v{version.number:03d}-{version.digest[:12]}{mark}.png"
     path = store.settings.cache_dir / "vignettes" / name
     if path.is_file():
         return path
     if shapes.is_shape(store, version):
-        return _kept(path, _shape(store, version))
+        return _kept(path, _shape(store, version, size))
     if library is None:
         raise NotFoundError("pas de vignette sans la bibliothèque LDraw")
     with _DRAWING:
         if not path.is_file():
-            _draw(store, version, library, path)
+            _draw(store, version, library, path, size)
     return path
 
 
-def _draw(store: Store, version: Version, library: LDrawLibrary, path: Path) -> None:
+def _draw(store: Store, version: Version, library: LDrawLibrary, path: Path, size: Size) -> None:
     import numpy as np
     from PIL import Image
 
@@ -57,16 +62,18 @@ def _draw(store: Store, version: Version, library: LDrawLibrary, path: Path) -> 
         )
     ]
     low, high = screen_box(meshes, items, HOME)
-    size = high - low + 2
-    scale = min((WIDTH - 24) / float(size[0]), (HEIGHT - 24) / float(size[1]))
+    width, height = size
+    extent = high - low + 2
+    scale = min((width - 24) / float(extent[0]), (height - 24) / float(extent[1]))
+    line = 0.7 * SS * width / SMALL[0]
     canvas = Canvas.around(
-        Renderer(meshes, palette(library.root)), HOME, scale * SS, items, line=0.7 * SS
+        Renderer(meshes, palette(library.root)), HOME, scale * SS, items, line=line
     )
     canvas.add(items)
     drawn = canvas.picture()
     image = Image.fromarray(np.dstack([drawn.rgb, drawn.alpha]))
-    sheet = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    sheet.paste(image, ((WIDTH - image.width) // 2, (HEIGHT - image.height) // 2))
+    sheet = Image.new("RGBA", size, (0, 0, 0, 0))
+    sheet.paste(image, ((width - image.width) // 2, (height - image.height) // 2))
     _kept(path, sheet)
 
 
@@ -85,7 +92,7 @@ def four_views(store: Store, version: Version) -> Path:
     return path if path.is_file() else _kept(path, shapes.preview(store, version))
 
 
-def _shape(store: Store, version: Version) -> Image.Image:
+def _shape(store: Store, version: Version, size: Size) -> Image.Image:
     """Forme lisse de trois quarts, sur fond transparent."""
     import numpy as np
     from PIL import Image
@@ -96,11 +103,11 @@ def _shape(store: Store, version: Version) -> Image.Image:
     solids = shapes.meshes(store, version)
     triangles = np.concatenate([np.asarray(m.triangles, dtype=float) for m in solids])
     colors = np.concatenate([face_colors(m) for m in solids]).astype(np.float32)
-    view = View(38, 28)
-    drawn = draw_surface(triangles, colors, view, HEIGHT)
+    view, (width, height) = View(38, 28), size
+    drawn = draw_surface(triangles, colors, view, height)
     # La même surface en noir sur blanc donne le contour.
-    outline = 255 - draw_surface(triangles, colors * 0, view, HEIGHT).max(axis=2)
+    outline = 255 - draw_surface(triangles, colors * 0, view, height).max(axis=2)
     alpha = np.where(outline > 200, 255, outline).astype(np.uint8)
-    sheet = Image.new("RGBA", (WIDTH, HEIGHT), (0, 0, 0, 0))
-    sheet.paste(Image.fromarray(np.dstack([drawn, alpha])), ((WIDTH - HEIGHT) // 2, 0))
+    sheet = Image.new("RGBA", size, (0, 0, 0, 0))
+    sheet.paste(Image.fromarray(np.dstack([drawn, alpha])), ((width - height) // 2, 0))
     return sheet
