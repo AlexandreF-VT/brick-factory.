@@ -59,6 +59,13 @@ CREATE TABLE IF NOT EXISTS prints (
     ended_at TEXT,
     result TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS print_facts (
+    print_id INTEGER PRIMARY KEY,
+    seconds INTEGER NOT NULL,
+    tuning TEXT NOT NULL,
+    fit_base TEXT NOT NULL,
+    fit_level INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS stock (
     kind TEXT NOT NULL,
     part TEXT NOT NULL,
@@ -286,7 +293,7 @@ class PrintDesk:
                 db.execute("UPDATE print_approvals SET used_at = NULL WHERE id = ?", (approval.id,))
             raise
         with self.store._db() as db:
-            db.execute(
+            row = db.execute(
                 "INSERT INTO prints (approval_id, project_id, version, plate, printer, job, "
                 "color, parts, grams, started_at, result) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running')",
@@ -295,6 +302,16 @@ class PrintDesk:
                     plate.color_code, _contents(plate), plate.sliced.grams, _iso(_now()),
                 ),
             )  # fmt: skip
+            db.execute(
+                "INSERT INTO print_facts VALUES (?, ?, ?, ?, ?)",
+                (
+                    row.lastrowid,
+                    plate.sliced.seconds,
+                    json.dumps(plate.sliced.tuning),
+                    plan.fit_base,
+                    plan.fit_level,
+                ),
+            )
             self._log(db, "print_started", plan, number, printer=self.printer.name)
         return {"job": remote, "printer": self.printer.name, "seconds": plate.sliced.seconds}
 
@@ -354,10 +371,19 @@ class PrintDesk:
             ).fetchone()
         return int(row["n"])
 
+    def loaded_color(self) -> int | None:
+        """Bobine sans doute en place : celle de la dernière impression."""
+        with self.store._db() as db:
+            row = db.execute(
+                "SELECT color FROM prints WHERE printer = ? ORDER BY id DESC LIMIT 1",
+                (self.printer.name,),
+            ).fetchone()
+        return int(row["color"]) if row else None
+
     def history(self, limit: int = 10) -> list[dict[str, Any]]:
         with self.store._db() as db:
             rows = db.execute(
-                "SELECT project_id AS project, version, plate, printer, started_at, ended_at, "
+                "SELECT id, project_id AS project, version, plate, printer, started_at, ended_at, "
                 "result FROM prints ORDER BY id DESC LIMIT ?",
                 (limit,),
             ).fetchall()

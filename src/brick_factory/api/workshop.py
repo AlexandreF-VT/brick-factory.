@@ -16,7 +16,9 @@ from pydantic import BaseModel, Field
 from brick_factory.calibration import assist
 from brick_factory.fabrication import build as fabrication
 from brick_factory.parts.colors import palette, resolve_color
+from brick_factory.project import alerts, night, preferences, quality
 from brick_factory.project import queue as printing
+from brick_factory.project.preferences import Preferences
 from brick_factory.project.prints import PrintDesk, set_stock
 from brick_factory.project.queue import PrintQueue
 from brick_factory.project.store import Store
@@ -48,6 +50,11 @@ class OrderRequest(BaseModel):
 
 
 class SendRequest(BaseModel):
+    bed_is_clear: bool = False
+
+
+class NightRequest(BaseModel):
+    entry: int
     bed_is_clear: bool = False
 
 
@@ -147,6 +154,54 @@ def router(store: Store, require_viewer: Callable[..., None]) -> APIRouter:
             printing.add_filament(store, body.color, body.grams)
         else:
             set_stock(store, "filament", "", resolve_color(body.color).code, body.grams)
+        return printing.overview(store)
+
+    # --- Prix, nuit, alertes, qualité -----------------------------------------
+
+    @api.put("/preferences", dependencies=guarded)
+    def prefer(body: Preferences) -> dict[str, Any]:
+        preferences.save(store, body)
+        return printing.overview(store)
+
+    @api.post("/night", dependencies=guarded)
+    def program(body: NightRequest) -> dict[str, Any]:
+        """Départ différé d'un plateau déjà validé avec le code."""
+        night.schedule(store, body.entry, body.bed_is_clear)
+        return printing.overview(store)
+
+    @api.delete("/night", dependencies=guarded)
+    def unprogram() -> dict[str, Any]:
+        night.cancel(store)
+        return printing.overview(store)
+
+    @api.post("/alerts", dependencies=guarded)
+    def alert() -> dict[str, Any]:
+        alerts.enable(store)
+        return printing.overview(store)
+
+    @api.post("/alerts/test", dependencies=guarded)
+    def try_alert() -> dict[str, Any]:
+        alerts.test(store)
+        return printing.overview(store)
+
+    @api.delete("/alerts", dependencies=guarded)
+    def silence() -> dict[str, Any]:
+        alerts.disable(store)
+        return printing.overview(store)
+
+    @api.put("/prints/{print_id}/rating", dependencies=guarded)
+    def grade(print_id: int, body: quality.PrintRating) -> dict[str, Any]:
+        quality.rate(store, print_id, body)
+        return printing.overview(store)
+
+    @api.delete("/prints/{print_id}/rating", dependencies=guarded)
+    def ungrade(print_id: int) -> dict[str, Any]:
+        quality.rate(store, print_id, None)
+        return printing.overview(store)
+
+    @api.delete("/quality", dependencies=guarded)
+    def restart_quality() -> dict[str, Any]:
+        quality.reset(store)
         return printing.overview(store)
 
     return api

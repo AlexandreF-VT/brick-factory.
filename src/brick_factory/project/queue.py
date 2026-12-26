@@ -1,12 +1,14 @@
 """File d'impression, bobines et plateaux restants : ce qu'il reste à faire pour finir un set.
 
-La file ne lance jamais rien toute seule. Entre deux plateaux il faut vider l'imprimante, et
+La file ne lance jamais rien toute seule, sauf un départ de nuit programmé par Alexandre
+(:mod:`brick_factory.project.night`). Entre deux plateaux il faut vider l'imprimante, et
 chaque plateau garde sa propre validation, faite par Alexandre avec son code. Elle dit
 seulement ce qui vient ensuite, et ce qui manque pour pouvoir le lancer.
 """
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Sequence
 from dataclasses import asdict
 from typing import Any
@@ -16,8 +18,11 @@ from brick_factory.fabrication import build as fabrication
 from brick_factory.fabrication.planning import NOT_BRICKS, FabricationPlan, Plate
 from brick_factory.fabrication.profiles import load_filament
 from brick_factory.fabrication.shopping import Need, current_catalog, shopping_list
+from brick_factory.geometry.fabrication import resolve
 from brick_factory.parts.colors import palette, resolve_color
 from brick_factory.printer.base import PrinterState
+from brick_factory.project import costs
+from brick_factory.project.costs import Pricing
 from brick_factory.project.prints import PrintDesk, _add, filament_stock
 from brick_factory.project.store import Store, _iso, _now
 
@@ -57,7 +62,7 @@ class PrintQueue:
             if plates
             else [p for p in plan.plates if not self.desk.done(plan, p.number)]
         )
-        self._prune()
+        colors = {e["id"]: e["color_code"] for e in self.entries()}
         with self.store._db() as db:
             db.execute("BEGIN IMMEDIATE")
             queued = {
@@ -79,11 +84,9 @@ class PrintQueue:
             busy = queued if plates else queued | running
             new = [p for p in chosen if p.number not in busy]
             last = db.execute("SELECT COALESCE(MAX(id), 0) AS n FROM prints").fetchone()["n"]
-            end = db.execute("SELECT COALESCE(MAX(position), 0) AS n FROM print_queue").fetchone()[
-                "n"
-            ]
-            for place, plate in enumerate(new, start=end + 1):
-                db.execute(
+            for plate in new:
+                place = self._place(db, colors, plate.color_code)
+                added = db.execute(
                     "INSERT INTO print_queue (project_id, version, plate, sha256, after_print, "
                     "position, added_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
@@ -91,7 +94,17 @@ class PrintQueue:
                         _iso(_now()),
                     ),
                 )  # fmt: skip
+                colors[int(added.lastrowid or 0)] = plate.color_code
         return len(new)
+
+    @staticmethod
+    def _place(db: Any, colors: dict[int, int | None], color: int) -> int:
+        """Place d'un nouveau plateau : derrière le dernier de sa couleur, sinon à la fin."""
+        rows = db.execute("SELECT id, position FROM print_queue ORDER BY position, id").fetchall()
+        same = [r["position"] for r in rows if colors.get(r["id"]) == color]
+        place: int = (same or [r["position"] for r in rows] or [0])[-1] + 1
+        db.execute("UPDATE print_queue SET position = position + 1 WHERE position >= ?", (place,))
+        return place
 
     def remove(self, entries: Sequence[int]) -> None:
         with self.store._db() as db:
@@ -118,9 +131,12 @@ class PrintQueue:
             )
 
     def group_by_color(self) -> None:
-        """Rapproche les plateaux d'une même couleur : moins de changements de bobine."""
+        """Rapproche les plateaux d'une même couleur, en commençant par la bobine en place."""
         entries = self.entries()
         colors = list(dict.fromkeys(e["color_code"] for e in entries))
+        if (loaded := self.desk.loaded_color()) in colors:
+            colors.remove(loaded)
+            colors.insert(0, loaded)
         entries.sort(key=lambda e: colors.index(e["color_code"]))
         self.reorder([e["id"] for e in entries])
 
@@ -237,6 +253,16 @@ def _facts(plan: FabricationPlan, plate: Plate) -> dict[str, Any]:
     }
 
 
+def _spool_changes(entries: list[dict[str, Any]], loaded: int | None) -> dict[str, int]:
+    """Changements de bobine dans l'ordre actuel, et au mieux."""
+    colors = [e["color_code"] for e in entries if e["color_code"] is not None]
+    order = colors if loaded is None else [loaded, *colors]
+    return {
+        "now": sum(a != b for a, b in itertools.pairwise(order)),
+        "best": max(0, len(set(order)) - 1),
+    }
+
+
 def add_filament(store: Store, color: str | int, grams: float) -> None:
     """Ajoute (ou retire, si négatif) des grammes à la bobine d'une couleur."""
     PrintDesk(store)  # crée les tables au besoin
@@ -248,11 +274,16 @@ def add_filament(store: Store, color: str | int, grams: float) -> None:
 
 def overview(store: Store) -> dict[str, Any]:
     """Imprimante, file, bobines et plateaux restants, en un seul état."""
+    from brick_factory.project import alerts, night, preferences, quality
+
     desk = PrintDesk(store)
     queue = PrintQueue(store, desk)
     entries = queue.entries()
+    pricing = Pricing(store)
+    loaded = desk.loaded_color()
+    ratings = quality.ratings(store)
     status = desk.sync()
-    sets = _projects(store, desk)
+    sets = _projects(store, desk, pricing)
     waiting = [e for e in entries if e["state"] != "printing"]
     names = store.names()
     return {
@@ -262,7 +293,19 @@ def overview(store: Store) -> dict[str, Any]:
         "queue_complete": all(e["seconds"] is not None for e in waiting),
         "filament": _filament(store, waiting, sets),
         "projects": sets,
-        "history": [{**h, "name": names.get(h["project"], h["project"])} for h in desk.history(12)],
+        "history": [
+            {
+                **h,
+                "name": names.get(h["project"], h["project"]),
+                "rating": ratings.get(h["id"]),
+            }
+            for h in desk.history(12)
+        ],
+        "spool_changes": _spool_changes(entries, loaded),
+        "night": night.overview(store, waiting, status.remaining_s or 0, loaded),
+        "alerts": alerts.describe(store),
+        "quality": quality.summary(store),
+        "preferences": preferences.load(store).model_dump(mode="json"),
     }
 
 
@@ -277,7 +320,7 @@ def _current(store: Store, desk: PrintDesk, state: PrinterState) -> dict[str, An
     return {**last, "name": names.get(last["project"], last["project"])}
 
 
-def _projects(store: Store, desk: PrintDesk) -> list[dict[str, Any]]:
+def _projects(store: Store, desk: PrintDesk, pricing: Pricing) -> list[dict[str, Any]]:
     """Avancement de chaque projet, sur sa dernière version qui a des plateaux."""
     result = []
     for project in store.projects():
@@ -300,6 +343,7 @@ def _projects(store: Store, desk: PrintDesk) -> list[dict[str, Any]]:
                 "seconds_left": sum(f["seconds"] or 0 for f in facts),
                 "sliced": all(f["seconds"] is not None for f in facts),
                 "grams_left": round(sum(f["grams"] for f in facts), 1),
+                "cost": costs.for_plan(store, plan, pricing),
                 "outdated": bool(left) and _outdated(store, plan),
             }
         )
@@ -307,10 +351,10 @@ def _projects(store: Store, desk: PrintDesk) -> list[dict[str, Any]]:
 
 
 def _outdated(store: Store, plan: FabricationPlan) -> bool:
-    """Plateaux préparés avant le dernier changement de calibration."""
+    """Plateaux préparés avant le dernier changement d'emboîtement (calibration ou notes)."""
+    from brick_factory.project import quality
+
     if plan.fabrication is None or plan.plates[0].items[0].part.startswith(NOT_BRICKS):
-        return False
-    if plan.options.calibration == fabrication.NO_CALIBRATION and not store.active_calibration():
         return False
     try:
         profile = fabrication.calibration_for(
@@ -318,7 +362,13 @@ def _outdated(store: Store, plan: FabricationPlan) -> bool:
         )
     except BrickFactoryError:
         return False
-    return profile is None or profile.fabrication != plan.fabrication
+    if profile is None:
+        if plan.options.calibration not in (None, fabrication.NO_CALIBRATION):
+            return True
+        base = resolve(filament=plan.options.filament)
+    else:
+        base = profile.fabrication
+    return quality.tuned_fit(store, base)[0] != plan.fabrication
 
 
 def _filament(
