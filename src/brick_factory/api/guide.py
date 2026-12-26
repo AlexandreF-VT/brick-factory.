@@ -29,6 +29,9 @@ class Answer(BaseModel):
     action: journeys.Action
     size: int | None = Field(None, ge=4, le=100)
     stand_up: bool = False
+    size_mm: float | None = Field(None, ge=5, le=1000)
+    color: str | None = Field(None, max_length=40)
+    layer_height: float | None = None
 
 
 class Search(BaseModel):
@@ -64,13 +67,28 @@ def guide_router(
         title: Annotated[str, Form(max_length=80)],
         text: Annotated[str, Form(max_length=4000)] = "",
         size: Annotated[int, Form(ge=4, le=100)] = 24,
+        goal: Annotated[journeys.Goal, Form()] = "bricks",
+        size_mm: Annotated[float | None, Form(ge=5, le=1000)] = None,
+        color: Annotated[str | None, Form(max_length=40)] = None,
+        layer_height: Annotated[float | None, Form()] = None,
         files: Annotated[list[UploadFile] | None, File()] = None,
     ) -> dict[str, Any]:
         given = files or []
         if sum(f.size or 0 for f in given) > MAX_UPLOAD:
             raise HTTPException(413, "fichiers trop lourds (300 Mo au plus)")
         contents = [(f.filename or "fichier", f.file.read()) for f in given]
-        made = journeys.create(settings, source, title, text=text, size=size, files=contents)
+        made = journeys.create(
+            settings,
+            source,
+            title,
+            text=text,
+            size=size,
+            files=contents,
+            goal=goal,
+            size_mm=size_mm,
+            color=color,
+            layer_height=layer_height,
+        )
         return described(made)
 
     @router.get("/journeys/{journey}")
@@ -80,7 +98,14 @@ def guide_router(
     @router.post("/journeys/{journey}", dependencies=ours)
     def answer(journey: str, body: Answer) -> dict[str, Any]:
         found = journeys.advance(
-            settings, journey, body.action, size=body.size, stand_up=body.stand_up
+            settings,
+            journey,
+            body.action,
+            size=body.size,
+            stand_up=body.stand_up,
+            size_mm=body.size_mm,
+            color=body.color,
+            layer_height=body.layer_height,
         )
         return described(found)
 

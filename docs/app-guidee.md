@@ -8,7 +8,7 @@ Ouvrir « Brick Factory » (Cmd+Espace), ou l'adresse http://127.0.0.1:8765 apr�
 |---|---|---|---|
 | Un set LEGO | son numéro, ou son nom choisi dans la liste | import, contrôle avec l'inventaire de la boîte | nulle part |
 | Un objet en photo | une ou plusieurs photos, une taille | objet 3D par un service gratuit, puis briques | devant l'objet, puis devant le modèle |
-| Une idée | une description | un texte à coller dans Claude, qui construit le modèle | jusqu'à ce que le modèle arrive, puis devant lui |
+| Une idée | une description | un texte à coller dans Claude, qui pose ses questions et dessine la forme, puis briques | devant la forme lisse, puis devant le modèle |
 | Un fichier 3D | GLB, STL, OBJ, PLY, 3MF, et une taille | briques | devant le modèle |
 
 Ensuite, dans tous les cas : notice, plateaux par couleur, découpe par Bambu Studio. Tu peux
@@ -19,9 +19,15 @@ Devant un modèle, tu peux continuer, changer la taille, ou le redresser s'il es
 Chaque essai est une nouvelle version : l'ancienne reste dans « Modèle ».
 
 Pourquoi passer par Claude pour une idée ? Transformer une phrase en formes demande une
-intelligence artificielle. L'app prépare la demande et reprend la main dès que le modèle est là.
+intelligence artificielle. L'app prépare la demande et reprend la main dès que la forme est là.
 
 Un échec s'explique sur la page, avec un bouton « Réessayer » qui repart de l'étape ratée.
+
+## Formes 3D : imprimer sans briques
+
+Le même départ, une idée ou un fichier 3D, mais l'objet s'imprime d'un seul bloc et d'une seule
+couleur. Les formes sont rangées sur cette page, pas dans « Mes projets ».
+Guide : [formes-3d.md](formes-3d.md).
 
 ## Sets LEGO : tous les sets existants
 

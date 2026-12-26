@@ -2,8 +2,10 @@
 
 Outils livrés : diagnostic, pièces, calibration, projets et versions, affichage
 dans la visionneuse, lecture des validations, import de sets existants, décomposition
-d'une forme en briques, photos → objet 3D, contrôle et modification d'un modèle, notice de
-montage, plateaux, découpe, impression d'un plateau validé, file, stock, calibration notée,
+d'une forme en briques, forme lisse, photos → objet 3D, contrôle et
+modification d'un modèle, notice de montage, plateaux, découpe,
+impression d'un plateau validé, file, stock,
+calibration notée,
 sauvegarde.
 
 Règles pour tous les outils :
@@ -71,9 +73,22 @@ model_generate(project, photos="nom"). Corrige ce qui cloche : turn (l'objet doi
 vers l'avant), stretch (proportions), trim (socle ou table en trop), size, colors. Si l'objet
 est faux, essaie un autre seed, une autre photo ou service="trellis" avec plusieurs vues.
 
-Création sans fichier : model_generate(project, volumes=[…]) construit un objet décrit par
-quelques volumes simples et colorés. À employer quand Alexandre décrit un objet, quand le
-service photo est épuisé, ou pour un objet aux formes simples vu en photo.
+Idée décrite en mots : ne dessine pas tout de suite. Pose d'abord des questions, trois ou
+quatre à la fois, avec une proposition pour chacune, et seulement celles dont la réponse change
+l'objet : à quoi il sert ; en briques ou imprimé tel quel ; dimensions (en cm ou mm, et celles
+des pièces qu'il doit accueillir) ; proportions ; couleurs ; détails qui comptent, et ceux à
+laisser de côté ; style (réaliste, simplifié) ; base et stabilité. Quand tout est clair, résume
+l'objet avec ses cotes et attends son accord. S'il dit de faire au mieux, annonce tes choix.
+Puis shape_build dessine la forme lisse, sans briques. Compare l'aperçu au résumé, corrige
+(chaque appel crée une version), montre avec preview_open et demande si c'est bien ça. Ensuite,
+selon son choix :
+- en briques : model_generate(project="Phare", shape="Phare") ;
+- telle quelle, sans briques : fabrication_plan("forme-phare", size_mm=…, color=…), puis
+  slice_plates et la validation habituelle. Une seule couleur par forme.
+L'app a un onglet « Formes 3D » qui les réunit.
+
+Création directe en briques, sans forme : model_generate(project, volumes=[…]). À employer
+quand le service photo est épuisé, ou pour un objet aux formes simples vu en photo.
 
 Modifier : model_edit change, déplace, remplace, retire ou ajoute des pièces sans renvoyer
 toute la liste. Après chaque construction, lis « check » : une erreur (collision, pièce
@@ -317,9 +332,11 @@ def project_open(
 ) -> dict[str, Any]:
     """Résumé d'un projet : versions, liste de pièces, validation.
 
+    Pour une forme 3D (forme-…) : ses volumes, à reprendre dans shape_build pour la corriger.
     ``include_bricks`` ajoute la liste des briques posées, dans l'ordre de leurs numéros
     (1, 2, 3…). Elle est longue pour un grand modèle : model_edit évite de la renvoyer.
     """
+    from brick_factory import shapes
     from brick_factory.sources.set_import import load_check
 
     store = _store()
@@ -327,6 +344,10 @@ def project_open(
     if found.latest == 0:
         return {"project": found.id, "name": found.name, "versions": [], "next": "model_build"}
     shown = store.version(found.id, version)
+    if shapes.is_shape(store, shown):
+        about = shapes.recipe(store, shown).model_dump(mode="json", exclude_defaults=True)
+        versions = [{"version": v.number, "note": v.note} for v in store.versions(found.id)]
+        return {"project": found.id, "version": shown.number, "versions": versions, "shape": about}
     model: BrickModel = store.load_model(shown)
     check = load_check(store, shown)
     result: dict[str, Any] = {
@@ -367,10 +388,13 @@ def model_build(project: str, bricks: list[Brick], note: str = "") -> dict[str, 
     rot : 0, 90, 180 ou 270 ; step : étape de montage. ``check`` dit si le modèle se
     monte et tient. N'imprime rien.
     """
+    from brick_factory import shapes
     from brick_factory.project.model import place
 
     store = _store()
     found = store.project(project)
+    if found.latest:
+        shapes.require_bricks(store, store.version(found.id))
     library = _library()
     # Un set importé apporte parfois ses propres pièces : la version suivante les reprend.
     embedded = store.load_model(store.version(found.id)).embedded if found.latest else {}
@@ -410,6 +434,7 @@ def model_generate(
     example: str | None = None,
     photos: str | None = None,
     volumes: list[Volume] | None = None,
+    shape: str | None = None,
     size: int = 24,
     color: str | None = None,
     colors: list[str] | None = None,
@@ -429,7 +454,8 @@ def model_generate(
     ``file`` : chemin sur le Mac (.stl, .obj, .ply, .glb, .gltf, .off, .3mf) ;
     ``example`` : maison, voiture, arbre, boule, pyramide, tour, anneau, pont, table,
     champignon ; ``photos`` : nom d'un objet obtenu par source_from_photos (``attempt`` : un
-    essai précis, le dernier par défaut) ; ``volumes`` : objet décrit par des volumes simples.
+    essai précis, le dernier par défaut) ; ``shape`` : forme dessinée par shape_build ;
+    ``volumes`` : objet décrit par des volumes simples.
     Volumes : unité libre, x vers la droite, y vers le fond, z vers le haut, avant vers −y ;
     ``at`` est le centre du dessous. Exemple, un arbre : [{"shape": "cylinder",
     "size": [2, 2, 5], "color": "marron"}, {"shape": "ellipsoid", "size": [8, 8, 8],
@@ -469,6 +495,8 @@ def model_generate(
         trim=trim,
         seal=photos is not None,
     )
+    from brick_factory import shapes
+
     store, library = _store(), _library()
     version, made = generate_version(
         store,
@@ -477,6 +505,7 @@ def model_generate(
         file=path,
         example=example,
         volumes=volumes,
+        shape=shapes.find(store, shape) if shape else None,
         label=label,
         library=library,
     )
@@ -492,6 +521,65 @@ def model_generate(
         "approval": "none",
         "next": "preview_open",
     }
+
+
+@picture_tool
+def shape_build(
+    name: str,
+    volumes: list[Volume] | None = None,
+    file: str | None = None,
+    photos: str | None = None,
+    size_mm: float = 100.0,
+    color: str | None = None,
+    description: str = "",
+    up: Literal["auto", "y", "z"] = "auto",
+) -> list[Any]:
+    """Dessine une forme 3D lisse, sans briques, et en joint l'aperçu sous quatre angles.
+
+    Pour une idée, poser d'abord les questions utiles et faire valider le résumé.
+    ``name`` : nom de la forme ; le même nom crée la version suivante. Une seule source :
+    ``volumes``, ``file`` (chemin sur le Mac : STL, OBJ, PLY, GLB, 3MF ; axe vertical ``up``)
+    ou ``photos`` (nom d'un objet obtenu par source_from_photos).
+    Volumes : comme dans model_generate, de préférence en millimètres. x vers la droite, y vers
+    le fond, z vers le haut, l'avant vers −y ; ``at`` est le centre du dessous. ``cut`` retire
+    le volume de tous ceux donnés avant lui (trou, encoche, logement) : le faire dépasser un peu
+    de la surface percée. ``tilt`` incline autour de x puis de y. ``top`` rétrécit le dessus.
+    Les volumes doivent se chevaucher un peu pour ne former qu'un bloc, posé sur une base plate.
+    ``size_mm`` : plus grande dimension finale ; elle met tout le dessin à l'échelle, donc la
+    donner égale à celle des volumes pour garder leurs cotes. ``color`` : filament proposé.
+    ``description`` : résumé validé par Alexandre. N'imprime rien.
+    """
+    from brick_factory import shapes
+
+    path, origin = Path(file) if file else None, None
+    if photos is not None:
+        from brick_factory.sources import photo3d
+
+        if file is not None:
+            raise BrickFactoryError("donner une seule source : file ou photos")
+        found, root = photo3d.load(get_settings(), photos)
+        path, origin = root / photo3d.MODEL, f"photos « {found.name} », essai {found.attempt}"
+    store = _store()
+    version = shapes.create(
+        store,
+        name,
+        volumes=volumes,
+        file=path,
+        up=up,
+        size_mm=size_mm,
+        color=color,
+        description=description,
+        origin=origin,
+        scan=photos is not None,
+    )
+    report = shapes.describe(store, version)
+    del report["colors"], report["description"]
+    report["next"] = (
+        f"comparer l'aperçu à la demande, preview_open(project={version.project_id!r}), puis "
+        f"demander l'accord d'Alexandre avant model_generate(project, shape={report['name']!r}) "
+        f"ou fabrication_plan({version.project_id!r}, size_mm=…, color=…)"
+    )
+    return [report, _picture(shapes.preview(store, version))]
 
 
 def _picture(image: Any) -> Image:
@@ -1125,35 +1213,50 @@ def _fabrication_status(store: Any, target: Any) -> dict[str, Any]:
 def fabrication_plan(
     project: str,
     version: int | None = None,
-    layer_height: float = 0.12,
+    layer_height: float | None = None,
     spares: bool = True,
     use_stock: bool = False,
     max_pieces: int | None = None,
     calibration: str | None = None,
+    size_mm: float | None = None,
+    color: str | None = None,
+    infill: int | None = None,
 ) -> dict[str, Any]:
     """Range les pièces d'un projet sur des plateaux : une couleur par plateau. N'imprime rien.
 
     Les plateaux suivent l'ordre de la notice : le premier sert aux premières étapes.
     ``spares`` : 5 % de petites pièces en plus. ``use_stock`` : ne pas réimprimer ce que
     inventory_update a compté. ``max_pieces`` : pièces par plateau, au plus (utile pour un
-    premier essai). ``layer_height`` : 0.08, 0.12, 0.16 ou 0.20 mm. ``calibration`` : profil
-    calibré. Refaire un plan efface la découpe et les validations. ``not_printable`` : pièces
-    écartées, à dire à Alexandre. Poids estimés tant que slice_plates n'est pas passé.
+    premier essai). ``layer_height`` : 0.08, 0.12 (briques), 0.16 ou 0.20 mm (formes).
+    ``infill`` : remplissage en %, 40 pour des briques, 15 pour une forme. ``calibration`` :
+    profil calibré. Forme 3D (forme-…) : imprimée d'un bloc ; ``size_mm``, plus grand côté, et
+    ``color``, son filament ; donner à Alexandre les ``warnings``. Refaire un plan efface la
+    découpe et les validations. ``not_printable`` : pièces écartées, à dire à Alexandre.
+    Poids estimés tant que slice_plates n'est pas passé.
     """
+    from brick_factory import shapes
     from brick_factory.fabrication import build as fabrication
     from brick_factory.fabrication.planning import Options
     from brick_factory.fabrication.presets import process_name
 
     store = _store()
     target = store.version(project, version)
-    process_name(load_printer("bambu_x2d"), layer_height)  # refus immédiat si non prévue
-    options = Options(
-        layer_height=layer_height,
-        spares=spares,
-        use_stock=use_stock,
-        max_pieces=max_pieces,
-        calibration=calibration,
-    )
+    if shapes.is_shape(store, target):
+        options = shapes.print_options(size_mm, color, layer_height)
+        options.calibration = calibration
+        options.infill = options.infill if infill is None else infill
+    elif size_mm is not None or color is not None:
+        raise BrickFactoryError("size_mm et color ne servent qu'à une forme 3D, sans briques")
+    else:
+        options = Options(
+            layer_height=layer_height or 0.12,
+            spares=spares,
+            use_stock=use_stock,
+            max_pieces=max_pieces,
+            calibration=calibration,
+            infill=infill,
+        )
+    process_name(load_printer("bambu_x2d"), options.layer_height)  # refus si non prévue
     fabrication.start(store, target, options=options)
     return _fabrication_status(store, target)
 

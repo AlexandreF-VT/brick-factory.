@@ -105,11 +105,14 @@ def write_presets(
     layer_height: float,
     supports: bool,
     folder: Path,
+    infill: int | None = None,
 ) -> tuple[Path, Path, Path]:
     """Écrit les trois fichiers à donner au logiciel : machine, impression, filament."""
     machine_name = printer.slicer.machine
     process = process_name(printer, layer_height)
     changes = {**filament.slicer.process, "enable_support": int(supports)}
+    if infill is not None:
+        changes["sparse_infill_density"] = f"{infill}%"
     if supports:
         changes["support_type"] = "tree(auto)"
     wanted: tuple[tuple[str, str, dict[str, str | int | float]], ...] = (

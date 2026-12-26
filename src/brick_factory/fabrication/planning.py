@@ -33,6 +33,9 @@ TINY_MM = 9.0
 
 COUPON_PREFIX = "eprouvette:"
 """Pièces d'une plaque de calibration : jamais rangées dans le stock."""
+SHAPE_PREFIX = "forme:"
+"""Forme lisse imprimée d'un bloc : ce n'est pas une brique, elle n'entre pas en stock."""
+NOT_BRICKS = (COUPON_PREFIX, SHAPE_PREFIX)
 
 
 class Options(BaseModel):
@@ -48,6 +51,12 @@ class Options(BaseModel):
     filament: str = "abs_generic"
     calibration: str | None = None
     """Profil calibré. Vide : celui en service ; ``aucun`` : réglages de départ."""
+    infill: int | None = Field(None, ge=0, le=100)
+    """Remplissage en % ; vide : celui du profil de filament, prévu pour des briques."""
+    size_mm: float | None = Field(None, gt=0, le=1000)
+    """Forme lisse seulement : plus grande dimension imprimée ; vide : celle de la forme."""
+    color: str | None = None
+    """Forme lisse seulement : couleur du filament ; vide : celle proposée avec la forme."""
 
 
 class Item(BaseModel):

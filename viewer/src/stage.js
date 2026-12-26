@@ -3,7 +3,9 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LDrawLoader } from "three/addons/loaders/LDrawLoader.js";
 import { LDrawConditionalLineMaterial } from "three/addons/materials/LDrawConditionalLineMaterial.js";
+import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
 
+const SMOOTH_ANGLE = Math.PI / 6;
 const LDU = 0.4; // mm
 const STUD = 8; // mm
 const CLICK_TOLERANCE = 5; // px : au-delà, c'est une rotation de la vue
@@ -106,6 +108,29 @@ export class Stage {
     this.recenter();
   }
 
+  // Forme lisse : des volumes colorés, en mm, Z vers le haut. Ni pièce, ni étape.
+  showShape({ solids }) {
+    this.clear();
+    this.flat = false;
+    const group = new THREE.Group();
+    for (const { color, vertices, faces } of solids) {
+      const indexed = new THREE.BufferGeometry();
+      indexed.setAttribute("position", new THREE.BufferAttribute(new Float32Array(bytes(vertices)), 3));
+      indexed.setIndex(new THREE.BufferAttribute(new Uint32Array(bytes(faces)), 1));
+      // Arrondis lissés, arêtes franches gardées.
+      const smooth = toCreasedNormals(indexed, SMOOTH_ANGLE);
+      indexed.dispose();
+      const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.55, side: THREE.DoubleSide });
+      group.add(new THREE.Mesh(smooth, paint));
+    }
+    group.rotation.x = -Math.PI / 2;
+    this.model = group;
+    this.scene.add(group);
+    this.bounds = new THREE.Box3().setFromObject(group);
+    this.drawGrid();
+    this.recenter();
+  }
+
   // Plateau d'impression : les maillages du fichier à imprimer, à leur place.
   showPlate({ kinds, places }, color, [width, depth]) {
     this.closePlate();
@@ -197,6 +222,7 @@ export class Stage {
       box.setFromObject(this.plate);
     } else {
       this.model.updateMatrixWorld(true);
+      if (!this.pieces.length) box.setFromObject(this.model);
       for (const { object } of this.pieces) if (object.visible) box.expandByObject(object);
     }
     const sphere = box.getBoundingSphere(new THREE.Sphere());

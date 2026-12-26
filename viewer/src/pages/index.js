@@ -8,5 +8,6 @@ import library from "./library.js";
 import model from "./model.js";
 import create from "./new.js";
 import printer from "./printer.js";
+import shapes from "./shapes.js";
 
-export default [home, catalog, library, model, calibration, printer, help, create, journey];
+export default [home, catalog, shapes, library, model, calibration, printer, help, create, journey];
