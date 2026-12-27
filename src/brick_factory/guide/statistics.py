@@ -13,8 +13,6 @@ from datetime import datetime
 from typing import Any
 
 from brick_factory import shapes
-from brick_factory.errors import BrickFactoryError
-from brick_factory.fabrication import build as fabrication
 from brick_factory.fabrication.planning import NOT_BRICKS
 from brick_factory.guide import library
 from brick_factory.parts.colors import palette
@@ -65,11 +63,10 @@ def _library(store: Store) -> dict[str, int]:
 def _prints(store: Store) -> tuple[list[_Print], list[_Print]]:
     """Impressions finies : les vraies, puis les simulées."""
     PrintDesk(store).sync()  # crée les tables, et termine ce qui vient de finir
-    planned = _planned(store)
     with store._db() as db:
         rows = db.execute(
-            "SELECT p.*, a.content FROM prints p LEFT JOIN print_approvals a "
-            "ON a.id = p.approval_id WHERE p.result IN ('done', 'failed') ORDER BY p.id"
+            "SELECT p.*, f.seconds FROM prints p LEFT JOIN print_facts f "
+            "ON f.print_id = p.id WHERE p.result IN ('done', 'failed') ORDER BY p.id"
         ).fetchall()
     real: list[_Print] = []
     simulated: list[_Print] = []
@@ -77,9 +74,8 @@ def _prints(store: Store) -> tuple[list[_Print], list[_Print]]:
         start = datetime.fromisoformat(row["started_at"])
         end = datetime.fromisoformat(row["ended_at"] or row["started_at"])
         elapsed = max(0.0, (end - start).total_seconds())
-        sha256 = json.loads(row["content"]).get("sha256") if row["content"] else None
         # La fin n'est vue qu'au prochain passage de l'app : la durée prévue est plus juste.
-        expected = planned.get(str(sha256), elapsed)
+        expected = elapsed if row["seconds"] is None else float(row["seconds"])
         done = row["result"] == "done"
         # Une impression arrêtée a consommé à proportion du temps passé.
         share = 1.0 if done or not expected else min(1.0, elapsed / expected)
@@ -95,21 +91,6 @@ def _prints(store: Store) -> tuple[list[_Print], list[_Print]]:
         )
         (simulated if row["printer"] == "simulated" else real).append(one)
     return real, simulated
-
-
-def _planned(store: Store) -> dict[str, float]:
-    """Durée prévue par Bambu Studio, par empreinte de plateau découpé."""
-    result: dict[str, float] = {}
-    for project in store.projects():
-        for version in store.versions(project.id):
-            try:
-                plan = fabrication.load(store, version)
-            except (BrickFactoryError, OSError, ValueError):
-                continue
-            for plate in plan.plates if plan else ():
-                if plate.sliced is not None:
-                    result[plate.sliced.sha256] = plate.sliced.seconds
-    return result
 
 
 def _summary(prints: list[_Print], names: dict[str, str], shown: set[str]) -> dict[str, Any]:

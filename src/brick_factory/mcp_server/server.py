@@ -36,6 +36,7 @@ from brick_factory.instructions.plan import Adjustment
 from brick_factory.parts.nominal import NOMINAL
 from brick_factory.project.edit import Edit
 from brick_factory.project.model import Brick, BrickModel
+from brick_factory.project.quality import Defect, Fit
 from brick_factory.sources.inventory import Difference, Equivalence, InventoryCheck
 from brick_factory.sources.ldraw_geometry import LDrawLibrary, open_library
 
@@ -132,7 +133,10 @@ s'appelle « simulated », dis clairement que rien n'est réellement imprimé.
 
 File d'impression : print_queue(add="889-1-radar-truck") y met les plateaux qui restent à
 imprimer, et dit pour chacun ce qui manque, l'ABS à racheter et ce qu'il reste pour finir chaque
-set. La file ne lance rien : chaque plateau se valide, puis se lance un par un.
+set. La file ne lance rien : chaque plateau se valide, puis se lance un par un. « night » propose
+le long plateau de la nuit ; seul Alexandre programme ce départ, dans l'app, après sa validation.
+« costs_eur » estime filament et électricité. Après une impression réelle, demande-lui une note
+et enregistre-la avec print_rate : les réglages suivants s'affinent.
 
 Calibration (« les briques serrent trop ») : calibration_start("M1", color="rouge") prépare une
 plaque d'éprouvettes gravées, à valider et imprimer comme un plateau. Alexandre essaie chacune
@@ -840,6 +844,10 @@ def instructions_build(
     Ordre de montage, sous-ensembles et vues sont calculés, puis la notice est rejouée pour
     vérifier que chaque pièce est posable, reliée et visible. status « running » : le calcul
     continue, appeler instructions_status.
+
+    Les mêmes étapes s'assemblent en 3D dans la visionneuse, qui donne aussi les pièces par
+    sachet. Pour l'iPhone ou l'iPad, Alexandre ouvre lui-même le lien : page Modèle, « Suivre
+    sur iPhone ou iPad ».
 
     ``page_format`` : A4 par défaut, ou celui de la notice déjà faite.
     ``max_pieces`` : pièces par étape (6 par défaut ; 3 ou 4 pour un enfant).
@@ -1654,6 +1662,9 @@ def print_queue(
             }
             for line in state["queue"][:40]
         ],
+        "spool_changes": state["spool_changes"],
+        "costs_eur": {one["project"]: one["cost"] for one in state["projects"] if one["left"]},
+        "night": {key: state["night"][key] for key in ("plan", "scheduled", "last")},
         "queue_duration": duration(state["queue_seconds"]) if state["queue"] else None,
         "filament_missing_g": {
             line["color"]: line["missing_queue"]
@@ -1672,6 +1683,32 @@ def print_queue(
             if one["left"]
         ],
     }
+
+
+@tool
+def print_rate(
+    print_id: int,
+    score: int,
+    defects: list[Defect] | None = None,
+    fit: Fit | None = None,
+    note: str = "",
+) -> dict[str, Any]:
+    """Note une impression terminée, avec les mots d'Alexandre, et affine les réglages.
+
+    N'invente jamais une note : demande-lui son avis. ``print_id`` : « id » de history
+    (printer_status). ``score`` : 1 (ratée) à 5 (parfaite). ``defects`` : decolle (coins
+    relevés), fendu (couches fendues), fils, fragile. ``fit`` : seulement s'il a essayé une
+    pièce avec une vraie LEGO. Deux impressions avec le même défaut, ou une ratée, corrigent
+    le réglage des prochains plateaux. Une impression simulée ne change aucun réglage.
+    """
+    from brick_factory.project import quality
+
+    store = _store()
+    rating = quality.PrintRating(score=score, defects=defects or [], fit=fit, note=note)
+    quality.rate(store, print_id, rating)
+    result = quality.summary(store)
+    del result["defects"]
+    return result
 
 
 def main() -> None:

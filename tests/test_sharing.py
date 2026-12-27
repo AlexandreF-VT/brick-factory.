@@ -201,6 +201,17 @@ def test_statistics_keep_simulated_prints_apart(client: TestClient, store: Store
     assert result["library"] == {"projects": 2, "bricks": 6, "shapes": 0, "built": 1}
 
 
+def test_statistics_prefer_the_sliced_duration(store: Store) -> None:
+    _printed(store, "tour", "x2d", "done", '{"3001": 8}', "2026-12-05")
+    _printed(store, "tour", "x2d", "failed", '{"3001": 8}', "2026-12-05")
+    with store._db() as db:
+        db.execute("INSERT INTO print_facts VALUES (1, 3600, '{}', '', 0)")
+        db.execute("INSERT INTO print_facts VALUES (2, 14400, '{}', '', 0)")
+    real = statistics.statistics(store)["real"]
+    # Finie en 1 h, vue finie 2 h après ; l'autre, arrêtée à la moitié de ses 4 h.
+    assert (real["seconds"], real["grams"]) == (3600 + 7200, 15)
+
+
 def test_statistics_keep_the_name_of_deleted_projects(store: Store) -> None:
     _printed(store, "tour", "x2d", "done", '{"3001": 8}', "2026-12-05")
     store.trash("tour")

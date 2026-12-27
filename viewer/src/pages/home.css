@@ -3,7 +3,7 @@
 .choices {
   display: grid;
   grid-template-columns: 610fr 377fr 233fr;
-  grid-template-rows: 233px 144px;
+  grid-template-rows: 14.5625rem 9rem;
   gap: var(--f13);
 }
 .choices li {
@@ -32,7 +32,7 @@
   display: grid;
   gap: var(--f3);
   align-content: start;
-  max-width: 233px;
+  max-width: 14.5625rem;
 }
 .about strong {
   font-size: var(--t21);
@@ -54,10 +54,10 @@
   padding: var(--f13) var(--f21);
 }
 .choice-idea .about {
-  max-width: 144px;
+  max-width: 9rem;
 }
 .choice-file .about {
-  max-width: 89px;
+  max-width: 5.5625rem;
 }
 .choice-file a {
   padding: var(--f13);
@@ -93,7 +93,7 @@
 }
 .resume {
   display: grid;
-  grid-template-columns: minmax(8rem, 377fr) 144px 610fr;
+  grid-template-columns: minmax(8rem, 377fr) 9rem 610fr;
   gap: var(--f3) var(--f21);
   align-items: baseline;
   padding: var(--f13) var(--f13);
@@ -110,28 +110,26 @@
 .resume[data-state="failed"] .note {
   color: var(--alert);
 }
-@media (max-width: 987px) {
-  .choices {
-    grid-template-columns: 1fr 1fr;
-    grid-template-rows: repeat(2, 144px);
-  }
-  .choices li {
-    grid-area: auto;
-  }
-  .choices a,
-  .choice-file a {
-    padding: var(--f13) var(--f21);
-  }
-  .choices .about {
-    max-width: 144px;
-  }
-  .choices strong {
-    font-size: var(--t21);
-  }
-  .choices .scene {
-    right: var(--f13);
-    height: 118px;
-  }
+.tight .choices {
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(2, 9rem);
+}
+.tight .choices li {
+  grid-area: auto;
+}
+.tight .choices a,
+.tight .choice-file a {
+  padding: var(--f13) var(--f21);
+}
+.tight .choices .about {
+  max-width: 9rem;
+}
+.tight .choices strong {
+  font-size: var(--t21);
+}
+.tight .choices .scene {
+  right: var(--f13);
+  height: 118px;
 }
 @media (max-width: 600px) {
   .resume {

@@ -3,7 +3,13 @@ import "./shopping.css";
 import { count, el, plural, sentence } from "./dom.js";
 
 const day = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "UTC" });
-const euros = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+export const euros = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+
+// Coût d'un modèle : filament et électricité.
+export function costText(cost) {
+  if (!cost.complete) return `environ ${euros.format(cost.filament)} de filament, sans l'électricité tant que tout n'est pas découpé`;
+  return `environ ${euros.format(cost.total)}, dont ${euros.format(cost.electricity)} d'électricité`;
+}
 
 export function offerLine(label, offer) {
   if (!offer) return null;

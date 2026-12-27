@@ -2,6 +2,22 @@
 
 Ouvrir « Brick Factory » (Cmd+Espace), ou l'adresse http://127.0.0.1:8765 après `uv run bf serve api`. Les pages :
 
+## Visite guidée et affichage
+
+À la première ouverture, une visite en huit étapes montre l'accueil et chaque page. « Suivant » ou
+les flèches du clavier l'avancent, « Passer la visite » ou Échap la ferment pour de bon.
+
+Le bouton « Aa », en haut à droite, règle :
+
+| Réglage | Choix |
+|---|---|
+| Couleurs | comme le Mac, clair ou sombre, y compris la vue 3D |
+| Taille du texte | normal (16), grand (18), très grand (21) |
+| Visite guidée | la revoir |
+
+Les réglages sont gardés par la fenêtre où on les fait : l'app et un navigateur ont chacun les
+leurs. La notice en PDF et les photos des sets restent sur fond blanc.
+
 ## Accueil : un nouveau projet
 
 | Départ | Ce que tu donnes | Ce que l'app fait | Où elle t'attend |
@@ -111,7 +127,7 @@ réglages de calibration sont en service ne peut pas être supprimé.
 
 ## Modèle
 
-La même vue 3D qu'avant. « Feuilleter en 3D » montre une étape à la fois, en grand : les
+La même vue 3D qu'avant. « Monter en 3D » montre une étape à la fois, en grand : les
 pièces à prendre dans leur cadre, le numéro de l'étape, les pièces nouvelles en orange. Les
 flèches du clavier tournent les pages. Les plateaux se parcourent de la même façon.
 

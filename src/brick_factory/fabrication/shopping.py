@@ -247,6 +247,14 @@ def _best(matches: list[_Match]) -> list[_Match]:
     return [m for m in matches if (m.close, m.product.equivalent) == top]
 
 
+def price_per_kg(code: int, catalog: Catalog) -> float:
+    """€ par kg du filament conseillé pour cette couleur, sinon du moins cher équivalent."""
+    found = [m.product for m in _best(_matches(code, catalog))] or [
+        p for p in catalog.product if p.equivalent
+    ]
+    return min(p.price / p.grams for p in found) * 1000
+
+
 def _spools(match: _Match, missing: float) -> int:
     return math.ceil(missing / match.product.grams)
 

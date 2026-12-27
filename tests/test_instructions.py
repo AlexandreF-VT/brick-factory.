@@ -295,11 +295,39 @@ def test_viewer_reads_the_booklet(project: tuple[Store, Version], library: LDraw
     assert steps[2]["shown"] == [*steps[1]["added"], *steps[2]["added"]]
     assert steps[3]["subassembly"] == {"letter": "A", "count": 2}
     assert sorted(steps[-1]["shown"]) == list(range(8))
+    # Une pièce vient d'en haut : Y négatif dans le fichier LDraw. Les tours arrivent d'un bloc.
+    assert steps[0]["moves"] == [{"pieces": [0], "from": [0, -1, 0]}]
+    assert [len(move["pieces"]) for move in steps[3]["moves"]] == [3, 3]
+    (bag,) = data["bags"]
+    assert (bag["first"], bag["pieces"]) == (0, 8)
+    assert sorted(row["count"] for row in bag["parts"]) == [1, 1, 6]
     np.testing.assert_allclose(steps[0]["turn"], np.eye(3).ravel(), atol=1e-9)
     assert steps[0]["look"][1] == pytest.approx(-0.5)  # vue plongeante de 30°
     pdf = client.get(data["pdf"])
     assert pdf.headers["content-type"] == "application/pdf"
     assert pdf.content.startswith(b"%PDF")
+
+
+def test_bags_hold_every_piece_once(
+    settings: Settings, library: LDrawLibrary, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from brick_factory.instructions import layout
+
+    monkeypatch.setattr(layout, "_LOTS_FROM", 20)
+    monkeypatch.setattr(layout, "_LOT_SIZE", 10)
+    store = Store(settings)
+    store.create_project("Mur")
+    model = place("Mur", _wall(15), library)
+    version = store.add_version("mur", model, model.to_ldraw(library))
+    notice = notices.build(store, version, library)
+    data = notices.describe(store, version)
+    bags = data["bags"]
+    assert len(bags) == notice.lots == 3
+    assert sum(bag["pieces"] for bag in bags) == 30
+    assert all(bag["pieces"] == sum(row["count"] for row in bag["parts"]) for bag in bags)
+    # Chaque sachet commence là où ses étapes commencent.
+    firsts = [next(n for n, s in enumerate(data["steps"]) if s["bag"] == b["number"]) for b in bags]
+    assert firsts == [bag["first"] for bag in bags]
 
 
 def test_command_line(project: tuple[Store, Version]) -> None:
