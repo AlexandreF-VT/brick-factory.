@@ -6,6 +6,7 @@ import { scene } from "../bricks.js";
 import { el } from "../dom.js";
 import { currentStep, progressText } from "./journey.js";
 import { isShown } from "../router.js";
+import { firstVisit } from "../visit.js";
 import { card, WATCH_MS } from "./library.js";
 
 const CHOICES = [
@@ -91,7 +92,7 @@ export default {
         ),
         el(
           "ul",
-          { class: "choices two" },
+          { class: "choices two fun" },
           FUN.map(([page, drawing, title, text]) =>
             el("li", {}, el("a", { class: "box", href: `#${page}` }, scene(drawing),
               el("span", { class: "about" }, el("strong", {}, title), el("span", { class: "note" }, text)))),
@@ -101,6 +102,9 @@ export default {
       ),
     );
   },
-  show: refresh,
+  show() {
+    refresh();
+    firstVisit();
+  },
   hide: () => clearTimeout(timer),
 };

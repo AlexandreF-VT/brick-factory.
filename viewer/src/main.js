@@ -1,14 +1,24 @@
 import "@fontsource-variable/rubik";
 import "./style.css";
 import { followView } from "./api.js";
+import { displayMenu } from "./display.js";
 import pages from "./pages/index.js";
 import { receive } from "./pages/model.js";
-import { follow, go, start } from "./router.js";
+import { follow, go, isShown, start } from "./router.js";
+import { startVisit } from "./visit.js";
 
 //: Une vue demandée il y a moins longtemps vient d'ouvrir cette fenêtre : la montrer.
 const RECENT_MS = 60_000;
 
 start(pages, document.getElementById("nav"), document.getElementById("pages"));
+document.querySelector("header").append(
+  displayMenu(() => {
+    // Elle commence sur l'accueil ; changer de page la fermerait.
+    if (!isShown("accueil")) window.addEventListener("hashchange", () => setTimeout(startVisit), { once: true });
+    go("accueil");
+    if (isShown("accueil")) startVisit();
+  }),
+);
 
 // Un fichier lâché à côté de sa zone ne doit pas remplacer la page.
 for (const type of ["dragover", "drop"]) window.addEventListener(type, (event) => event.preventDefault());

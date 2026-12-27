@@ -13,6 +13,7 @@ from brick_factory.fabrication.planning import MARGIN_MM, SPACING_MM, Options, p
 from brick_factory.fabrication.presets import PresetLibrary
 from brick_factory.fabrication.profiles import load_filament, load_printer
 from brick_factory.fabrication.slicing import read_report
+from brick_factory.project import quality
 from brick_factory.project.model import Brick, place
 from brick_factory.project.prints import set_stock
 from brick_factory.project.store import Store, Version
@@ -183,7 +184,9 @@ def test_model_to_sliced_plates(project: tuple[Store, Version], slicer: Path) ->
     assert not list(fabrication.folder(store, version).glob("*.gcode.3mf"))
 
 
-def test_fine_nozzle_uses_its_own_presets(project: tuple[Store, Version], slicer: Path) -> None:
+def test_fine_nozzle_uses_its_own_presets(
+    project: tuple[Store, Version], slicer: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     store, version = project
     plan = fabrication.make(store, version, None, Options(nozzle=0.2, layer_height=0.08))
     assert any("0,2 mm" in w for w in plan.warnings)
@@ -192,6 +195,11 @@ def test_fine_nozzle_uses_its_own_presets(project: tuple[Store, Version], slicer
     seen = json.loads((slicer / "seen.json").read_text())
     assert seen["machine"]["nozzle"] == ["0.2"]
     assert (seen["process"]["layer_height"], seen["process"]["wall_loops"]) == ("0.08", "6")
+    # Des parois ajoutées par le suivi de qualité gardent leur épaisseur.
+    monkeypatch.setattr(quality, "tuning", lambda _: quality.Tuning({"fragile": 1}))
+    fabrication.slice_all(store, version, [2])
+    seen = json.loads((slicer / "seen.json").read_text())
+    assert seen["process"]["wall_loops"] == "8"
 
 
 def test_slicer_failure_and_modified_plate(project: tuple[Store, Version], slicer: Path) -> None:
@@ -236,3 +244,25 @@ def test_duration() -> None:
     assert [fabrication.duration(s) for s in (10, 3000, 6720, 100_000)] == [
         "1 min", "50 min", "1 h 52", "1 j 3 h",
     ]  # fmt: skip
+
+
+def test_ratings_reach_the_slicer(
+    project: tuple[Store, Version], slicer: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+
+    store, version = project
+    base = fabrication.make(store, version, None)
+    assert (base.fit_level, base.fit_base != "") == (0, True)
+    found = quality.Tuning({"decolle": 2, "fils": 1}, {base.fit_base: -2})
+    monkeypatch.setattr(quality, "tuning", lambda _: found)
+    plan = fabrication.make(store, version, None)
+    assert plan.fit_level == -2 and plan.fabrication is not None
+    assert plan.fabrication.offsets.stud == -0.02
+    plan = fabrication.slice_all(store, version, [1])
+    cut = plan.plates[0].sliced
+    assert cut is not None and cut.tuning == {"decolle": 2, "fils": 1}
+    seen = json.loads((slicer / "seen.json").read_text())
+    assert seen["process"]["brim_type"] == ["outer_only", "outer_only"]
+    assert seen["process"]["wall_loops"] == "3"
+    assert seen["filament"]["nozzle_temperature"] == "265"
+    assert seen["filament"]["textured_plate_temp"] == "95"

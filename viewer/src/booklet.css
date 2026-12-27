@@ -1,0 +1,39 @@
+/* Pièces à prendre et sachets : les cadres blancs de la notice imprimée. */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(89px, 1fr));
+  gap: var(--f5);
+}
+.tile {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: var(--f3);
+  padding: var(--f5);
+  font-size: var(--t13);
+  line-height: 1.25;
+  text-align: center;
+  background: var(--box);
+  -webkit-tap-highlight-color: transparent;
+}
+.tile img {
+  width: 55px;
+  height: 55px;
+}
+.tile strong {
+  font-size: var(--t16);
+}
+.tile[aria-pressed="true"] {
+  opacity: 0.45;
+  border-style: dashed;
+}
+.bag summary {
+  padding: var(--f8) 0;
+  cursor: pointer;
+}
+.bag.sorted summary .note {
+  color: var(--ok);
+}
+.bag .tiles {
+  padding-bottom: var(--f13);
+}

@@ -88,12 +88,25 @@ const SCENES = {
     [1.4, 1, 9.8, 1.2, 1, 2.8, YELLOW, false],
     [1.3, 0.9, 12.6, 1.4, 1.2, 1.2, BROWN, false],
   ],
+  // Une ligne par étape de la visite guidée.
+  visit: [
+    [0, 0, 0, 5, 5, 1, GREEN],
+    [1, 1, 1, 3, 3, 2, WHITE],
+    [1, 1, 3, 3, 3, 2, BLUE],
+    [1, 1, 5, 3, 3, 1, YELLOW],
+    [1, 1, 6, 3, 3, 2, RED],
+    [1, 1, 8, 2, 2, 1, RED],
+    [1, 1, 9, 1, 1, 1, DARK],
+    [1, 1, 10, 1, 1, 1, WHITE],
+    [1, 1, 11, 1, 1, 1, DARK],
+  ],
 };
 
-export function scene(name) {
+// Les `steps` premières briques d'une scène, dans le cadre de la scène entière.
+export function build(name, steps) {
   const svg = document.createElementNS(NS, "svg");
   const group = document.createElementNS(NS, "g");
-  for (const one of SCENES[name]) brick(group, one);
+  for (const one of SCENES[name].slice(0, steps)) brick(group, one);
   if (name === "photo") {
     // Objectif rond, plaqué sur la face avant de l'appareil.
     const [cx, cy] = at(2.5, 2, 4.4);
@@ -117,3 +130,5 @@ export function scene(name) {
   svg.setAttribute("class", "scene");
   return svg;
 }
+
+export const scene = (name) => build(name);

@@ -1,0 +1,43 @@
+.display {
+  position: relative;
+  margin-left: auto;
+}
+#status:not([hidden]) + .display {
+  margin-left: 0;
+}
+#display-open {
+  padding: var(--f5) var(--f8);
+  font-weight: 600;
+}
+#display {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + var(--f8));
+  right: 0;
+  display: grid;
+  gap: var(--f13);
+  width: max-content;
+  max-height: calc(100vh - 89px);
+  overflow-y: auto;
+  padding: var(--f21);
+}
+#display fieldset {
+  display: grid;
+  gap: var(--f5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#display legend {
+  padding: 0 0 var(--f5);
+  font-weight: 600;
+}
+#display label {
+  display: flex;
+  align-items: center;
+  gap: var(--f8);
+  cursor: pointer;
+}
+#display input {
+  margin: 0;
+}

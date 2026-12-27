@@ -60,9 +60,9 @@ _MIN_SCALE = 0.42 * REAL_SIZE
 _PARTS_SCALE = 0.55 * REAL_SIZE
 #: Réduction d'image admise pour garder plusieurs étapes sur une page.
 _TOLERANCE = 0.88
-#: Au-delà, la notice est découpée en lots numérotés.
-_LOTS_FROM = 200
-_LOT_SIZE = 110
+#: À partir de ce nombre de pièces, la notice est découpée en lots : les sachets de LEGO.
+_LOTS_FROM = 120
+_LOT_SIZE = 80
 
 PAGE = "#EDF3F8"
 PANEL = "#FFF3D1"
@@ -107,6 +107,8 @@ class Page:
     total: int = 0
     """Lignes de l'inventaire entier, dont cette page montre une partie."""
     lot: int = 0
+    pieces: int = 0
+    """Pièces du lot entier."""
 
 
 @dataclass
@@ -115,6 +117,8 @@ class Booklet:
     pages: int
     steps: int
     lots: int
+    bags: list[int]
+    """Rang, dans l'ordre de lecture, de la première étape de chaque lot (un sachet)."""
     step_pages: dict[str, int]
     """Page de chaque étape, par nom d'étape."""
 
@@ -189,9 +193,9 @@ class _Writer:
                 progress(number, len(pages))
         self.pdf.save()
         draft.replace(self.path)
-        return Booklet(
-            self.path, len(pages), len(self.plan.flow), max(p.lot for p in pages), step_pages
-        )
+        starts = {lot: n for n, lot in reversed(list(enumerate(self._lot_of.values())))}
+        bags = sorted(starts.values())
+        return Booklet(self.path, len(pages), len(self.plan.flow), len(bags), bags, step_pages)
 
     def pages(self) -> list[Page]:
         lots = self._lots()
@@ -207,7 +211,9 @@ class _Writer:
                 ]
                 lines = self.part_lines(added)
                 for part in self._sheets(lines, self._lot_top):
-                    pages.append(Page("lot", lines=part, total=len(lines), lot=number))
+                    pages.append(
+                        Page("lot", lines=part, total=len(lines), lot=number, pieces=len(added))
+                    )
             pages += self._paginate(flow)
         lines = self.part_lines(range(len(self.scene.model.bricks)))
         for sheet in self._sheets(lines, self.margin):
@@ -672,6 +678,10 @@ class _Writer:
         x, y = self.margin + 38 * u, self.margin + 42 * u
         self._disc(x, y, 38 * u, INK)
         self._text(x, y + 17 * u, str(page.lot), 48 * u, bold=True, color="#FFFFFF", align="center")
+        x += 54 * u
+        self._text(x, y + 1 * u, f"Sachet {page.lot}", 24 * u, bold=True)
+        count = f"{page.pieces} pièce" + ("s" if page.pieces > 1 else "")
+        self._text(x, y + 22 * u, f"{count} à réunir avant de monter", 13 * u, color=SOFT)
         self._sheet(page, self._lot_top)
 
     def _parts_page(self, page: Page) -> None:

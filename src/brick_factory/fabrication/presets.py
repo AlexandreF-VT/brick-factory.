@@ -9,6 +9,7 @@ ses mises à jour, et rien n'est recopié dans ce dépôt.
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -107,21 +108,31 @@ def write_presets(
     supports: bool,
     folder: Path,
     infill: int | None = None,
+    process_changes: Mapping[str, str | int | float] | None = None,
+    filament_changes: Mapping[str, str | int | float] | None = None,
     nozzle: float = NOZZLE,
 ) -> tuple[Path, Path, Path]:
     """Écrit les trois fichiers à donner au logiciel : machine, impression, filament."""
     machine_name = printer.slicing(nozzle).machine
     process = process_name(printer, layer_height, nozzle)
-    material = filament.slicing(nozzle)
-    changes = {**material.process, "enable_support": int(supports)}
+    chosen = filament.slicing(nozzle)
+    changes = {
+        **chosen.process,
+        **(process_changes or {}),
+        "enable_support": int(supports),
+    }
+    if process_changes and "wall_loops" in process_changes:
+        # Compté pour la buse de 0,4 mm : même épaisseur avec des traits plus fins.
+        changes["wall_loops"] = round(float(process_changes["wall_loops"]) * NOZZLE / nozzle)
     if infill is not None:
         changes["sparse_infill_density"] = f"{infill}%"
     if supports:
         changes["support_type"] = "tree(auto)"
+    material = {**chosen.filament, **(filament_changes or {})}
     wanted: tuple[tuple[str, str, dict[str, str | int | float]], ...] = (
         ("machine", machine_name, {}),
         ("process", process, changes),
-        ("filament", material.preset, material.filament),
+        ("filament", chosen.preset, material),
     )
     folder.mkdir(parents=True, exist_ok=True)
     paths = []
