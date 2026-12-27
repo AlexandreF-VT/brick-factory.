@@ -29,6 +29,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from brick_factory import __version__, doctor, shapes
 from brick_factory.api import workshop
 from brick_factory.api.guide import guide_router
+from brick_factory.api.share import NoticeShare, Shared
 from brick_factory.api.watch import keep_watching
 from brick_factory.checks.report import check_version
 from brick_factory.config import Settings, get_settings
@@ -45,7 +46,7 @@ from brick_factory.project import costs
 from brick_factory.project.hashing import file_sha256
 from brick_factory.project.model import Brick, BrickModel, place
 from brick_factory.project.prints import PrintDesk
-from brick_factory.project.store import Store
+from brick_factory.project.store import Store, Version
 from brick_factory.sources.ldraw_geometry import LDrawLibrary, open_library
 from brick_factory.sources.ldraw_pack import pack
 from brick_factory.sources.set_import import load_check
@@ -88,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        share.stop()
 
     app = FastAPI(title="Brick Factory", version=__version__, lifespan=lifespan)
     app.add_middleware(
@@ -95,6 +97,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.viewers = 0
     store = Store(settings)
+    share = NoticeShare(settings)
 
     def library() -> LDrawLibrary | None:
         root = doctor.ldraw_root(settings)
@@ -190,16 +193,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/projects/{project}/versions/{number}/instructions")
     def version_instructions(project: str, number: int) -> dict[str, Any]:
-        """Étapes de la notice, à feuilleter en 3D."""
+        """Étapes de la notice, à monter en 3D, et sachets."""
         return notices.describe(store, store.version(project, number))
 
-    @app.get("/api/projects/{project}/versions/{number}/instructions.pdf")
-    def version_pdf(project: str, number: int) -> FileResponse:
-        version = store.version(project, number)
+    def notice_pdf(version: Version) -> Path:
         notice = notices.load(store, version)
         if notice is None:
             raise NotFoundError("pas encore de notice pour cette version")
-        path = Path(notice.pdf)
+        return Path(notice.pdf)
+
+    @app.get("/api/projects/{project}/versions/{number}/instructions.pdf")
+    def version_pdf(project: str, number: int) -> FileResponse:
+        path = notice_pdf(store.version(project, number))
         return FileResponse(
             path,
             media_type="application/pdf",
@@ -207,6 +212,41 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             content_disposition_type="inline",
             headers={"Cache-Control": "no-cache"},
         )
+
+    # --- Notice sur l'iPhone ou l'iPad --------------------------------------------
+
+    @app.get("/api/share")
+    def share_status() -> dict[str, Any]:
+        return share.status()
+
+    @app.post(
+        "/api/projects/{project}/versions/{number}/share",
+        dependencies=[Depends(_require_viewer)],
+    )
+    def share_notice(project: str, number: int) -> dict[str, Any]:
+        """Ouvre un lien, sur le réseau de la maison, vers cette notice et rien d'autre."""
+        version = store.version(project, number)
+        notice_pdf(version)  # refuse tout de suite s'il n'y a pas de notice
+
+        def data() -> dict[str, Any]:
+            model = store.load_model(version)
+            return {
+                **notices.describe(store, version),
+                **packed(store.load_ldraw(version)),
+                "title": model.title,
+                "project": version.project_id,
+                "version": version.number,
+                "bricks": [b.model_dump() for b in model.bricks],
+                "pdf": "notice.pdf",
+            }
+
+        return share.start(
+            Shared(version.project_id, version.number, data, lambda: notice_pdf(version))
+        )
+
+    @app.delete("/api/share", dependencies=[Depends(_require_viewer)])
+    def stop_sharing() -> dict[str, Any]:
+        return share.stop()
 
     def approval_dict(project: str, number: int) -> dict[str, Any]:
         status = store.approval_status(store.version(project, number))

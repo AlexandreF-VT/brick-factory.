@@ -51,6 +51,9 @@ docstrings et messages utilisateur en français.
   de `display.js`. Textes en `rem`, et seuils de largeur par les classes `.tight` et `.tighter` :
   la taille du texte est réglable. Nouvelle page : l'ajouter à la visite guidée (`visit.js`).
 - Supprimer un projet (`guide/trash.py`) : Alexandre seul, dans l'app ; aucun outil MCP.
+- Notice sur l'iPhone ou l'iPad (`api/share.py`) : serveur à part, en lecture seule, ouvert par
+  Alexandre seul dans l'app. L'app complète, elle, n'écoute que sur 127.0.0.1 : ne pas l'ouvrir
+  au réseau.
 - Restaurer une sauvegarde remplace tous les projets : seulement à la demande d'Alexandre.
 - Programmes externes (Bambu Studio, LeoCAD, LPub3D, Blender, LDView) : trouvés par
   `config.find_tool`, signalés par `bf doctor`.

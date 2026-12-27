@@ -7,6 +7,8 @@ export default defineConfig({
     proxy: { "/api": "http://127.0.0.1:8765" },
   },
   build: {
+    // L'app, et la notice pour l'iPhone ou l'iPad (servie à part, voir api/share.py).
+    rollupOptions: { input: ["index.html", "notice.html"] },
     outDir: "dist",
     emptyOutDir: true,
     chunkSizeWarningLimit: 1000,
