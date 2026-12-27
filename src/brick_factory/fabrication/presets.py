@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from brick_factory.errors import BrickFactoryError
-from brick_factory.fabrication.profiles import FilamentProfile, PrinterProfile
+from brick_factory.fabrication.profiles import NOZZLE, FilamentProfile, PrinterProfile
 
 #: Clés de gestion des profils, sans effet sur la découpe.
 _BOOKKEEPING = frozenset({"inherits", "include", "instantiation", "setting_id", "description"})
@@ -89,12 +89,13 @@ def find_library(program: Path, machine: str) -> PresetLibrary:
     raise BrickFactoryError(f"profils de découpe introuvables à côté de {program}")
 
 
-def process_name(printer: PrinterProfile, layer_height: float) -> str:
-    choices = printer.slicer.process
+def process_name(printer: PrinterProfile, layer_height: float, nozzle: float = NOZZLE) -> str:
+    choices = printer.slicing(nozzle).process
     name = choices.get(f"{layer_height:.2f}")
     if name is None:
         raise BrickFactoryError(
-            f"hauteur de couche {layer_height:g} mm non prévue ({', '.join(sorted(choices))})"
+            f"hauteur de couche {layer_height:g} mm non prévue avec la buse de {nozzle:g} mm "
+            f"({', '.join(sorted(choices))})"
         )
     return name
 
@@ -109,24 +110,29 @@ def write_presets(
     infill: int | None = None,
     process_changes: Mapping[str, str | int | float] | None = None,
     filament_changes: Mapping[str, str | int | float] | None = None,
+    nozzle: float = NOZZLE,
 ) -> tuple[Path, Path, Path]:
     """Écrit les trois fichiers à donner au logiciel : machine, impression, filament."""
-    machine_name = printer.slicer.machine
-    process = process_name(printer, layer_height)
+    machine_name = printer.slicing(nozzle).machine
+    process = process_name(printer, layer_height, nozzle)
+    chosen = filament.slicing(nozzle)
     changes = {
-        **filament.slicer.process,
+        **chosen.process,
         **(process_changes or {}),
         "enable_support": int(supports),
     }
+    if process_changes and "wall_loops" in process_changes:
+        # Compté pour la buse de 0,4 mm : même épaisseur avec des traits plus fins.
+        changes["wall_loops"] = round(float(process_changes["wall_loops"]) * NOZZLE / nozzle)
     if infill is not None:
         changes["sparse_infill_density"] = f"{infill}%"
     if supports:
         changes["support_type"] = "tree(auto)"
-    material = {**filament.slicer.filament, **(filament_changes or {})}
+    material = {**chosen.filament, **(filament_changes or {})}
     wanted: tuple[tuple[str, str, dict[str, str | int | float]], ...] = (
         ("machine", machine_name, {}),
         ("process", process, changes),
-        ("filament", filament.slicer.preset, material),
+        ("filament", chosen.preset, material),
     )
     folder.mkdir(parents=True, exist_ok=True)
     paths = []

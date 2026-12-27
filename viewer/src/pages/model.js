@@ -22,6 +22,7 @@ import {
 } from "../api.js";
 import { Player, bagList, drawParts, stepNotes, toTake } from "../booklet.js";
 import { date as format, duration, plural, sentence } from "../dom.js";
+import { hideRemix, restMotion, showRemix } from "../remix.js";
 import { bricksForm, printForm } from "../shape-form.js";
 import { costText, shoppingList } from "../shopping.js";
 import { go, isShown } from "../router.js";
@@ -67,6 +68,7 @@ async function display(view) {
   showMessage("Chargement…");
   try {
     const model = await loadModel(view);
+    hideRemix();
     if (model.shape) {
       const shape = await loadShape(model);
       if (mine !== request) return;
@@ -82,10 +84,11 @@ async function display(view) {
     if (mine !== request) return;
     current = model;
     stage.explosion = view.mode === "exploded" ? 1 : 0;
-    stage.show(scene, model.inventory?.layout === "parts");
+    stage.show(scene, model.flat || model.inventory?.layout === "parts");
     showMessage("");
     showPanel(model);
     showCheck(model, view.mode === "defects");
+    showRemix(model, stage, display);
     showBooklet(model, view.mode === "instructions" ? (view.step ?? "") : null);
     showPlates(model, view.mode === "plates" ? view.plate : null);
   } catch (error) {
@@ -250,6 +253,8 @@ function showMode() {
   const reading = player.index !== null;
   $("explode-field").hidden = reading || plate !== null || Boolean(current?.shape);
   $("step-field").hidden = reading || plate !== null || !current || current.steps < 2;
+  $("motion-field").hidden = reading || plate !== null || !current?.motion;
+  if (reading || plate !== null) restMotion();
   $("booklet-moves").hidden = $("booklet-close").hidden = $("sheet").hidden = !reading;
   $("plate-moves").hidden = plate === null;
   // Pendant le montage, toute la place va à l'étape.
@@ -279,6 +284,7 @@ async function showPlates(model, wanted) {
   $("prepare").hidden =
     Boolean(model.shape) ||
     found.plates.length > 0 ||
+    found.from_stock > 0 ||
     model.project.startsWith("calibration-") ||
     model.version !== Math.max(...model.versions);
   $("prepare-error").hidden = true;
@@ -346,6 +352,7 @@ function showPlateMode() {
   $("shape").hidden = open || !shape;
   $("booklet").hidden = open;
   $("selection").hidden = open || shape;
+  $("remix").hidden = open || !$("remix").children.length;
   $("bom").parentElement.hidden = shape;
   if (!open) $("booklet").hidden = !booklet.steps.length;
   $("check").hidden = open || shape || current.project === undefined;
@@ -377,10 +384,11 @@ function showPlateFacts() {
   const facts = [
     plural(plate.pieces, "pièce") + (plate.spares ? `, dont ${plate.spares} de rechange` : ""),
     `Couche de ${number.format(tray.layer_height)} mm`,
+    tray.nozzle < 0.4 && `Buse de ${number.format(tray.nozzle)} mm à monter`,
     plate.supports ? "Avec supports" : "Sans supports",
     `${number.format(plate.grams)} g d'ABS`,
     plate.seconds === null ? "Durée inconnue : pas encore découpé" : `${duration(plate.seconds)} d'impression`,
-  ];
+  ].filter(Boolean);
   if (plate.done) facts.push(`Déjà imprimé ${plate.done} fois`);
   $("plate-facts").replaceChildren(...facts.map((text) => item(text)));
 }
@@ -645,7 +653,10 @@ async function change(action) {
 $("version").addEventListener("change", ({ target }) =>
   display({ kind: "project", project: current.project, version: Number(target.value) }),
 );
-$("explode").addEventListener("input", ({ target }) => stage.setExplosion(Number(target.value)));
+$("explode").addEventListener("input", ({ target }) => {
+  restMotion();
+  stage.setExplosion(Number(target.value));
+});
 $("step").addEventListener("input", ({ target }) => {
   showStep();
   stage.setStep(Number(target.value));

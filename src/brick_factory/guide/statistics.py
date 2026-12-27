@@ -45,7 +45,7 @@ def statistics(store: Store) -> dict[str, Any]:
 
 
 def _library(store: Store) -> dict[str, int]:
-    built = library._built(store)
+    built = library.built_projects(store)
     count = {"projects": 0, "bricks": 0, "shapes": 0, "built": 0}
     for project in store.projects():
         if project.latest == 0 or project.id.startswith(library.CALIBRATION):

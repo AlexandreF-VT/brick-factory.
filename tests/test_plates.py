@@ -13,6 +13,7 @@ from brick_factory.fabrication.planning import MARGIN_MM, SPACING_MM, Options, p
 from brick_factory.fabrication.presets import PresetLibrary
 from brick_factory.fabrication.profiles import load_filament, load_printer
 from brick_factory.fabrication.slicing import read_report
+from brick_factory.project import quality
 from brick_factory.project.model import Brick, place
 from brick_factory.project.prints import set_stock
 from brick_factory.project.store import Store, Version
@@ -183,6 +184,24 @@ def test_model_to_sliced_plates(project: tuple[Store, Version], slicer: Path) ->
     assert not list(fabrication.folder(store, version).glob("*.gcode.3mf"))
 
 
+def test_fine_nozzle_uses_its_own_presets(
+    project: tuple[Store, Version], slicer: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, version = project
+    plan = fabrication.make(store, version, None, Options(nozzle=0.2, layer_height=0.08))
+    assert any("0,2 mm" in w for w in plan.warnings)
+    plan = fabrication.slice_all(store, version, [1])
+    assert plan.plates[0].sliced is not None, plan.plates[0].error
+    seen = json.loads((slicer / "seen.json").read_text())
+    assert seen["machine"]["nozzle"] == ["0.2"]
+    assert (seen["process"]["layer_height"], seen["process"]["wall_loops"]) == ("0.08", "6")
+    # Des parois ajoutées par le suivi de qualité gardent leur épaisseur.
+    monkeypatch.setattr(quality, "tuning", lambda _: quality.Tuning({"fragile": 1}))
+    fabrication.slice_all(store, version, [2])
+    seen = json.loads((slicer / "seen.json").read_text())
+    assert seen["process"]["wall_loops"] == "8"
+
+
 def test_slicer_failure_and_modified_plate(project: tuple[Store, Version], slicer: Path) -> None:
     store, version = project
     fabrication.make(store, version, None)
@@ -230,7 +249,6 @@ def test_duration() -> None:
 def test_ratings_reach_the_slicer(
     project: tuple[Store, Version], slicer: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from brick_factory.project import quality
 
     store, version = project
     base = fabrication.make(store, version, None)

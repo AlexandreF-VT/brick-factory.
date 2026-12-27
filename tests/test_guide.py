@@ -61,6 +61,7 @@ def quick(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         state["plan"] = SimpleNamespace(
             plates=[SimpleNamespace(number=1, color_code=4, sliced=sliced, error="profil absent")],
             skipped=[],
+            from_stock=0,
         )
 
     ready = {"status": "ready", "steps": 2, "pages": 4}

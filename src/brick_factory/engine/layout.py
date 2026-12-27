@@ -22,6 +22,8 @@ from brick_factory.parts.spec import Family, PartSpec
 if TYPE_CHECKING:
     import numpy as np
 
+    from brick_factory.engine.stock import Stock
+
 #: Hauteur d'une brique, en plaques.
 BAND = 3
 #: Plus grandes pièces posées par le moteur (les autres servent peu et se déforment en ABS).
@@ -83,15 +85,29 @@ def _sizes(family: Family, plates: int) -> dict[tuple[int, int], PartSpec]:
 class Layout:
     """Grille en cours de remplissage."""
 
-    def __init__(self, form: Form, phase: int, seed: int, *, tiles: bool) -> None:
+    def __init__(
+        self,
+        form: Form,
+        phase: int,
+        seed: int,
+        *,
+        tiles: bool,
+        stock: Stock | None = None,
+        fixed: Iterable[Placed] = (),
+    ) -> None:
+        """``stock`` : pièces permises, comptées. ``fixed`` : pièces d'un mécanisme, déjà
+        posées et jamais déplacées."""
         import numpy as np
 
         self.full = form.full.copy()
+        self.kept_clear = form.clear
+        """Cellules à laisser vides : le passage d'un axe, le débattement d'une roue."""
         self.tint = form.tint
         self.phase = phase
         self.seed = seed
         self.tiles = tiles
         self.rng = random.Random(seed)
+        self.stock = stock
         self.pieces: dict[int, Placed] = {}
         self._next = 0
         shape = self.full.shape
@@ -100,6 +116,7 @@ class Layout:
         """Pièce qui offre un tenon au-dessus de la cellule."""
         self.seat = np.full(shape, -1, dtype=np.int32)
         """Pièce qui se pose sur un tenon par le dessous de la cellule."""
+        self.fixed = frozenset(self.add(piece) for piece in fixed)
 
     # --- Poser et retirer ------------------------------------------------------
 
@@ -114,6 +131,8 @@ class Layout:
         self._write(self.pieces.pop(number), -1)
 
     def _write(self, piece: Placed, number: int) -> None:
+        if self.stock is not None:
+            self.stock.move(piece.spec, piece.tint, -1 if number >= 0 else 1)
         for x, y, carries, receives in piece.columns():
             self.owner[x, y, piece.z : piece.top] = number
             if carries:
@@ -164,6 +183,11 @@ class Layout:
         return [
             i for i, p in self.pieces.items() if p.width * p.depth > 1 and p.z > 0 and held[i] < 2
         ]
+
+    def gaps(self) -> np.ndarray:
+        """Cellules restées vides : avec un stock compté, il peut manquer une pièce."""
+        result: np.ndarray = self.full & (self.owner < 0)
+        return result
 
     # --- Remplir ---------------------------------------------------------------
 
@@ -252,9 +276,18 @@ class Layout:
                 for sy in (1, -1):
                     for box, shade in self._boxes(colour, x, y, sx, sy, widest, sizes):
                         score = self._score(box, under, over, z)
+                        if self.stock is not None:
+                            found = self.stock.pick(sizes[box[2], box[3]], shade)
+                            if found is None:
+                                continue
+                            shade, distance = found
+                            score -= distance
                         if score > best_score:
                             best, best_score = (box, shade), score
-            assert best is not None  # une pièce 1 × 1 convient toujours
+            if best is None:  # il ne reste rien dans le stock pour cet endroit
+                assert self.stock is not None  # sinon, une pièce 1 × 1 convient toujours
+                colour[x][y] = None
+                continue
             (x0, y0, width, depth), shade = best
             spec = sizes[width, depth]
             rot = 0 if width == spec.studs_x else 90
@@ -324,11 +357,16 @@ class Layout:
         """Défait et refait autour de ce qui flotte ou tient mal, tant que cela aide."""
         state = self._faults()
         for attempt in range(rounds):
-            if state == (0, 0):
+            if state == (0, 0, 0):
                 return
             groups = self.floating()
             loose = self.loose()
-            targets = self.rng.choice(groups) if groups else {self.rng.choice(loose)}
+            if groups:
+                targets = self.rng.choice(groups)
+            elif state[1]:
+                targets = self._around_a_gap()
+            else:
+                targets = {self.rng.choice(loose)}
             saved = dict(self.pieces)
             self._reopen(targets, margin=1 + attempt % 4)
             self.fill()
@@ -338,8 +376,16 @@ class Layout:
             else:
                 self._restore(saved)
 
-    def _faults(self) -> tuple[int, int]:
-        return sum(len(g) for g in self.floating()), len(self.loose())
+    def _faults(self) -> tuple[int, int, int]:
+        empty = 0 if self.stock is None else int(self.gaps().sum())
+        return sum(len(g) for g in self.floating()), empty, len(self.loose())
+
+    def _around_a_gap(self) -> set[int]:
+        import numpy as np
+
+        x, y, z = self.rng.choice(np.argwhere(self.gaps()).tolist())
+        near = self.owner[max(0, x - 2) : x + 3, max(0, y - 2) : y + 3, max(0, z - 1) : z + 2]
+        return {int(i) for i in np.unique(near) if i >= 0}
 
     def _reopen(self, targets: set[int], margin: int) -> None:
         import numpy as np
@@ -355,7 +401,7 @@ class Layout:
                 max(0, p.z - BAND) : p.top + BAND,
             ]
             near.update(int(i) for i in np.unique(region) if i >= 0)
-        for number in near:
+        for number in near - self.fixed:
             if self.pieces[number].spec.family not in _SLOPE_FAMILIES:
                 self.remove(number)
 
@@ -386,6 +432,11 @@ class Layout:
         for (width, depth), spec in sizes:
             for number in group:
                 piece = self.pieces[number]
+                tint = piece.tint
+                if self.stock is not None:
+                    if (found := self.stock.pick(spec, tint)) is None:
+                        continue
+                    tint = found[0]
                 for z, contact, level in (
                     (piece.top, self.carrier, piece.top - 1),
                     (piece.z - 1, self.seat, piece.z),
@@ -397,13 +448,15 @@ class Layout:
                             if x + width > shape[0] or y + depth > shape[1]:
                                 continue
                             area = (slice(x, x + width), slice(y, y + depth))
-                            if (self.owner[(*area, z)] >= 0).any():
+                            if (self.owner[(*area, z)] >= 0).any() or (
+                                self.kept_clear is not None and self.kept_clear[(*area, z)].any()
+                            ):
                                 continue
                             joined = {int(i) for i in contact[(*area, level)].ravel() if i >= 0}
                             if joined & group and joined - group:
                                 rot = 0 if width == spec.studs_x else 90
                                 self.full[(*area, z)] = True
-                                self.add(Placed(spec, x, y, z, width, depth, rot, piece.tint))
+                                self.add(Placed(spec, x, y, z, width, depth, rot, tint))
                                 return True
         return False
 
@@ -441,7 +494,12 @@ class Layout:
                 spec = _slope_spec(family, rows, width)
                 x, y = (start, along) if rot % 180 == 0 else (along, start)
                 size = (width, rows + 1) if rot % 180 == 0 else (rows + 1, width)
-                piece = Placed(spec, x, y, z, *size, rot, tint)
+                shade = tint
+                if self.stock is not None:
+                    if (left := self.stock.pick(spec, tint)) is None:
+                        continue  # l'escalier de plaques fera l'affaire
+                    shade = left[0]
+                piece = Placed(spec, x, y, z, *size, rot, shade)
                 self.full[x : x + size[0], y : y + size[1], z : z + BAND] = True
                 self.add(piece)
 
@@ -469,6 +527,9 @@ class Layout:
         possible = np.ones(span, dtype=bool)
         shade = np.full(span, ANY)
         full = self.full[:, :, z : z + BAND]
+        busy = (self.owner[:, :, z : z + BAND] >= 0).any(axis=2)
+        if self.kept_clear is not None:
+            busy |= self.kept_clear[:, :, z : z + BAND].any(axis=2)
         tint = self.tint[:, :, z : z + BAND].max(axis=2)
         over = solid[:, :, z + BAND] if z + BAND < solid.shape[2] else None
         under = solid[:, :, z - 1] if z else None
@@ -480,6 +541,7 @@ class Layout:
                 steps = (fine[window] ^ stairs[window]).sum(axis=(2, 3, 4))
                 before += steps
                 gain += steps - error
+                possible &= ~busy[window]
                 if row >= rows:
                     possible &= full[window].all(axis=2)
                 elif family is Family.SLOPE:

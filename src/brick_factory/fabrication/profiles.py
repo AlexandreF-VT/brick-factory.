@@ -8,12 +8,26 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from brick_factory.config import get_settings
+from brick_factory.errors import BrickFactoryError
 
 
 class BuildVolume(BaseModel):
     x: float
     y: float
     z: float
+
+
+#: Buses connues, en mm : celle de tous les jours, et la fine pour les minifigs.
+NOZZLE = 0.4
+FINE_NOZZLE = 0.2
+
+
+def _for_nozzle[T](name: str, usual: T, fine: T | None, nozzle: float) -> T:
+    if nozzle == NOZZLE:
+        return usual
+    if nozzle == FINE_NOZZLE and fine is not None:
+        return fine
+    raise BrickFactoryError(f"{name} : pas de réglages pour une buse de {nozzle:g} mm")
 
 
 class PrinterSlicer(BaseModel):
@@ -41,6 +55,11 @@ class PrinterProfile(BaseModel):
     status: str
     build_volume_mm: BuildVolume
     slicer: PrinterSlicer = Field(default_factory=PrinterSlicer)
+    slicer_fine: PrinterSlicer | None = None
+    """Les mêmes choix avec la buse fine."""
+
+    def slicing(self, nozzle: float = NOZZLE) -> PrinterSlicer:
+        return _for_nozzle(self.name, self.slicer, self.slicer_fine, nozzle)
 
 
 class FilamentTemperatures(BaseModel):
@@ -65,6 +84,10 @@ class FilamentProfile(BaseModel):
     shrinkage: Shrinkage
     density_g_cm3: float = 1.04
     slicer: FilamentSlicer = Field(default_factory=FilamentSlicer)
+    slicer_fine: FilamentSlicer | None = None
+
+    def slicing(self, nozzle: float = NOZZLE) -> FilamentSlicer:
+        return _for_nozzle(self.name, self.slicer, self.slicer_fine, nozzle)
 
 
 def _load(path: Path) -> dict[str, object]:

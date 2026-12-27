@@ -73,7 +73,7 @@ def describe(store: Store, project: str, library: LDrawLibrary | None) -> dict[s
         "version": version.number,
         "shape": shapes.is_shape(store, version),
         "created_at": found.created_at,
-        "built_at": shelves._built(store).get(found.id),
+        "built_at": shelves.built_projects(store).get(found.id),
         "tags": all_tags(store).get(found.id, []),
         "story": story(store, found.id),
         "colors": [],

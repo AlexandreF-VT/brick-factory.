@@ -44,6 +44,8 @@ class Options(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     layer_height: float = 0.12
+    nozzle: float = 0.4
+    """Diamètre de buse en mm : 0,4, ou 0,2 pour une minifig."""
     spares: bool = True
     use_stock: bool = False
     max_pieces: int | None = Field(None, ge=1)

@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
+from brick_factory.parts.catalog import catalog
 from brick_factory.parts.nominal import LDU_MM, NOMINAL
 from brick_factory.parts.placement import PLATE_LDU, STUD_LDU, ResolvedPart, grid_transform
 from brick_factory.parts.spec import Family, PartSpec
@@ -267,6 +268,9 @@ def _body(spec: PartSpec, x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.nda
     family = spec.family
     if family in (Family.ROUND_BRICK, Family.ROUND_PLATE, Family.ROUND_TILE):
         full = np.hypot(x, y) < spec.studs_x * STUD_LDU / 2
+        if family is Family.ROUND_BRICK and spec.studs_x == 2:  # trou en croix pour un axe
+            wide = np.maximum(np.abs(x), np.abs(y)) < STUD_RADIUS
+            full &= ~(wide & (np.minimum(np.abs(x), np.abs(y)) < 2))
     elif family is Family.SLOPE:
         lip = 4.0
         full = z < lip + (y - front) / (spec.slope_rows * STUD_LDU) * (height - lip)
@@ -313,6 +317,13 @@ def _mass(spec: PartSpec) -> float:
     if spec.family in (Family.SLOPE, Family.SLOPE_INVERTED):
         volume *= 1 - spec.slope_rows / ny / 3
     return volume * ABS_DENSITY
+
+
+@lru_cache(maxsize=256)
+def part_mass(ldraw_id: str) -> float | None:
+    """Grammes d'une pièce du catalogue, ou ``None`` si elle n'y est pas."""
+    spec = next((s for s in catalog() if s.ldraw_id == ldraw_id), None)
+    return None if spec is None else _mass(spec)
 
 
 def _in_ldraw_frame(shape: Shape, part: ResolvedPart) -> Shape:
