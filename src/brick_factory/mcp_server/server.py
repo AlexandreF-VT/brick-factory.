@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import functools
 import os
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal
@@ -203,6 +204,33 @@ def picture_tool[**P, R](function: Callable[P, R]) -> Callable[P, R]:
     return _declare(function, structured_output=False)
 
 
+def _disk_version() -> str | None:
+    """Version du code présent dans le dépôt, qui change pendant ``bf update``."""
+    try:
+        text = (REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        return str(tomllib.loads(text)["project"]["version"])
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+_STARTED_VERSION = _disk_version()
+
+
+def _require_current_code() -> None:
+    """Refuse de travailler si le dépôt a été mis à jour depuis le démarrage du serveur.
+
+    Claude garde le serveur ouvert, et les outils importent leurs modules au premier appel :
+    l'ancien code en mémoire se mélangerait au nouveau (ImportError, ou résultat faux).
+    """
+    current = _disk_version()
+    if _STARTED_VERSION and current and current != _STARTED_VERSION:
+        raise ToolError(
+            f"Brick Factory a été mis à jour ({_STARTED_VERSION} → {current}) pendant que Claude "
+            "était ouvert. Rien n'est cassé : demander à Alexandre de quitter complètement "
+            "Claude (Cmd+Q), de le rouvrir, puis de refaire la demande."
+        )
+
+
 def _declare[**P, R](
     function: Callable[P, R], structured_output: bool | None = None
 ) -> Callable[P, R]:
@@ -214,6 +242,7 @@ def _declare[**P, R](
 
     @functools.wraps(function)
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        _require_current_code()
         try:
             return function(*args, **kwargs)
         except (BrickFactoryError, KeyError, ValueError) as error:
