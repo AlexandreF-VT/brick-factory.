@@ -2,7 +2,8 @@
 // Rien ne part d'ici sans une validation faite avec le code d'Alexandre, sur la page du plateau.
 import "./printer.css";
 import { loadPrinter, request, send } from "../api.js";
-import { offerLine } from "../shopping.js";
+import { costText, offerLine } from "../shopping.js";
+import { alertsBlock, costsBlock, nightBlock, qualityBlock, ratingForm, ratingText } from "./printer-more.js";
 import { count, date, duration, el, plural, sentence } from "../dom.js";
 
 const API = "/api/workshop";
@@ -17,6 +18,7 @@ let state = null;
 let colors = [];
 let error = "";
 let stopping = false;
+let rating = null; // impression en train d'être notée
 const drawn = {}; // contenu déjà affiché de chaque bloc
 const blocks = {};
 
@@ -46,7 +48,7 @@ const button = (label, action, props = {}) =>
 function block(name, data, content) {
   const key = JSON.stringify(data);
   const target = blocks[name];
-  const typing = target.contains(document.activeElement) && document.activeElement.matches("input[type=number]");
+  const typing = target.contains(document.activeElement) && document.activeElement.matches("input[type=number], input[type=time], input[type=text]");
   if (drawn[name] === key || typing) return;
   const focused = document.activeElement?.id;
   drawn[name] = key;
@@ -60,10 +62,14 @@ function draw() {
   blocks.error.hidden = !error;
   const next = state.queue.find((line) => line.state !== "printing");
   block("now", [state.printer, stopping, next], () => printerNow(state.printer, next));
-  block("queue", [state.queue, state.queue_seconds, state.filament], drawQueue);
+  block("queue", [state.queue, state.queue_seconds, state.spool_changes, state.filament], drawQueue);
+  block("night", [state.night, state.queue, state.printer.state], () => nightBlock(state, act));
   block("sets", [state.projects, state.queue], drawSets);
   block("filament", [state.filament, colors], drawFilament);
-  block("history", state.history, drawHistory);
+  block("history", [state.history, rating], drawHistory);
+  block("quality", state.quality, () => qualityBlock(state, act));
+  block("alerts", state.alerts, () => alertsBlock(state, act));
+  block("costs", state.preferences, () => costsBlock(state, act));
 }
 
 // --- Maintenant -----------------------------------------------------------------------
@@ -178,8 +184,7 @@ function drawQueue() {
     return () => send(`${API}/queue`, "PUT", { entries: order });
   };
   const waiting = queue.filter((line) => line.state !== "printing").length;
-  const spools = queue.filter((line, i) => i && line.color_code !== queue[i - 1].color_code).length;
-  const kinds = new Set(queue.map((line) => line.color_code)).size;
+  const { now: spools, best } = state.spool_changes;
   return [
     el("h2", {}, "File d'impression"),
     queue.length
@@ -243,8 +248,8 @@ function drawQueue() {
           }),
         )
       : null,
-    spools >= kinds && kinds > 1
-      ? button("Regrouper par couleur", () => send(`${API}/queue`, "PUT", { by_color: true }), { id: "printer-group" })
+    spools > best
+      ? button(`Regrouper par couleur : ${plural(best, "changement")} de bobine au lieu de ${spools}`, () => send(`${API}/queue`, "PUT", { by_color: true }), { id: "printer-group" })
       : null,
   ];
 }
@@ -275,8 +280,9 @@ function drawSets() {
                   [p.sliced ? duration(p.seconds_left) : "", grams(p.grams_left)].filter(Boolean).join(" et ") +
                   ".",
               ),
+              el("p", { class: "note" }, `Coût du modèle entier : ${costText(p.cost)}.`),
               p.outdated
-                ? el("p", { class: "error" }, "Préparé avant ta dernière calibration. Demande à Claude de refaire les plateaux.")
+                ? el("p", { class: "error" }, "Préparé avant tes derniers réglages d'emboîtement. Demande à Claude de refaire les plateaux.")
                 : null,
               missing
                 ? button(
@@ -378,6 +384,31 @@ function drawHistory() {
           el("span", {}, `${h.name}, plateau ${h.plate}`),
           el("span", { class: h.result === "failed" ? "error" : "note" }, `${sentence(told[h.result] ?? h.result)}${h.printer === "simulated" ? " (simulée)" : ""}`),
           el("span", { class: "note" }, date(h.started_at)),
+          h.result === "running"
+            ? null
+            : el(
+                "div",
+                { class: "printer-rate" },
+                h.rating && rating !== h.id ? el("span", {}, ratingText(h.rating, state.quality.defects)) : null,
+                rating === h.id
+                  ? ratingForm(h, state.quality.defects, act, () => {
+                      rating = null;
+                      draw();
+                    })
+                  : el(
+                      "button",
+                      {
+                        type: "button",
+                        id: `rate-${h.id}`,
+                        "aria-label": `${h.rating ? "Changer la note de" : "Noter"} ${h.name}, plateau ${h.plate}`,
+                        onclick: () => {
+                          rating = h.id;
+                          draw();
+                        },
+                      },
+                      h.rating ? "Changer la note" : "Noter",
+                    ),
+              ),
         ),
       ),
     ),
@@ -432,9 +463,13 @@ export default {
         make("error", "p", { class: "error", role: "alert", hidden: true }),
         make("now", "section", { class: "box printer-now" }),
         make("queue"),
+        make("night"),
         make("sets"),
         make("filament"),
         make("history"),
+        make("quality"),
+        make("alerts"),
+        make("costs"),
       ),
     );
   },
@@ -442,6 +477,7 @@ export default {
     open = true;
     error = "";
     stopping = false;
+    rating = null;
     refresh();
     clearTimeout(timer);
     timer = setTimeout(tick, TICK_MS);

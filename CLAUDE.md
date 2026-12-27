@@ -15,6 +15,8 @@ docstrings et messages utilisateur en français.
 - **Ne jamais valider à la place d'Alexandre**, même pour un essai sur ses projets : ni
   `Store.approve`, ni `PrintDesk.approve`, ni les routes `/approval`, ni un clic automatisé. Les tests utilisent
   un dossier temporaire.
+- **Départ de nuit** (`project/night.py`) : programmé par Alexandre seul, dans l'app, pour un plateau
+  déjà validé ; aucun outil MCP. `print_rate` : ne jamais inventer une note d'impression.
 - **Calibration** : ne jamais inventer ni compléter une note d'éprouvette, et ne mettre un profil
   en service (`calibration_apply`) que si Alexandre dit avoir vraiment imprimé et essayé.
 - Pas d'extraction de clé Bambu ni de contournement de l'autorisation officielle :
@@ -45,6 +47,9 @@ docstrings et messages utilisateur en français.
 - Pages de l'app : une par fichier dans `viewer/src/pages/`, sans clic ni étape qui valide à la
   place d'Alexandre. Mesures : la suite de Fibonacci, par les variables `--f…` et `--t…` de
   `viewer/src/style.css`. Cible : le WebKit de macOS 12 (ni `@container`, ni CSS imbriqué).
+  Couleurs : toujours les variables `light-dark()` de `style.css` ; en JS, `isDark()` et `THEME`
+  de `display.js`. Textes en `rem`, et seuils de largeur par les classes `.tight` et `.tighter` :
+  la taille du texte est réglable. Nouvelle page : l'ajouter à la visite guidée (`visit.js`).
 - Supprimer un projet (`guide/trash.py`) : Alexandre seul, dans l'app ; aucun outil MCP.
 - Notice sur l'iPhone ou l'iPad (`api/share.py`) : serveur à part, en lecture seule, ouvert par
   Alexandre seul dans l'app. L'app complète, elle, n'écoute que sur 127.0.0.1 : ne pas l'ouvrir

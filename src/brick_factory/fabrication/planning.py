@@ -78,6 +78,8 @@ class Sliced(BaseModel):
     grams: float
     slicer: str
     warnings: list[str] = Field(default_factory=list)
+    tuning: dict[str, int] = Field(default_factory=dict)
+    """Corrections tirées des notes d'impression (voir ``project/quality.py``)."""
 
 
 class Plate(BaseModel):
@@ -118,6 +120,9 @@ class FabricationPlan(BaseModel):
     from_stock: int = 0
     fabrication: FabricationParams | None = None
     """Réglages d'emboîtement employés (vide : plan d'avant la 1.2.0)."""
+    fit_base: str = ""
+    """Réglages d'emboîtement avant la correction des notes ; vide si ce ne sont pas des briques."""
+    fit_level: int = 0
     app: str = ""
 
     def plate(self, number: int) -> Plate:

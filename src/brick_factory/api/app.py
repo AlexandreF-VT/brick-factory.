@@ -30,6 +30,7 @@ from brick_factory import __version__, doctor, shapes
 from brick_factory.api import workshop
 from brick_factory.api.guide import guide_router
 from brick_factory.api.share import NoticeShare, Shared
+from brick_factory.api.watch import keep_watching
 from brick_factory.checks.report import check_version
 from brick_factory.config import Settings, get_settings
 from brick_factory.errors import ApprovalError, BrickFactoryError, NotFoundError
@@ -41,6 +42,7 @@ from brick_factory.fabrication.profiles import load_filament, load_printer
 from brick_factory.guide import catalog
 from brick_factory.instructions import build as notices
 from brick_factory.parts.nominal import NOMINAL
+from brick_factory.project import costs
 from brick_factory.project.hashing import file_sha256
 from brick_factory.project.model import Brick, BrickModel, place
 from brick_factory.project.prints import PrintDesk
@@ -79,9 +81,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        task = asyncio.create_task(keep_searching(settings))
+        tasks = [
+            asyncio.create_task(keep_searching(settings)),
+            asyncio.create_task(keep_watching(settings)),
+        ]
         yield
-        task.cancel()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         share.stop()
 
     app = FastAPI(title="Brick Factory", version=__version__, lifespan=lifespan)
@@ -306,6 +313,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         bed = load_printer(plan.options.printer).build_volume_mm
         return {
             "plates": [plate_dict(plan, p, office) for p in plan.plates],
+            "cost": costs.for_plan(store, plan),
             "shopping": shopping.for_plan(store, plan),
             "skipped": [s.model_dump() for s in plan.skipped],
             "warnings": plan.warnings,

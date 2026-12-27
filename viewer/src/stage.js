@@ -4,6 +4,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LDrawLoader } from "three/addons/loaders/LDrawLoader.js";
 import { LDrawConditionalLineMaterial } from "three/addons/materials/LDrawConditionalLineMaterial.js";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
+import { isDark, THEME } from "./display.js";
 
 const SMOOTH_ANGLE = Math.PI / 6;
 const LDU = 0.4; // mm
@@ -16,6 +17,7 @@ const easeOut = (t) => 1 - (1 - t) ** 3;
 const share = (time, length) => Math.min(1, Math.max(0, time / length));
 
 const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
+const bedColor = () => (isDark() ? 0x3d5061 : 0xb7c8d5);
 
 const corners = ({ min, max }) =>
   [min.x, max.x].flatMap((x) =>
@@ -48,8 +50,7 @@ export class Stage {
     // La main passe avant l'animation de la vue.
     this.controls.addEventListener("start", () => this.motion && (this.motion.travel = null));
 
-    this.dark = window.matchMedia("(prefers-color-scheme: dark)");
-    this.dark.addEventListener("change", () => this.applyTheme());
+    window.addEventListener(THEME, () => this.applyTheme());
     this.applyTheme();
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
@@ -66,8 +67,10 @@ export class Stage {
   }
 
   applyTheme() {
-    this.scene.background = new THREE.Color(this.dark.matches ? 0x15202a : 0xedf3f8);
+    this.scene.background = new THREE.Color(isDark() ? 0x15202a : 0xedf3f8);
     if (this.grid) this.drawGrid();
+    if (this.grid && (this.plate || this.booklet)) this.grid.visible = false;
+    if (this.plate) this.bed.material.color.set(bedColor());
     this.render();
   }
 
@@ -167,12 +170,12 @@ export class Stage {
       piece.position.set(x, y, 0);
       group.add(piece);
     }
-    const bed = new THREE.Mesh(
+    this.bed = new THREE.Mesh(
       new THREE.BoxGeometry(width, depth, 2),
-      new THREE.MeshStandardMaterial({ color: this.dark.matches ? 0x3d5061 : 0xb7c8d5 }),
+      new THREE.MeshStandardMaterial({ color: bedColor() }),
     );
-    bed.position.set(width / 2, depth / 2, -1.05);
-    group.add(bed);
+    this.bed.position.set(width / 2, depth / 2, -1.05);
+    group.add(this.bed);
     // Imprimante : Z vers le haut, Y vers le fond. Ici : Y vers le haut, le fond vers −Z.
     group.rotation.x = -Math.PI / 2;
     this.plate = group;
@@ -217,7 +220,7 @@ export class Stage {
     }
     const size = this.bounds.getSize(new THREE.Vector3());
     const cells = 2 * Math.ceil(Math.max(size.x, size.z) / STUD / 2) + 8;
-    const color = this.dark.matches ? 0x2b3b49 : 0xc9d7e1;
+    const color = isDark() ? 0x2b3b49 : 0xc9d7e1;
     this.grid = new THREE.GridHelper(cells * STUD, cells, color, color);
     // Un carreau = un tenon, aligné sur la grille du modèle.
     const center = this.bounds.getCenter(new THREE.Vector3());
