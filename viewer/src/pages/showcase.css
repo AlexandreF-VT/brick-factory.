@@ -1,0 +1,91 @@
+/* Image et texte se partagent la largeur au nombre d'or. */
+.showcase {
+  display: grid;
+  grid-template-columns: minmax(0, 1.618fr) minmax(0, 1fr);
+  gap: var(--f34);
+  align-items: start;
+}
+.portrait {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.32;
+  padding: var(--f21);
+}
+.portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.words {
+  display: grid;
+  gap: var(--f21);
+}
+.words h1 {
+  overflow-wrap: anywhere;
+}
+.words .stack {
+  justify-items: start;
+}
+.words form,
+.words textarea {
+  width: 100%;
+}
+.story {
+  max-width: 34em;
+}
+.figures div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--f13);
+  padding: var(--f8) 0;
+  border-top: 1px solid var(--edge);
+}
+.figures dt {
+  color: var(--soft);
+}
+.figures dd {
+  font-weight: 600;
+  text-align: right;
+}
+.shades {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--f8) var(--f21);
+}
+.shades li {
+  display: flex;
+  align-items: center;
+  gap: var(--f8);
+}
+.shade {
+  flex: none;
+  width: var(--f21);
+  height: var(--f21);
+  border: 1px solid var(--soft);
+  border-radius: 50%;
+}
+.exports li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--f8) var(--f21);
+  padding: var(--f13) var(--f21);
+}
+.exports li + li {
+  border-top: 1px solid var(--edge);
+}
+.exports li > div {
+  flex: 1 1 377px;
+}
+.caution {
+  margin-top: var(--f5);
+  padding-left: var(--f8);
+  border-left: 3px solid var(--panel-edge);
+}
+@media (max-width: 843px) {
+  .showcase {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

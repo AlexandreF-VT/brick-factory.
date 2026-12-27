@@ -16,7 +16,7 @@ const STEPS = [
   [".fun", "Ou amuse-toi",
     "Un portrait en mosaïque, ou une minifig à ton goût. Et sur la page Modèle, tu changes les couleurs ou tu le fais bouger."],
   [page("projets"), "Retrouve tes projets",
-    "Chaque carte dit ce qui reste à faire. La poubelle met un projet à la corbeille, et tu peux l'en ressortir."],
+    "Chaque carte dit ce qui reste à faire, avec tes étiquettes et sa vitrine à partager. La poubelle met un projet à la corbeille, et tu peux l'en ressortir."],
   [page("sets"), "Cherche un set LEGO",
     "Tous les sets sont là, avec leur photo et leur notice quand elle existe."],
   [page("formes"), "Imprime sans briques",

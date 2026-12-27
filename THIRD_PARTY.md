@@ -70,6 +70,8 @@ ou dans `scripts/setup_mac.sh`.
 | Meshy | conditions du service | Écarté : pas d'offre gratuite trouvée pour son API | P7 | non utilisé |
 | [Tauri](https://github.com/tauri-apps/tauri) et son extension [dialog](https://github.com/tauri-apps/plugins-workspace) | MIT / Apache-2.0 | Tel quel | P8 | installé (`desktop/`), `bf app install` |
 | [Rust](https://www.rust-lang.org) (rustup) | MIT / Apache-2.0 | Enveloppé (construit l'app) | P8 | `bf app install` |
+| [Rubik](https://github.com/googlefonts/rubik) (police) | OFL-1.1 | Tel quel (`guide/fonts/`, licence jointe) | Vitrine | inclus |
+| [Tableau des couleurs LDraw / BrickLink](https://wiki.ldraw.org/wiki/User:Owen_Burgoyne/LDraw_Colour_Comparison_Chart) | wiki LDraw | Référence (numéros de couleurs) | Export | fait (`sources/exchange.py`) |
 
 ## Écartés
 

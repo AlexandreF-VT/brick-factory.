@@ -8,6 +8,7 @@ from brick_factory import shapes
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication import build as fabrication
 from brick_factory.guide.journey import listing
+from brick_factory.guide.tags import all_tags
 from brick_factory.instructions import build as notices
 from brick_factory.project.prints import PrintDesk
 from brick_factory.project.store import Project, Store, Version, _iso, _now
@@ -45,7 +46,7 @@ def built_projects(store: Store) -> dict[str, str]:
 
 def shelf(store: Store) -> list[dict[str, Any]]:
     """Tous les projets, le plus récemment modifié d'abord."""
-    built, desk = built_projects(store), PrintDesk(store)
+    built, tags, desk = built_projects(store), all_tags(store), PrintDesk(store)
     open_journeys = {j.owner: j for j in listing(store.settings) if j.owner and j.current}
     rows = []
     for project in store.projects():
@@ -54,6 +55,7 @@ def shelf(store: Store) -> list[dict[str, Any]]:
         rows.append(
             {
                 **_entry(store, desk, project, built.get(project.id)),
+                "tags": tags.get(project.id, []),
                 "journey": journey.id if journey else None,
                 "preparing": step is not None and step.state in ("todo", "running"),
             }

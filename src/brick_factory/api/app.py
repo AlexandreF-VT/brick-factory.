@@ -31,6 +31,7 @@ from brick_factory.api import workshop
 from brick_factory.api.creation import creation_router
 from brick_factory.api.guide import guide_router
 from brick_factory.api.share import NoticeShare, Shared
+from brick_factory.api.sharing import sharing_router
 from brick_factory.api.watch import keep_watching
 from brick_factory.checks.report import check_version
 from brick_factory.config import Settings, get_settings
@@ -368,6 +369,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(workshop.router(store, _require_viewer))
     app.include_router(guide_router(settings, store, library, _require_viewer))
+    app.include_router(sharing_router(store, library, _require_viewer))
 
     def drawn(model: BrickModel) -> dict[str, Any]:
         return {**describe(model), **packed(model.to_ldraw(library()))}

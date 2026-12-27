@@ -11,5 +11,7 @@ import mosaic from "./mosaic.js";
 import create from "./new.js";
 import printer from "./printer.js";
 import shapes from "./shapes.js";
+import showcase from "./showcase.js";
+import stats from "./stats.js";
 
-export default [home, library, catalog, shapes, model, printer, calibration, help, create, journey, mosaic, minifig];
+export default [home, library, catalog, shapes, model, printer, calibration, help, create, journey, mosaic, minifig, showcase, stats];
