@@ -72,10 +72,13 @@ export function startVisit() {
     const { left, top, right, bottom, width } = target.getBoundingClientRect();
     const spot = { left: left - MARGIN, top: top - MARGIN, width: width + 2 * MARGIN, height: bottom - top + 2 * MARGIN };
     for (const [name, value] of Object.entries(spot)) light.style[name] = `${value}px`;
-    // Dessous s'il y a la place, sinon le plus bas possible, sans sortir de la fenêtre.
+    // Dessous s'il y a la place, sinon dessus, sinon le plus bas possible dans la fenêtre.
     const inside = (value, room) => Math.max(GAP, Math.min(value, room - GAP));
     card.style.left = `${inside((left + right - card.offsetWidth) / 2, window.innerWidth - card.offsetWidth)}px`;
-    card.style.top = `${inside(bottom + MARGIN + GAP, window.innerHeight - card.offsetHeight)}px`;
+    const above = top - MARGIN - GAP - card.offsetHeight;
+    const below = bottom + MARGIN + GAP;
+    const fits = below + card.offsetHeight + GAP <= window.innerHeight;
+    card.style.top = `${inside(!fits && above >= GAP ? above : below, window.innerHeight - card.offsetHeight)}px`;
   }
 
   function draw() {
