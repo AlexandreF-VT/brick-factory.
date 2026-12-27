@@ -75,3 +75,4 @@ def update(
         say("App Mac")
         run([*fresh, "app", "install"], repo)
     run([*fresh, "version"], repo)
+    say("Si Claude est ouvert : le quitter complètement (Cmd+Q), puis le rouvrir")

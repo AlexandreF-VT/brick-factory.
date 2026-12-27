@@ -178,3 +178,12 @@ def test_filament_offers_tool(settings: Settings) -> None:
         "shipping": None, "tolerance_mm": 0.02, "nozzle_max_c": 270,
     }  # fmt: skip
     assert _use("filament_offers", offers=[offer], searched_colors=["blanc"]) == {"offers_saved": 1}
+
+
+def test_refuses_to_mix_versions_after_update(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert _use("project_list")["projects"] == []
+    monkeypatch.setattr("brick_factory.mcp_server.server._disk_version", lambda: "99.0.0")
+    with pytest.raises(ToolError, match=r"99\.0\.0.*Cmd\+Q"):
+        _use("project_list")
