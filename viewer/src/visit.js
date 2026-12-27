@@ -13,6 +13,8 @@ const page = (id) => `#nav a[href="#${id}"]`;
 const STEPS = [
   [".choices", "Pars de ce que tu as",
     "Un set, une photo, une idée ou un fichier 3D. L'app en fait un modèle en briques, sa notice et ses plateaux à imprimer."],
+  [".fun", "Ou amuse-toi",
+    "Un portrait en mosaïque, ou une minifig à ton goût. Et sur la page Modèle, tu changes les couleurs ou tu le fais bouger."],
   [page("projets"), "Retrouve tes projets",
     "Chaque carte dit ce qui reste à faire. La poubelle met un projet à la corbeille, et tu peux l'en ressortir."],
   [page("sets"), "Cherche un set LEGO",
@@ -70,10 +72,13 @@ export function startVisit() {
     const { left, top, right, bottom, width } = target.getBoundingClientRect();
     const spot = { left: left - MARGIN, top: top - MARGIN, width: width + 2 * MARGIN, height: bottom - top + 2 * MARGIN };
     for (const [name, value] of Object.entries(spot)) light.style[name] = `${value}px`;
-    // Dessous s'il y a la place, sinon le plus bas possible, sans sortir de la fenêtre.
+    // Dessous s'il y a la place, sinon dessus, sinon le plus bas possible dans la fenêtre.
     const inside = (value, room) => Math.max(GAP, Math.min(value, room - GAP));
     card.style.left = `${inside((left + right - card.offsetWidth) / 2, window.innerWidth - card.offsetWidth)}px`;
-    card.style.top = `${inside(bottom + MARGIN + GAP, window.innerHeight - card.offsetHeight)}px`;
+    const above = top - MARGIN - GAP - card.offsetHeight;
+    const below = bottom + MARGIN + GAP;
+    const fits = below + card.offsetHeight + GAP <= window.innerHeight;
+    card.style.top = `${inside(!fits && above >= GAP ? above : below, window.innerHeight - card.offsetHeight)}px`;
   }
 
   function draw() {

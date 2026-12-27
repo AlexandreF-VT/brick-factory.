@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field
@@ -76,8 +77,14 @@ def loose_parts(model: BrickModel) -> ModelCheck:
     return ModelCheck(status="loose", pieces=len(model.bricks))
 
 
-def check_model(model: BrickModel, library: LDrawLibrary | None = None) -> ModelCheck:
-    """Collisions, pièces flottantes, liaisons faibles, stabilité et taille des pièces."""
+def check_model(
+    model: BrickModel, library: LDrawLibrary | None = None, resting: frozenset[int] = frozenset()
+) -> ModelCheck:
+    """Collisions, pièces flottantes, liaisons faibles, stabilité et taille des pièces.
+
+    ``resting`` : rangs des pièces d'un couvercle fermé. Posé sur les parois, il ne pèse pas
+    sur ses charnières.
+    """
     assembly = assemble(model, library)
     # Une pièce mesurée dans LDraw a une forme simplifiée : le défaut est alors « à vérifier ».
     exact = all(p.shape.computed for p in assembly.pieces.values())
@@ -86,7 +93,7 @@ def check_model(model: BrickModel, library: LDrawLibrary | None = None) -> Model
         *_collisions(assembly, model),
         *_groups(assembly, model),
     ]
-    forces = stability(assembly)
+    forces = stability(_without_lid(assembly, resting) if resting else assembly)
     if forces.status == "overloaded":
         worst = forces.strained[0]
         problems.append(
@@ -155,11 +162,25 @@ def check_model(model: BrickModel, library: LDrawLibrary | None = None) -> Model
     )
 
 
+def _without_lid(assembly: Assembly, resting: frozenset[int]) -> Assembly:
+    """Couvercle et base jugés chacun de leur côté, le couvercle posé à plat."""
+    links = [k for k in assembly.links if (k.a in resting) == (k.b in resting)]
+    # Les pièces du moteur seulement : les charnières, elles, descendent plus bas.
+    lows = {
+        i: float(assembly.pieces[i].lower[2])
+        for i in resting
+        if i in assembly.pieces and assembly.pieces[i].shape.computed
+    }
+    under = {i for i, low in lows.items() if low <= min(lows.values()) + 1}
+    return replace(assembly, links=links, ground=assembly.ground | under)
+
+
 def check_version(
     store: Store, version: Version, library: LDrawLibrary | None = None
 ) -> ModelCheck:
     """Contrôle d'une version enregistrée. Une version ne change pas : le bilan est gardé."""
     from brick_factory import shapes
+    from brick_factory.engine import motion
     from brick_factory.sources.set_import import load_check
 
     if importlib.util.find_spec("scipy") is None:
@@ -175,7 +196,9 @@ def check_version(
         loose = bool(coupons) or (inventory is not None and inventory.layout == "parts")
         if len(_KEPT) >= 32:
             _KEPT.pop(next(iter(_KEPT)))
-        _KEPT[key] = loose_parts(model) if loose else check_model(model, library)
+        moving = motion.load(store, version)
+        lid = frozenset(moving.resting()) if moving else frozenset()
+        _KEPT[key] = loose_parts(model) if loose else check_model(model, library, lid)
     return _KEPT[key]
 
 

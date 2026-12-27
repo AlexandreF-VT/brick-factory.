@@ -45,6 +45,8 @@ class Form:
     """Forme d'origine, à la finesse ``FINE``."""
     colors: list[Color]
     warnings: list[str] = field(default_factory=list)
+    clear: np.ndarray | None = None
+    """Cellules où aucune pièce ne doit aller (passage d'un axe, débattement d'une roue)."""
 
 
 def natural_up(path: Path) -> Literal["y", "z"]:

@@ -288,6 +288,13 @@ def _round_part(spec: PartSpec, fab: FabricationParams, nominal: NominalDimensio
         body = _union(body, tubes)
     if spec.studs:
         body = _union(body, studs(grid(n), grid(n), height, fab, nominal))
+    if n == 2 and spec.family is Family.ROUND_BRICK:
+        # Moyeu : le tube central, plein, est percé en croix sur toute la hauteur pour qu'un
+        # axe Technic entraîne la pièce (roue, hélice).
+        core = _cylinders([(0.0, 0.0)], nominal.tube_inner_diameter + 2 * EPS, inner_h)
+        depth = height + nominal.stud_height + 2 * EPS
+        cross = axle_hole_cutter(depth, fab, nominal).translate((0, 0, -EPS))
+        body = _union(body, core).cut(cross)
     return body
 
 

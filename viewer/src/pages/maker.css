@@ -1,0 +1,79 @@
+/* Mosaïque et minifig : les réglages à gauche, le résultat qui suit à droite. */
+.maker {
+  grid-template-columns: minmax(0, 610fr) minmax(0, 610fr);
+  gap: var(--f34);
+}
+.pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--f13) var(--f21);
+  align-items: start;
+}
+.pair input:not([type="range"]),
+.pair select {
+  width: 100%;
+  min-width: 0;
+}
+.group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.group legend {
+  padding: 0 0 var(--f8);
+  font-size: var(--t21);
+}
+.tinted {
+  display: grid;
+  grid-template-columns: var(--f21) minmax(0, 1fr);
+  gap: var(--f8);
+  align-items: center;
+}
+.tinted .swatch {
+  width: var(--f21);
+  height: var(--f21);
+}
+.result {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: grid;
+  gap: var(--f13);
+}
+.result img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  border: 1px solid var(--edge);
+  border-radius: var(--f8);
+}
+.result.figure {
+  position: sticky;
+  height: min(610px, 75vh);
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: var(--f8);
+}
+.result canvas {
+  position: absolute;
+  touch-action: none;
+}
+.tones-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--f5) var(--f21);
+}
+.tones-list li {
+  display: flex;
+  gap: var(--f8);
+  align-items: center;
+}
+@media (max-width: 760px) {
+  .maker {
+    grid-template-columns: 1fr;
+  }
+  .result {
+    position: static;
+    order: -1;
+  }
+}

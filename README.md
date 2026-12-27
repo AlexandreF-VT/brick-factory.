@@ -104,6 +104,7 @@ gardé à côté. Ensuite, demander par exemple :
 - « Importe le set 889 et montre-le-moi » (guide : [docs/sets-existants.md](docs/sets-existants.md))
 - « Transforme l'exemple maison en briques » ou « Transforme ~/Downloads/objet.stl en briques, 30 tenons de long » (guide : [docs/formes-en-briques.md](docs/formes-en-briques.md))
 - « Transforme mes photos ~/Pictures/tasse en briques » ou « Construis un phare rouge et blanc » (guide : [docs/photos-en-briques.md](docs/photos-en-briques.md))
+- « Propose trois versions de la maison », « Fais-la avec mes pièces », « Que la voiture roule » ou « Fais une mosaïque de cette photo » (guide : [docs/creation.md](docs/creation.md))
 - « Fais la notice de la petite maison » (guide : [docs/notice.md](docs/notice.md))
 - « Prépare une plaque de calibration M1 en rouge » ou « Mets le set 889 dans la file d'impression » (guide : [docs/calibration-et-imprimante.md](docs/calibration-et-imprimante.md))
 - « Prépare les plateaux du set 889 et montre-les-moi » (guide : [docs/fabrication.md](docs/fabrication.md))

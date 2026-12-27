@@ -38,3 +38,16 @@ elefant_foot_compensation = 0
 
 [slicer.filament]
 filament_shrink = "100%"
+
+[slicer_fine]
+# Buse de 0,2 mm : traits deux fois plus fins, donc deux fois plus de parois.
+preset = "Bambu ABS @BBL X2D 0.2 nozzle"
+
+[slicer_fine.process]
+wall_loops = 6
+sparse_infill_density = "40%"
+brim_type = "auto_brim"
+elefant_foot_compensation = 0
+
+[slicer_fine.filament]
+filament_shrink = "100%"
