@@ -52,6 +52,11 @@ sur la photo l'agrandit ; les flèches du clavier passent au set suivant. Recher
 nom anglais, filtres par thème, années et notice. Les livres et objets dérivés sont masqués tant
 que leur case n'est pas cochée.
 
+En tête du filtre « Thème », « Cadeaux aux employés LEGO » réunit les 19 cadeaux de Noël offerts chaque
+année aux employés, de 2008 à 2026, que Rebrickable mélange avec d'autres sets. La recherche
+« cadeau employés » les trouve aussi. La liste est dans `sources/employee_gifts.py`, à compléter
+chaque année.
+
 | Notice | Sens |
 |---|---|
 | Sur ce Mac | le PDF est déjà téléchargé |

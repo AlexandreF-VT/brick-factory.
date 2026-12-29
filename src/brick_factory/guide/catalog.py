@@ -15,7 +15,7 @@ import httpx
 
 from brick_factory.config import Settings
 from brick_factory.errors import BrickFactoryError, NotFoundError
-from brick_factory.sources import manuals, notice_links, set_photos
+from brick_factory.sources import employee_gifts, manuals, notice_links, set_photos
 from brick_factory.sources.notice_links import Link, State
 from brick_factory.sources.rebrickable_catalog import Catalog, SetInfo, box_number, set_number
 
@@ -50,9 +50,15 @@ def _read(path: Path, catalog: Catalog) -> Shelf:
     return Shelf(
         sets,
         {s.number: s for s in sets},
-        tuple(f"{s.number} {_plain(s.name)} {_plain(s.theme)}" for s in sets),
+        tuple(_text(s) for s in sets),
         frozenset(number for number, found in names.items() if len(found) > 1),
     )
+
+
+def _text(info: SetInfo) -> str:
+    """Ce que la recherche regarde."""
+    extra = f" {employee_gifts.WORDS}" if employee_gifts.is_gift(info) else ""
+    return f"{info.number} {_plain(info.name)} {_plain(info.theme)}{extra}"
 
 
 @lru_cache(maxsize=1)
@@ -75,6 +81,7 @@ def _plain(text: str) -> str:
 class Query:
     text: str = ""
     theme: str = ""
+    """Thème Rebrickable, ou :data:`employee_gifts.NAME`."""
     decade: int | None = None
     notice: State | None = None
     everything: bool = False
@@ -91,7 +98,7 @@ def browse(settings: Settings, query: Query, offset: int = 0, limit: int = 60) -
     for info, text in zip(found.sets, found.texts, strict=True):
         if not query.everything and not notice_links.is_built(info):
             continue
-        if query.theme and info.theme.partition(" > ")[0] != query.theme:
+        if query.theme and not _in_theme(info, query.theme):
             continue
         if query.decade is not None and info.year // 10 * 10 != query.decade:
             continue
@@ -110,6 +117,12 @@ def browse(settings: Settings, query: Query, offset: int = 0, limit: int = 60) -
         "counts": counts,
         "sets": [entry(settings, info, links) for info, _ in kept[offset : offset + limit]],
     }
+
+
+def _in_theme(info: SetInfo, theme: str) -> bool:
+    if theme == employee_gifts.NAME:
+        return employee_gifts.is_gift(info)
+    return info.theme.partition(" > ")[0] == theme
 
 
 def _state(info: SetInfo, links: dict[str, Link], here: set[str]) -> State:
@@ -146,6 +159,7 @@ def entry(
         "theme": info.theme,
         "parts": info.parts,
         "url": info.url,
+        "gift": employee_gifts.is_gift(info),
         "notice": {
             "state": notice_links.state(info, known),
             "source": link.source,
@@ -174,6 +188,7 @@ def overview(settings: Settings) -> dict[str, Any]:
     themes = Counter(s.theme.partition(" > ")[0] for s in sets)
     return {
         "total": len(sets),
+        "collections": [employee_gifts.NAME] if any(map(employee_gifts.is_gift, sets)) else [],
         "themes": sorted(themes, key=_plain),
         "decades": sorted({s.year // 10 * 10 for s in sets}, reverse=True),
         **progress(settings),
