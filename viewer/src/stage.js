@@ -2,8 +2,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { LDrawLoader } from "three/addons/loaders/LDrawLoader.js";
-import { LDrawConditionalLineMaterial } from "three/addons/materials/LDrawConditionalLineMaterial.js";
 import { toCreasedNormals } from "three/addons/utils/BufferGeometryUtils.js";
+import { Batches, OutlineMaterial } from "./batches.js";
 import { isDark, THEME } from "./display.js";
 
 const SMOOTH_ANGLE = Math.PI / 6;
@@ -18,6 +18,22 @@ const share = (time, length) => Math.min(1, Math.max(0, time / length));
 
 const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
 const bedColor = () => (isDark() ? 0x3d5061 : 0xb7c8d5);
+
+// LDrawLoader demande toutes les pièces à la fois : il préparerait chaque exemplaire d'une même
+// pièce avant de garder le premier. Ici, les suivants attendent celui-ci et le recopient.
+function prepareOnce(cache) {
+  const load = cache.loadModel.bind(cache);
+  const first = new Map();
+  cache.loadModel = async (name) => {
+    const key = name.toLowerCase();
+    if (!first.has(key)) {
+      first.set(key, load(name));
+      return first.get(key);
+    }
+    await first.get(key).catch(() => {});
+    return load(name);
+  };
+}
 
 const corners = ({ min, max }) =>
   [min.x, max.x].flatMap((x) =>
@@ -62,8 +78,29 @@ export class Stage {
     if (this.pending) return;
     this.pending = requestAnimationFrame(() => {
       this.pending = null;
-      this.renderer.render(this.scene, this.camera);
+      // Page quittée : `resize` redessinera au retour.
+      if (this.container.clientWidth) this.draw();
     });
+  }
+
+  // Des pièces ont bougé, ou changé de couleur ou de visibilité. Pour la vue seule : `render`.
+  refresh() {
+    this.stale = true;
+    this.render();
+  }
+
+  draw() {
+    if (this.stale) {
+      this.stale = false;
+      for (const [shown, batches] of [[this.model, this.batches], [this.plate, this.plateBatches]]) {
+        if (!batches) continue;
+        batches.visible = shown.visible;
+        if (!shown.visible) continue;
+        shown.updateMatrixWorld();
+        batches.sync();
+      }
+    }
+    this.renderer.render(this.scene, this.camera);
   }
 
   applyTheme() {
@@ -85,8 +122,9 @@ export class Stage {
 
   async load(ldraw, bricks) {
     const loader = new LDrawLoader();
-    loader.setConditionalLineMaterial(LDrawConditionalLineMaterial);
+    loader.setConditionalLineMaterial(OutlineMaterial);
     loader.addDefaultMaterials();
+    prepareOnce(loader.partsCache);
     const group = await new Promise((resolve, reject) => loader.parse(ldraw, resolve, reject));
     // LDrawLoader saute en silence une pièce illisible : mieux vaut un refus
     // qu'un modèle incomplet qu'on pourrait valider.
@@ -110,7 +148,6 @@ export class Stage {
     this.flat = flat;
     if (flat) group.traverse((object) => object.isLine && (object.visible = false));
     this.model = group;
-    this.scene.add(group);
     // Un groupe par brique, dans l'ordre du fichier.
     this.pieces = group.children
       .filter((child) => child.isGroup)
@@ -118,6 +155,8 @@ export class Stage {
         object, index, brick: bricks[index],
         home: object.position.clone(), upright: object.quaternion.clone(),
       }));
+    this.batches = new Batches(this.pieces.map(({ object }) => object));
+    this.scene.add(this.batches);
     group.updateMatrixWorld(true);
     this.bounds = new THREE.Box3().setFromObject(group);
     this.layoutCenter = this.bounds.getCenter(new THREE.Vector3());
@@ -182,20 +221,24 @@ export class Stage {
     // Imprimante : Z vers le haut, Y vers le fond. Ici : Y vers le haut, le fond vers −Z.
     group.rotation.x = -Math.PI / 2;
     this.plate = group;
-    this.scene.add(group);
+    this.plateBatches = new Batches(group.children);
+    this.scene.add(this.plateBatches);
     if (this.model) this.model.visible = this.grid.visible = false;
+    this.stale = true;
     this.recenter();
   }
 
   closePlate() {
     if (!this.plate) return;
-    this.scene.remove(this.plate);
+    this.plateBatches.dispose();
+    this.plateBatches = null;
     this.plate.traverse((object) => {
       object.geometry?.dispose();
       object.material?.dispose();
     });
     this.plate = null;
     if (this.model) this.model.visible = this.grid.visible = true;
+    this.stale = true;
     this.recenter();
   }
 
@@ -209,6 +252,8 @@ export class Stage {
     this.tint(null);
     if (!this.model) return;
     this.scene.remove(this.model);
+    this.batches?.dispose();
+    this.batches = null;
     this.model.traverse((object) => {
       object.geometry?.dispose();
       for (const material of [object.material ?? []].flat()) material.dispose();
@@ -306,7 +351,7 @@ export class Stage {
         home.z + (home.z - this.layoutCenter.z) * amount * 0.8,
       );
     }
-    this.render();
+    this.refresh();
   }
 
   // Fait tourner les pièces mobiles autour de leur axe (repère LDraw, comme les pièces).
@@ -323,7 +368,7 @@ export class Stage {
         object.quaternion.multiplyQuaternions(turn, upright);
       }
     }
-    this.render();
+    this.refresh();
   }
 
   // Essaie d'autres couleurs sur l'image seulement : { code: "#rrggbb" }, ou `null` pour revenir.
@@ -354,13 +399,13 @@ export class Stage {
           : painted(mesh.material, code);
       });
     }
-    this.render();
+    this.refresh();
   }
 
   setStep(step) {
     for (const { object, brick } of this.pieces) object.visible = brick.step <= step;
     if (this.selected && !this.selected.object.visible) this.select(null);
-    this.render();
+    this.refresh();
   }
 
   // Étape de la notice : pièces déjà posées, arêtes orange sur les nouvelles, vue du papier.
@@ -417,12 +462,12 @@ export class Stage {
             object.position.copy(home).addScaledVector(away, left);
           }
         });
-        this.render();
+        this.refresh();
         if (time < wait + (moves.length - 1) * gap + MOVE_MS) requestAnimationFrame(tick);
         else this.settle(true);
       };
       requestAnimationFrame(tick);
-      this.render();
+      this.refresh();
     });
   }
 
@@ -460,7 +505,7 @@ export class Stage {
         object.position.copy(home);
       }
     }
-    this.render();
+    this.refresh();
     motion.resolve(done);
   }
 
@@ -514,7 +559,7 @@ export class Stage {
     });
     this.renderer.setPixelRatio(ratio);
     this.resize();
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
     return pictures;
   }
 
@@ -531,6 +576,7 @@ export class Stage {
   place(turn) {
     this.model.matrix.multiplyMatrices(turn, this.model.userData.upright);
     this.model.updateMatrixWorld(true);
+    this.stale = true;
   }
 
   mark(object) {
@@ -547,6 +593,7 @@ export class Stage {
   unmark() {
     for (const [line, material] of this.marked ?? []) line.material = material;
     this.marked = new Map();
+    this.stale = true;
   }
 
   // Estompe tout sauf ces pièces (rangs dans le modèle) ; `null` : tout redevient normal.
@@ -576,7 +623,7 @@ export class Stage {
           : ghost(mesh.material);
       });
     }
-    this.render();
+    this.refresh();
   }
 
   listenForClicks() {
@@ -636,6 +683,6 @@ export class Stage {
       this.selected = { ...piece, materials };
     }
     this.onSelect(piece?.brick ?? null);
-    this.render();
+    this.refresh();
   }
 }
