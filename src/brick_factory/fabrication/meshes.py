@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     import numpy as np
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class PrintablePart:
     """Pièce prête à poser : centrée en X et Y, dessous à Z = 0, grand côté le long de X."""
 

@@ -31,7 +31,7 @@ from brick_factory.fabrication.planning import (
     make_plates,
 )
 from brick_factory.fabrication.profiles import FINE_NOZZLE, NOZZLE, load_filament, load_printer
-from brick_factory.jobs import is_alive, places
+from brick_factory.jobs import gently, is_alive, places
 from brick_factory.project.hashing import file_sha256
 from brick_factory.project.store import Store, Version, slugify
 from brick_factory.sources.ldraw_geometry import LDrawLibrary
@@ -205,6 +205,7 @@ def slice_all(
                 slicer, printer, filament, plate, plan.options.layer_height, source,
                 source.with_name(source.name.removesuffix(".3mf") + ".gcode.3mf"),
                 plan.options.infill, tuning, plan.options.nozzle,
+                store.settings.cache_dir / "decoupes",
             )  # fmt: skip
         except BrickFactoryError as error:
             plate.error = str(error)  # les autres plateaux continuent
@@ -399,7 +400,7 @@ def start(
     if (state := work_state(store, version)) and state["status"] == "running":
         raise BrickFactoryError("un calcul est déjà en cours pour cette version")
     command = [
-        sys.executable, "-m", "brick_factory", "plates", version.project_id,
+        *gently(), sys.executable, "-m", "brick_factory", "plates", version.project_id,
         "--version", str(version.number), "--track",
     ]  # fmt: skip
     if options is not None:

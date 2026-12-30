@@ -434,6 +434,11 @@ async function refresh() {
 
 async function tick() {
   clearTimeout(timer);
+  // Fenêtre réduite ou cachée : rien à montrer, on relit tout au retour.
+  if (document.hidden) {
+    document.addEventListener("visibilitychange", () => open && tick(), { once: true });
+    return;
+  }
   ticks += 1;
   try {
     const printer = await loadPrinter();
@@ -446,6 +451,7 @@ async function tick() {
   } catch {
     // Moteur arrêté : le bandeau de l'app le dit déjà.
   }
+  clearTimeout(timer);
   if (open) timer = setTimeout(tick, TICK_MS);
 }
 

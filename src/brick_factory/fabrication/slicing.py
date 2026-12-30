@@ -6,10 +6,15 @@ un 3MF qui contient le G-code. La durée, le poids et les avertissements sont lu
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
+import shutil
 import subprocess
 import tempfile
 import zipfile
+from collections.abc import Sequence
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -20,12 +25,17 @@ from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication.planning import Plate, Sliced
 from brick_factory.fabrication.presets import PresetLibrary, find_library, write_presets
 from brick_factory.fabrication.profiles import NOZZLE, FilamentProfile, PrinterProfile
+from brick_factory.jobs import gently
 from brick_factory.project.hashing import file_sha256
 
 if TYPE_CHECKING:
     from brick_factory.project.quality import Tuning
 
 TIMEOUT_S = 3600.0
+MAX_KEPT = 1_000_000_000
+"""Octets de découpes gardées ; au-delà, les plus anciennes sont effacées."""
+Report = tuple[int, float, list[str]]
+"""Durée (s), poids (g) et avertissements."""
 _INFO = "Metadata/slice_info.config"
 _TOOLS = (("bambu_studio", "Bambu Studio"), ("orcaslicer", "OrcaSlicer"))
 
@@ -72,8 +82,12 @@ def slice_plate(
     infill: int | None = None,
     tuning: Tuning | None = None,
     nozzle: float = NOZZLE,
+    cache: Path | None = None,
 ) -> Sliced:
-    """Découpe ``source`` et écrit ``target`` (``.gcode.3mf``)."""
+    """Découpe ``source`` et écrit ``target`` (``.gcode.3mf``).
+
+    ``cache`` : dossier des découpes gardées, pour ne pas refaire deux fois la même.
+    """
     with tempfile.TemporaryDirectory(prefix="brick-factory-") as temporary:
         work = Path(temporary)
         machine, process, material = write_presets(
@@ -88,7 +102,16 @@ def slice_plate(
             tuning.filament() if tuning else None,
             nozzle,
         )
+        kept = _kept_name(
+            slicer,
+            source,
+            (machine, process, material),
+            (printer.slicing(nozzle).bed_type, plate.color_value),
+        )
+        if cache is not None and (found := _reuse(cache, kept, target)) is not None:
+            return _result(target, slicer, tuning, found)
         command = [
+            *gently(),
             str(slicer.program),
             "--load-settings", f"{machine};{process}",
             "--load-filaments", str(material),
@@ -117,11 +140,15 @@ def slice_plate(
         made = work / "plateau.gcode.3mf"
         if done.returncode != 0 or not made.is_file():
             raise BrickFactoryError(f"{slicer.name} : {_reason(done)}")
-        seconds, grams, warnings = read_report(made)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        draft = target.with_name(f".{target.name}.{os.getpid()}")
-        draft.write_bytes(made.read_bytes())
-        draft.replace(target)
+        report = read_report(made)
+        _copy(made, target)
+        if cache is not None:
+            _keep(cache, kept, target)
+    return _result(target, slicer, tuning, report)
+
+
+def _result(target: Path, slicer: Slicer, tuning: Tuning | None, report: Report) -> Sliced:
+    seconds, grams, warnings = report
     return Sliced(
         file=str(target),
         sha256=file_sha256(target),
@@ -133,6 +160,60 @@ def slice_plate(
     )
 
 
+def _copy(source: Path, target: Path) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    draft = target.with_name(f".{target.name}.{os.getpid()}")
+    shutil.copyfile(source, draft)
+    draft.replace(target)
+
+
+# --- Découpes gardées -----------------------------------------------------------------
+#
+# Refaire les plateaux d'un modèle en laisse souvent la plupart inchangés. Mêmes pièces aux
+# mêmes places, mêmes réglages, même logiciel : la découpe d'avant est rendue telle quelle.
+
+
+def _kept_name(
+    slicer: Slicer, source: Path, presets: Sequence[Path], choices: Sequence[str]
+) -> str:
+    """Tout ce dont dépend une découpe. Un détail qui change donne un autre nom."""
+    program = slicer.program.resolve()
+    about = program.stat()
+    parts = [
+        slicer.name, str(program), str(about.st_size), str(about.st_mtime_ns),
+        source.name, file_sha256(source), *map(file_sha256, presets), *choices,
+    ]  # fmt: skip
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
+
+
+def _reuse(cache: Path, name: str, target: Path) -> Report | None:
+    """Remet en place une découpe gardée, si son contenu est intact."""
+    for path in cache.glob(f"{name}-*.3mf"):
+        try:
+            if file_sha256(path) != path.stem.removeprefix(f"{name}-"):
+                path.unlink()
+                continue
+            report = read_report(path)
+            _copy(path, target)
+            os.utime(path)  # servie à l'instant : la dernière à effacer
+        except (OSError, BrickFactoryError):
+            continue
+        return report
+    return None
+
+
+def _keep(cache: Path, name: str, made: Path) -> None:
+    """Garde une découpe. Un disque plein n'est pas une raison d'échouer."""
+    with suppress(OSError):
+        _copy(made, cache / f"{name}-{file_sha256(made)}.3mf")
+        room = MAX_KEPT
+        by_age = sorted(((p.stat(), p) for p in cache.glob("*.3mf")), key=lambda f: -f[0].st_mtime)
+        for about, path in by_age:
+            room -= about.st_size
+            if room < 0:
+                path.unlink(missing_ok=True)
+
+
 def _reason(done: subprocess.CompletedProcess[bytes]) -> str:
     text = (done.stderr + b"\n" + done.stdout).decode("utf-8", "replace")
     lines = [line.strip() for line in text.splitlines() if line.strip()]
@@ -141,7 +222,7 @@ def _reason(done: subprocess.CompletedProcess[bytes]) -> str:
     return f"échec de la découpe (code {done.returncode}). {detail}".strip()
 
 
-def read_report(path: Path) -> tuple[int, float, list[str]]:
+def read_report(path: Path) -> Report:
     """Durée (s), poids (g) et avertissements d'un plateau découpé."""
     try:
         with zipfile.ZipFile(path) as archive:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tomllib
+from functools import lru_cache
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -91,6 +92,12 @@ class FilamentProfile(BaseModel):
 
 
 def _load(path: Path) -> dict[str, object]:
+    return _parse(path, path.stat().st_mtime_ns)
+
+
+@lru_cache(maxsize=32)
+def _parse(path: Path, _changed: int) -> dict[str, object]:
+    """Profil lu une fois, et relu dès que son fichier change."""
     with path.open("rb") as handle:
         return tomllib.load(handle)
 

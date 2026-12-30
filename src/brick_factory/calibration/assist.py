@@ -53,7 +53,7 @@ from brick_factory.geometry.fabrication import (
     resolve,
     save_calibration,
 )
-from brick_factory.jobs import places
+from brick_factory.jobs import gently, places
 from brick_factory.parts.colors import Color, resolve_color
 from brick_factory.parts.nominal import NOMINAL
 from brick_factory.project.hashing import file_sha256
@@ -253,7 +253,7 @@ def _launch(store: Store, version: Version) -> None:
     with (target / fabrication.LOG_FILE).open("wb") as log:
         process = subprocess.Popen(
             [
-                sys.executable, "-m", "brick_factory", "calibration", "prepare",
+                *gently(), sys.executable, "-m", "brick_factory", "calibration", "prepare",
                 version.project_id, str(version.number),
             ],
             cwd=REPO_ROOT,
