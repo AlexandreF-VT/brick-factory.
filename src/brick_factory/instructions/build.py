@@ -35,7 +35,7 @@ from brick_factory.instructions.plan import (
     replay,
 )
 from brick_factory.instructions.structure import Node, read_structure
-from brick_factory.jobs import is_alive, places
+from brick_factory.jobs import gently, is_alive, places
 from brick_factory.project.store import Store, Version
 from brick_factory.sources.ldraw_geometry import LDrawLibrary
 
@@ -291,7 +291,7 @@ def start(
     target = folder(store, version)
     target.mkdir(parents=True, exist_ok=True)
     command = [
-        sys.executable, "-m", "brick_factory", "notice", version.project_id,
+        *gently(), sys.executable, "-m", "brick_factory", "notice", version.project_id,
         "--version", str(version.number), "--track",
     ]  # fmt: skip
     if page_format is not None:

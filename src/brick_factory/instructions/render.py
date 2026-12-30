@@ -276,14 +276,14 @@ def _fill(
     center = row + 0.5
     left, right = np.full(len(owner), np.inf), np.full(len(owner), -np.inf)
     for i, j in ((0, 1), (1, 2), (2, 0)):
-        p, q = points[owner, i], points[owner, j]
-        crosses = ((p[:, 1] <= center) & (q[:, 1] >= center)) | (
-            (q[:, 1] <= center) & (p[:, 1] >= center)
-        )
+        p, q = points[:, i], points[:, j]
+        low, high = np.minimum(p[:, 1], q[:, 1]), np.maximum(p[:, 1], q[:, 1])
+        crosses = (low[owner] <= center) & (high[owner] >= center)
         rise = q[:, 1] - p[:, 1]
         flat = np.abs(rise) < 1e-12
-        x = p[:, 0] + (center - p[:, 1]) * (q[:, 0] - p[:, 0]) / np.where(flat, 1.0, rise)
-        crosses &= ~flat
+        run, rise = (q[:, 0] - p[:, 0])[owner], np.where(flat, 1.0, rise)[owner]
+        x = p[:, 0][owner] + (center - p[:, 1][owner]) * run / rise
+        crosses &= ~flat[owner]
         left = np.where(crosses, np.minimum(left, x), left)
         right = np.where(crosses, np.maximum(right, x), right)
     filled = np.isfinite(left) & np.isfinite(right)
@@ -297,10 +297,13 @@ def _fill(
     if len(owner) == 0:
         return
     x, yy = column + 0.5, row + 0.5
-    a, b, c, total = points[owner, 0], points[owner, 1], points[owner, 2], area[owner]
-    w1 = ((x - a[:, 0]) * (c[:, 1] - a[:, 1]) - (yy - a[:, 1]) * (c[:, 0] - a[:, 0])) / total
-    w2 = ((b[:, 0] - a[:, 0]) * (yy - a[:, 1]) - (b[:, 1] - a[:, 1]) * (x - a[:, 0])) / total
-    z = (a[:, 2] + w1 * (b[:, 2] - a[:, 2]) + w2 * (c[:, 2] - a[:, 2])).astype(np.float32)
+    # Calculé par triangle, puis recopié par pixel : une valeur à la fois, pas les trois sommets.
+    a, ab, ac = points[:, 0], points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]
+    total = area[owner]
+    dx, dy = x - a[:, 0][owner], yy - a[:, 1][owner]
+    w1 = (dx * ac[:, 1][owner] - dy * ac[:, 0][owner]) / total
+    w2 = (ab[:, 0][owner] * dy - ab[:, 1][owner] * dx) / total
+    z = (a[:, 2][owner] + w1 * ab[:, 2][owner] + w2 * ac[:, 2][owner]).astype(np.float32)
     pixel = row * width + column
     np.minimum.at(depth, pixel, z)
     won = z <= depth[pixel]
@@ -430,12 +433,14 @@ class Canvas:
         return sprite, target, source, z
 
     def _stamp(self, item: Item) -> None:
+        import numpy as np
+
         sprite, target, source, z = self._place(item)
         depth = sprite.depth[source] + z
         front = depth < self.depth[target]
-        self.depth[target][front] = depth[front]
-        self.rgb[target][front] = sprite.rgb[source][front]
-        self.owner[target][front] = item.key
+        np.copyto(self.depth[target], depth, where=front)
+        np.copyto(self.rgb[target], sprite.rgb[source], where=front[..., None])
+        np.copyto(self.owner[target], item.key, where=front)
 
     def _finish(self) -> Canvas:
         """Toile avec les pièces transparentes, de la plus lointaine à la plus proche."""

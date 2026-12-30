@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import zipfile
 from collections.abc import Sequence
+from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from xml.sax.saxutils import quoteattr
@@ -21,6 +22,17 @@ if TYPE_CHECKING:
     from brick_factory.fabrication.meshes import PrintablePart
 
 _NS = "{http://schemas.microsoft.com/3dmanufacturing/core/2015/02}"
+
+
+@lru_cache(maxsize=256)
+def _mesh_text(part: PrintablePart) -> str:
+    """Maillage en XML, écrit une fois par pièce : la même sert souvent sur tous les plateaux."""
+    text = ["<mesh><vertices>"]
+    text += [f'<vertex x="{x:.4f}" y="{y:.4f}" z="{z:.4f}"/>' for x, y, z in part.vertices.tolist()]
+    text.append("</vertices><triangles>")
+    text += [f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in part.faces.tolist()]
+    text.append("</triangles></mesh>")
+    return "".join(text)
 
 
 def write_plate(placed: Sequence[tuple[PrintablePart, str, float, float]], path: Path) -> Path:
@@ -35,11 +47,8 @@ def write_plate(placed: Sequence[tuple[PrintablePart, str, float, float]], path:
         '<metadata name="Application">Brick Factory</metadata>\n<resources>\n'
     ]
     for number, part, name in kinds.values():
-        text.append(f'<object id="{number}" name={quoteattr(name)} type="model"><mesh><vertices>')
-        text += [f'<vertex x="{x:.4f}" y="{y:.4f}" z="{z:.4f}"/>' for x, y, z in part.vertices]
-        text.append("</vertices><triangles>")
-        text += [f'<triangle v1="{a}" v2="{b}" v3="{c}"/>' for a, b, c in part.faces]
-        text.append("</triangles></mesh></object>\n")
+        text.append(f'<object id="{number}" name={quoteattr(name)} type="model">')
+        text += [_mesh_text(part), "</object>\n"]
     text.append("</resources>\n<build>\n")
     for part, _, x, y in placed:
         place = f"1 0 0 0 1 0 0 0 1 {x:.4f} {y:.4f} 0"

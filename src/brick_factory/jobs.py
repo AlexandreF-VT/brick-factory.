@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -25,6 +26,13 @@ def places(settings: Settings) -> dict[str, str]:
         if (tool := getattr(settings, name)) is not None:
             found[f"BRICK_FACTORY_{name.upper()}"] = str(tool)
     return found
+
+
+def gently() -> list[str]:
+    """À mettre devant une commande lourde : elle prend tout le processeur libre, mais passe
+    après l'app et le reste du Mac dès qu'ils en ont besoin."""
+    nice = shutil.which("nice")
+    return [nice, "-n", "10"] if nice else []
 
 
 def is_alive(pid: int) -> bool:
@@ -63,7 +71,7 @@ def launch(arguments: Sequence[str], lock: Path, log: Path, settings: Settings) 
             return False
         with log.open("wb") as out:
             subprocess.Popen(
-                [sys.executable, "-m", "brick_factory", *arguments],
+                [*gently(), sys.executable, "-m", "brick_factory", *arguments],
                 cwd=REPO_ROOT,
                 env={**os.environ, **places(settings)},
                 stdin=subprocess.DEVNULL,

@@ -53,6 +53,9 @@ le dossier de données s'il est ailleurs).
   dans l'application, avec 3 parois et 40 % de remplissage. Le retrait de l'ABS et la patte
   d'éléphant sont déjà corrigés dans nos pièces, donc désactivés dans la découpe.
 - Durée, poids et avertissements viennent du fichier découpé, pas d'une estimation.
+- **Rien n'est découpé deux fois** : si tu refais les plateaux, ceux qui n'ont pas changé (mêmes
+  pièces, mêmes réglages, même version de Bambu Studio) reprennent leur découpe. Elles sont gardées
+  dans le cache, 1 Go au plus. La découpe passe après l'app et tes autres logiciels.
 
 Tout est dans `projects/<projet>/fabrication/vNNN/` : un 3MF par plateau, que tu peux ouvrir
 dans Bambu Studio, le même découpé (`.gcode.3mf`), et `liste-pieces.csv`.

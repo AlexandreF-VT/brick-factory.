@@ -1,6 +1,7 @@
 """Plateaux : sens d'impression, rangement, fichiers, découpe et stock."""
 
 import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -9,11 +10,13 @@ import pytest
 from brick_factory.config import Settings, get_settings
 from brick_factory.errors import BrickFactoryError
 from brick_factory.fabrication import build as fabrication
+from brick_factory.fabrication import slicing
 from brick_factory.fabrication.planning import MARGIN_MM, SPACING_MM, Options, pack, spares
 from brick_factory.fabrication.presets import PresetLibrary
 from brick_factory.fabrication.profiles import load_filament, load_printer
 from brick_factory.fabrication.slicing import read_report
 from brick_factory.project import quality
+from brick_factory.project.hashing import file_sha256
 from brick_factory.project.model import Brick, place
 from brick_factory.project.prints import set_stock
 from brick_factory.project.store import Store, Version
@@ -266,3 +269,53 @@ def test_ratings_reach_the_slicer(
     assert seen["process"]["wall_loops"] == "3"
     assert seen["filament"]["nozzle_temperature"] == "265"
     assert seen["filament"]["textured_plate_temp"] == "95"
+
+
+def test_unchanged_plates_are_not_sliced_twice(
+    project: tuple[Store, Version], slicer: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store, version = project
+    seen = slicer / "seen.json"
+
+    def cut_again(numbers: list[int] | None = None) -> bool:
+        """Refait les plateaux et les découpe : le logiciel a-t-il servi ?"""
+        seen.unlink(missing_ok=True)
+        fabrication.make(store, version, None)
+        found = fabrication.slice_all(store, version, numbers)
+        plate = found.plates[0]
+        assert plate.sliced is not None, plate.error
+        assert file_sha256(Path(plate.sliced.file)) == plate.sliced.sha256
+        assert (plate.sliced.seconds, plate.sliced.grams) == (3600, 12.5)
+        return seen.exists()
+
+    assert cut_again()
+    assert not cut_again()
+    # Un réglage, le logiciel ou un fichier gardé abîmé : on redécoupe.
+    monkeypatch.setattr(quality, "tuning", lambda _: quality.Tuning({"fragile": 1}))
+    assert cut_again([1])
+    assert not cut_again([1])
+    program = slicer / "bin" / "bambu-studio"
+    program.write_text(program.read_text() + "\n# mise à jour\n")
+    assert cut_again([1])
+    kept = list((store.settings.cache_dir / "decoupes").glob("*.3mf"))
+    for path in kept:
+        path.write_bytes(b"abime")
+    assert cut_again([1])
+    # La place est limitée : les plus anciennes partent.
+    monkeypatch.setattr(slicing, "MAX_KEPT", 0)
+    monkeypatch.setattr(quality, "tuning", lambda _: quality.Tuning({"fragile": 2}))
+    assert cut_again([1])
+    assert not list((store.settings.cache_dir / "decoupes").glob("*.3mf"))
+
+
+def test_profile_is_read_again_when_it_changes(tmp_path: Path) -> None:
+    source = get_settings().profiles_dir / "filaments" / "abs_generic.toml"
+    copy = tmp_path / "filaments" / "abs_generic.toml"
+    copy.parent.mkdir()
+    copy.write_bytes(source.read_bytes())
+    first = load_filament("abs_generic", tmp_path)
+    first.slicer.process["elefant_foot_compensation"] = 9  # sans effet sur la lecture suivante
+    assert load_filament("abs_generic", tmp_path).slicer.process["elefant_foot_compensation"] == 0
+    copy.write_text(copy.read_text().replace(f'"{first.name}"', '"Autre"'))
+    os.utime(copy, ns=(1, 1))
+    assert load_filament("abs_generic", tmp_path).name == "Autre"
