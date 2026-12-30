@@ -149,6 +149,7 @@ function card(set) {
       photo(set, "small")),
     el("strong", {}, set.name),
     el("p", { class: "note" }, facts(set)),
+    set.gift ? el("p", { class: "note" }, `Cadeau aux employés LEGO, Noël ${set.year}`) : null,
     el("p", { class: "found-state" }, status(set)),
     actions(set, (now) => replace(now), false),
   );
@@ -184,6 +185,7 @@ function enlarge(number) {
       el("h2", {}, set.name),
       el("p", {}, facts(set)),
       el("p", { class: "note" }, set.theme),
+      set.gift ? el("p", { class: "note" }, `Offert aux employés de LEGO à Noël ${set.year}, jamais vendu en magasin.`) : null,
       el("p", { class: "found-state", "data-notice": set.notice.state }, status(set)),
       set.notice.doubt
         ? el("p", { class: "note" }, "Ce numéro a servi à plusieurs sets : vérifie que la notice est la bonne.")
@@ -265,7 +267,7 @@ function build(overview) {
           },
         })),
       el("div", { class: "row choices-row" },
-        choice("theme", "Thème", [["", "Tous"], ...overview.themes.map((name) => [name, name])]),
+        choice("theme", "Thème", [["", "Tous"], ...[...overview.collections, ...overview.themes].map((name) => [name, name])]),
         choice("decade", "Années", [["", "Toutes"], ...overview.decades.map((year) => [String(year), `${year} à ${year + 9}`])]),
         choice("sort", "Trier par", Object.entries(SORTS)),
         el("label", {}, el("input", { type: "checkbox", checked: filters.everything, onchange: ({ target }) => { filters.everything = target.checked; load(); } }),

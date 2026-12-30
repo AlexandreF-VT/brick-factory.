@@ -28,7 +28,7 @@ import httpx
 from brick_factory.config import Settings
 from brick_factory.errors import BrickFactoryError
 from brick_factory.jobs import is_locked, last_line, launch
-from brick_factory.sources import manuals
+from brick_factory.sources import employee_gifts, manuals
 from brick_factory.sources.rebrickable_catalog import Catalog, SetInfo, box_number
 
 PATIENCE = timedelta(days=3)
@@ -112,7 +112,11 @@ def _db(settings: Settings) -> Iterator[sqlite3.Connection]:
 def links(settings: Settings) -> dict[str, Link]:
     """Tout ce qu'on sait, par numéro de boîte."""
     with _db(settings) as db:
-        return {number: Link(*rest) for number, *rest in db.execute("SELECT * FROM notices")}
+        known = {number: Link(*rest) for number, *rest in db.execute("SELECT * FROM notices")}
+    for number, (source, page) in employee_gifts.NOTICES.items():
+        if number not in known or not known[number].page:
+            known[number] = Link(source, page)
+    return known
 
 
 def _put(settings: Settings, rows: Iterable[tuple[str, Link]]) -> None:

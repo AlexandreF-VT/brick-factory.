@@ -137,6 +137,28 @@ def test_missing_notice_waits_then_is_pushed_then_goes_to_claude(
         notice_links.record(settings, "9003-1", "javascript:alert(1)")
 
 
+def test_employee_gifts_are_a_collection(
+    settings: Settings, site: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    gifts = [
+        ("2011-1", "My Home", 1998, 1, 6, ""),
+        ("2011-2", "LEGO Duck", 2011, 1, 91, ""),
+        ("4002019-1", "Xmas-Wing", 2019, 2, 1039, ""),
+    ]
+    with_gifts = build_catalog(tmp_path / "cadeaux", {"sets": gifts})
+    monkeypatch.setattr(shelves, "_catalog", lambda: with_gifts)
+    (name,) = shelves.overview(settings)["collections"]
+    for query in (shelves.Query(theme=name), shelves.Query("cadeau employés")):
+        found = shelves.browse(settings, query)["sets"]
+        assert [(s["number"], s["gift"]) for s in found] == [("4002019-1", True), ("2011-2", True)]
+    # Notice connue d'avance, même quand la recherche automatique n'avait rien donné.
+    notice_links._missing(settings, "4002019-1", attempts=2)
+    assert _states(settings)["4002019-1"] == State.FOUND
+    assert "4002019-1" not in {
+        i.number for i, _ in notice_links.queue(settings, with_gifts.all_sets())
+    }
+
+
 def test_a_site_down_is_not_a_missing_notice(
     settings: Settings, site: dict[str, Any], catalog: Catalog
 ) -> None:
