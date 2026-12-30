@@ -377,7 +377,7 @@ function showPlateMode() {
   );
   showPrintApproval();
   watchPrinter();
-  watching = setInterval(watchPrinter, 3000);
+  watching = setInterval(() => isShown("modele") && watchPrinter(), 3000);
 }
 
 function showPlateFacts() {
