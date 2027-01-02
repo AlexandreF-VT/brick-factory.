@@ -29,6 +29,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from brick_factory import __version__, doctor, shapes
 from brick_factory.api import workshop
 from brick_factory.api.creation import creation_router
+from brick_factory.api.giants import giants_router
 from brick_factory.api.guide import guide_router
 from brick_factory.api.share import NoticeShare, Shared
 from brick_factory.api.sharing import sharing_router
@@ -375,6 +376,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {**describe(model), **packed(model.to_ldraw(library()))}
 
     app.include_router(creation_router(store, library, drawn, _require_viewer))
+    app.include_router(giants_router(store, library, _require_viewer))
 
     if settings.viewer_dist.is_dir():
         app.mount("/", StaticFiles(directory=settings.viewer_dist, html=True), name="viewer")

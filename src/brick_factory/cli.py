@@ -37,6 +37,8 @@ guide_app = typer.Typer(help="Parcours « Nouveau projet » de l'app.")
 app.add_typer(guide_app, name="guide", hidden=True)
 remix_app = typer.Typer(help="Variantes, « avec mes pièces » et mécanismes demandés dans l'app.")
 app.add_typer(remix_app, name="remix", hidden=True)
+giant_app = typer.Typer(help="Sets géants : taille, solidité, sections.")
+app.add_typer(giant_app, name="giant")
 app.add_typer(backup_app, name="backup")
 app.add_typer(mac_app, name="app")
 app.add_typer(printer_app, name="printer")
@@ -126,6 +128,60 @@ def remix_run(project: Annotated[str, typer.Argument(help="Identifiant du projet
     except BrickFactoryError as error:
         typer.echo(str(error), err=True)
         raise typer.Exit(1) from error
+
+
+@giant_app.command("run", hidden=True)
+def giant_run(name: Annotated[str, typer.Argument(help="Identifiant du set géant.")]) -> None:
+    """Calcule un set géant demandé dans l'app (lancé par l'app, pas à la main)."""
+    from brick_factory import giants
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.project.store import Store
+
+    try:
+        giants.run(Store(get_settings()), name, lambda text: print(text, flush=True))
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+
+
+@giant_app.command("tree")
+def giant_tree(
+    name: Annotated[str, typer.Argument(help="Nom du set géant.")],
+    height: Annotated[float, typer.Option(help="Hauteur en mètres, de 0,5 à 10.")] = 6.0,
+    outdoor: Annotated[bool, typer.Option(help="Monté dehors, au vent.")] = False,
+) -> None:
+    """Dessine un arbre géant et calcule sa solidité une fois monté."""
+    from pydantic import ValidationError
+
+    from brick_factory import giants
+    from brick_factory.errors import BrickFactoryError
+    from brick_factory.project.store import Store
+
+    store = Store(get_settings())
+    try:
+        wish = giants.Wish(
+            name=name, height_m=height, tree=giants.Tree(),
+            place="extérieur" if outdoor else "intérieur",
+        )  # fmt: skip
+        found = giants.start(store, wish)
+        typer.echo("Calcul en cours : une à cinq minutes.")
+        while found["status"] == "running":
+            found = giants.wait(store, name, 60)
+            typer.echo(f"  {found.get('progress', found['status'])}")
+    except ValidationError as error:
+        typer.echo("hauteur ou nom refusé : de 0,5 à 10 m, 60 lettres au plus", err=True)
+        raise typer.Exit(1) from error
+    except BrickFactoryError as error:
+        typer.echo(str(error), err=True)
+        raise typer.Exit(1) from error
+    if found["status"] != "done":
+        typer.echo(found["error"], err=True)
+        raise typer.Exit(1)
+    solid = found["solidity"]
+    typer.echo(f"{'Tient' if solid['holds'] else 'NE TIENT PAS'} : {found['about']}")
+    typer.echo(f"{found['kg']:g} kg de briques, environ {found['pieces']} pièces")
+    for text in (*solid["problems"], *solid["warnings"]):
+        typer.echo(f"  - {text}")
 
 
 @guide_app.command("run")

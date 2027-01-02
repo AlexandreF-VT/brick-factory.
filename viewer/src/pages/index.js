@@ -1,6 +1,7 @@
 // Pages de l'app, dans l'ordre de la barre. La première est celle qui s'ouvre au lancement.
 import calibration from "./calibration.js";
 import catalog from "./catalog.js";
+import giant from "./giant.js";
 import help from "./help.js";
 import home from "./home.js";
 import journey from "./journey.js";
@@ -14,4 +15,4 @@ import shapes from "./shapes.js";
 import showcase from "./showcase.js";
 import stats from "./stats.js";
 
-export default [home, library, catalog, shapes, model, printer, calibration, help, create, journey, mosaic, minifig, showcase, stats];
+export default [home, library, catalog, shapes, model, printer, calibration, help, create, journey, mosaic, minifig, giant, showcase, stats];
