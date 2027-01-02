@@ -19,6 +19,7 @@ const CHOICES = [
 const FUN = [
   ["mosaique", "mosaic", "Une mosaïque", "Un portrait en petits plots ronds."],
   ["minifig", "minifig", "Une minifig", "Coiffure, visage, tenue, accessoire."],
+  ["geant", "giant", "Un set géant", "Jusqu'à 10 m, avec sa solidité."],
 ];
 
 let body;
@@ -92,7 +93,7 @@ export default {
         ),
         el(
           "ul",
-          { class: "choices two fun" },
+          { class: "choices three fun" },
           FUN.map(([page, drawing, title, text]) =>
             el("li", {}, el("a", { class: "box", href: `#${page}` }, scene(drawing),
               el("span", { class: "about" }, el("strong", {}, title), el("span", { class: "note" }, text)))),

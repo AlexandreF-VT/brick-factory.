@@ -1,0 +1,111 @@
+/* Set géant : le verdict et la 3D côte à côte, l'armature et les sections dessous. */
+.giant {
+  grid-template-columns: minmax(0, 610fr) minmax(0, 610fr);
+  gap: var(--f34);
+  align-items: start;
+}
+.giant-scene {
+  position: relative;
+  height: min(610px, 70vh);
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: var(--f8);
+}
+.giant-scene canvas {
+  position: absolute;
+  touch-action: none;
+}
+.giant .tiles {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.giant .tiles .small {
+  font-size: var(--t13);
+  font-weight: 400;
+  line-height: 1.5;
+}
+.verdict {
+  padding: var(--f13) var(--f21);
+  border-color: var(--ok);
+}
+.verdict strong {
+  font-size: var(--t21);
+  color: var(--ok);
+}
+.verdict.bad {
+  border-color: var(--alert);
+}
+.verdict.bad strong {
+  color: var(--alert);
+}
+.cautions {
+  display: grid;
+  gap: var(--f8);
+  padding: var(--f13) var(--f21);
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--f8);
+}
+.climb input {
+  flex: 1;
+  min-width: 8rem;
+}
+.legend .swatch {
+  width: var(--f21);
+  height: var(--f21);
+  border: 1px solid var(--edge);
+  border-radius: var(--f3);
+}
+.checks {
+  display: grid;
+  gap: var(--f8);
+}
+.steel {
+  width: 100%;
+  border-collapse: collapse;
+}
+.steel td {
+  padding: var(--f5) var(--f8) var(--f5) 0;
+  border-bottom: 1px solid var(--edge);
+}
+.steel td:last-child {
+  padding-right: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sections {
+  display: grid;
+}
+.sections li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--f13);
+  align-items: center;
+  padding: var(--f8) 0;
+  border-bottom: 1px solid var(--edge);
+}
+.sections li > :last-child {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+.mine {
+  align-content: start;
+}
+.giants {
+  display: grid;
+  gap: var(--f8);
+}
+.giants a {
+  display: grid;
+  padding: var(--f8) var(--f13);
+  color: inherit;
+  text-decoration: none;
+}
+.giants a:hover {
+  border-color: currentColor;
+}
+@media (max-width: 760px) {
+  .giant {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

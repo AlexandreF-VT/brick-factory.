@@ -159,3 +159,14 @@ export const loadShowcase = (project) => request(`${projectUrl(project)}/showcas
 export const saveStory = (project, text) => send(`${projectUrl(project)}/story`, "PUT", { text });
 export const loadExports = (project, version) => request(`${projectUrl(project)}/versions/${version}/exports`);
 export const loadStatistics = () => request("/api/statistics");
+
+// Sets géants : taille, solidité, sections.
+const giantUrl = (id) => `/api/giants/${encodeURIComponent(id)}`;
+export const listGiants = () => request("/api/giants");
+export const loadGiantChoices = () => request("/api/giants-choices");
+export const createGiant = (wish) => send("/api/giants", "POST", wish);
+export const loadGiant = (id) => request(giantUrl(id));
+export const loadGiantView = (id) => request(`${giantUrl(id)}/view`);
+export const forgetGiant = (id) => send(giantUrl(id), "DELETE");
+export const makeSection = (id, number) => send(`${giantUrl(id)}/sections/${number}`, "POST");
+export const giantPlan = (id) => `${giantUrl(id)}/plan.csv`;

@@ -240,6 +240,20 @@ refaire. Un changement de couleur s'y ajoute (`recolor`), et survit donc aux ver
 Les pièces d'un mécanisme sont posées d'abord ; le moteur remplit autour sans entrer dans leur
 débattement.
 
+## Sets géants
+
+| Élément | Fichier |
+|---|---|
+| Forme creuse, sections, place du mât, arbre | `engine/giant.py` |
+| Solidité une fois monté, armature, socle, lest | `checks/solidity.py` |
+| Demande, calcul à part (`bf giant run`), sections en briques | `giants.py` |
+| Routes | `api/giants.py` |
+| Écran et 3D en gros cubes | `viewer/src/pages/giant.js`, `viewer/src/giant-view.js` |
+
+Un set géant n'est pas un projet : il vit dans `projects/_geants/<nom>/`, et la sauvegarde le
+prend. Chaque section mise en briques est une version ordinaire du projet « <nom> sections ».
+Hypothèses et limites : [sets-geants.md](sets-geants.md).
+
 ## Outils MCP
 
 En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalog`,
@@ -247,7 +261,8 @@ En place : `system_status`, `nominal_dimensions`, `profiles_list`, `parts_catalo
 `preview_open`, `approval_status`, `set_search`, `set_import`, `set_part`,
 `model_generate`,
 `model_check`, `model_edit`, `model_variants`, `model_recolor`, `model_from_stock`,
-`model_animate`, `model_progress`, `mosaic_create`, `minifig_create`, `set_instructions`, `instructions_build`,
+`model_animate`, `model_progress`, `mosaic_create`, `minifig_create`, `giant_create`, `giant_status`,
+`giant_section`, `set_instructions`, `instructions_build`,
 `instructions_status`, `fabrication_plan`, `slice_plates`, `fabrication_status`,
 `print_send`, `printer_status`, `inventory_update`, `filament_offers`, `photos_check`, `source_from_photos`,
 `photos_status`, `backup_create`, `project_tags`, `project_showcase`, `project_export`,

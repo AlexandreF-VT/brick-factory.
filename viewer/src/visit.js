@@ -14,7 +14,7 @@ const STEPS = [
   [".choices", "Pars de ce que tu as",
     "Un set, une photo, une idée ou un fichier 3D. L'app en fait un modèle en briques, sa notice et ses plateaux à imprimer."],
   [".fun", "Ou amuse-toi",
-    "Un portrait en mosaïque, ou une minifig à ton goût. Et sur la page Modèle, tu changes les couleurs ou tu le fais bouger."],
+    "Un portrait en mosaïque, une minifig à ton goût, ou un set géant dont l'app calcule la solidité. Et sur la page Modèle, tu changes les couleurs ou tu le fais bouger."],
   [page("projets"), "Retrouve tes projets",
     "Chaque carte dit ce qui reste à faire, avec tes étiquettes et sa vitrine à partager. La poubelle met un projet à la corbeille, et tu peux l'en ressortir."],
   [page("sets"), "Cherche un set LEGO",

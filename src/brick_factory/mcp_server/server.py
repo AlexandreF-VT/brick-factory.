@@ -4,7 +4,7 @@ Outils livrés : diagnostic, pièces, calibration, projets et versions, affichag
 dans la visionneuse, lecture des validations, import de sets existants, décomposition
 d'une forme en briques, forme lisse, photos → objet 3D, contrôle et
 modification d'un modèle, variantes, couleurs, modèle fait avec le stock, mécanismes,
-mosaïque, minifig, notice de montage, plateaux, découpe,
+mosaïque, minifig, set géant et sa solidité, notice de montage, plateaux, découpe,
 impression d'un plateau validé, file, stock,
 calibration notée,
 sauvegarde.
@@ -27,7 +27,7 @@ from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
-from brick_factory import __version__, doctor
+from brick_factory import __version__, doctor, giants
 from brick_factory.calibration.assist import Rating
 from brick_factory.config import REPO_ROOT, get_settings
 from brick_factory.engine.minifig import Minifig
@@ -114,6 +114,15 @@ Mosaïque d'une photo : mosaic_create(project="Portrait", photo="…/photo.jpg")
 sur le Mac, aucun service n'est appelé. Minifig à son goût : minifig_create ; elle s'imprime
 avec la buse de 0,2 mm, que fabrication_plan choisit d'office. Le relief du visage sort dans la
 couleur de la pièce : à peindre au feutre, dis-le.
+
+Set géant (« un arbre de 6 m ») : giant_create(name="Arbre géant", height_m=6), de 0,5 à 10 m.
+Sans autre précision, l'outil dessine un arbre ; sinon donne project (une forme 3D confirmée),
+volumes ou file. Il creuse la forme, calcule si elle tient debout une fois montée, choisit
+l'armature, et la coupe en sections. Si status vaut « running », rappelle giant_status. Annonce
+toujours ensemble le verdict, le poids, le nombre de pièces, le coût, la durée d'impression et
+les avertissements : c'est une estimation, qu'un ingénieur structure doit vérifier avant de
+monter quelque chose de plus haut qu'une personne. giant_section met une section en briques ; elle
+suit ensuite le chemin habituel (notice, plateaux, validation).
 
 Set LEGO existant : set_search pour trouver son numéro, puis set_import, qui récupère le
 modèle LDraw, compare ses pièces à l'inventaire officiel et crée une version. Dis à
@@ -1047,6 +1056,102 @@ def minifig_create(project: str, minifig: Minifig) -> dict[str, Any]:
         "version": made.number,
         "bricks_count": made.bricks,
         "check": _check_result(store, made, library),
+        "next": "preview_open",
+    }
+
+
+def _giant_summary(found: dict[str, Any]) -> dict[str, Any]:
+    """L'essentiel d'un set géant : la liste des sections et des bras reste dans l'app."""
+    if found["status"] != "done":
+        return {k: found[k] for k in ("id", "status", "progress", "error") if k in found}
+    solid = found["solidity"]
+    frame = solid["frame"]
+    return {
+        "id": found["id"],
+        "status": "done",
+        "holds": solid["holds"],
+        "structure": found["about"],
+        "problems": solid["problems"],
+        "warnings": [*solid["warnings"], *found["warnings"]],
+        "size_m": found["size_m"],
+        "kg": found["kg"],
+        "pieces": found["pieces"],
+        "storeys": found["storeys"],
+        "sections": len(found["sections"]),
+        "sections_made": len(found["made"]),
+        "cost_eur": found["cost"],
+        "print_days": found["print_days"],
+        "stud_load": solid["load"],
+        "tipping": solid["tipping"],
+        "base_m": solid["base_m"],
+        "ballast_kg": solid["ballast_kg"],
+        "frame": frame and {k: v for k, v in frame.items() if k != "cuts"},
+        "app_page": f"#geant/{found['id']}",
+    }
+
+
+@tool
+def giant_create(
+    name: str,
+    height_m: float,
+    tree: giants.Tree | None = None,
+    project: str | None = None,
+    volumes: list[Volume] | None = None,
+    file: str | None = None,
+    place: Literal["intérieur", "extérieur"] = "intérieur",
+    structure: Literal["auto", "briques", "colle", "armature", "armature et colle"] = "auto",
+    wall: int = 2,
+    color: str | None = None,
+) -> dict[str, Any]:
+    """Calcule un set géant (0,5 à 10 m) et sa solidité une fois construit.
+
+    Une seule forme : ``tree`` (spread, trunk, leaves, accent ; d'office si rien n'est donné),
+    ``project`` (forme 3D ou modèle né d'une forme), ``volumes`` (comme shape_build, agrandis à
+    la hauteur voulue) ou ``file``. ``structure`` « auto » garde le montage le plus simple qui
+    tient, avec une armature en acier au-dessus de 2 m. ``wall`` : parois, 2 à 6 tenons. Le même
+    nom remplace le calcul précédent. Une à cinq minutes : si status vaut « running », appeler
+    giant_status.
+    """
+    store = _store()
+    wish = giants.Wish(
+        name=name,
+        height_m=height_m,
+        tree=tree,
+        project=project,
+        volumes=volumes,
+        file=file,
+        place=place,
+        structure=structure,
+        wall=wall,
+        color=color,
+    )
+    begun = giants.start(store, wish)
+    return _giant_summary(giants.wait(store, begun["id"], _NOTICE_WAIT_S))
+
+
+@tool
+def giant_status(name: str | None = None) -> dict[str, Any]:
+    """Suit le calcul d'un set géant et redonne son bilan. Sans nom : la liste."""
+    store = _store()
+    if name is None:
+        return {"giants": giants.listing(store.settings)}
+    return _giant_summary(giants.wait(store, name, _NOTICE_WAIT_S))
+
+
+@tool
+def giant_section(name: str, number: int) -> dict[str, Any]:
+    """Met une section d'un set géant en briques (numérotées de bas en haut, à partir de 1).
+
+    Elle devient une version du projet « <nom> sections ». Déjà faite, elle est redonnée.
+    Posée seule, elle peut se déboîter (model_check le dit) : elle compte sur ses voisines et
+    sur l'armature. La caler par-dessous pendant le montage.
+    """
+    made, notes = giants.make_section(_store(), name, number, _library())
+    return {
+        "project": made.project_id,
+        "version": made.number,
+        "bricks_count": made.bricks,
+        "notes": notes,
         "next": "preview_open",
     }
 
